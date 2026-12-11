@@ -19,9 +19,9 @@ func test_mots_de_passe() -> void:
 
 
 func test_messages() -> void:
-	verifier(Protocole.message_inscription("Marie", "secret1", "code") == {"t": "inscription", "nom": "Marie", "mdp": "secret1", "code": "code"}, "inscription")
+	verifier(Protocole.message_inscription("Marie", "secret1", "code") == {"t": "inscription", "nom": "Marie", "mdp": "secret1", "code": "code", "v": Protocole.version_jeu()}, "inscription")
 	verifier(Protocole.message_connexion("Marie", "secret1")["t"] == "connexion", "connexion")
-	verifier(Protocole.message_reprise("abc") == {"t": "reprise", "jeton": "abc"}, "reprise")
+	verifier(Protocole.message_reprise("abc") == {"t": "reprise", "jeton": "abc", "v": Protocole.version_jeu()}, "reprise")
 	var m := Protocole.message_sauvegarde({"etat": {}})
 	verifier(m["t"] == "sauvegarde" and m["donnees"] is Dictionary, "sauvegarde")
 	# Le message doit survivre à un aller-retour JSON (c'est ainsi qu'il voyage).
@@ -64,3 +64,22 @@ func test_regles_identiques_au_serveur() -> void:
 	for ligne: String in ["NOM_MIN = %d" % DonneesReseau.NOM_MIN, "NOM_MAX = %d" % DonneesReseau.NOM_MAX,
 			"MDP_MIN = %d" % DonneesReseau.MDP_MIN, "MDP_MAX = %d" % DonneesReseau.MDP_MAX]:
 		verifier(source.contains(ligne), "le serveur a « %s »" % ligne)
+
+func test_regles_linkedin_identiques_au_serveur() -> void:
+	var source := FileAccess.get_file_as_string("res://serveur/src/linkedin.js")
+	verifier(source.contains("TEXTE_MAX = %d" % DonneesReseau.LINKEDIN_TEXTE_MAX), "longueur d'un message")
+	verifier(source.contains("HISTORIQUE_MAX = %d" % DonneesReseau.LINKEDIN_HISTORIQUE_MAX), "taille de l'historique")
+
+
+func test_version_du_serveur_egale_celle_du_jeu() -> void:
+	# Le serveur n'accepte que la version de son package.json : elle doit suivre config/version du jeu.
+	var paquet: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://serveur/package.json"))
+	verifier(paquet is Dictionary, "package.json lisible")
+	verifier_egal(str((paquet as Dictionary).get("version", "")), Protocole.version_jeu(), "version du serveur = version du jeu")
+
+
+func test_messages_identification_portent_la_version() -> void:
+	verifier_egal(str(Protocole.message_connexion("a", "b")["v"]), Protocole.version_jeu(), "connexion")
+	verifier_egal(str(Protocole.message_inscription("a", "b", "c")["v"]), Protocole.version_jeu(), "inscription")
+	verifier_egal(str(Protocole.message_reprise("x")["v"]), Protocole.version_jeu(), "reprise")
+	verifier(Protocole.version_jeu() != "", "version connue")

@@ -2,16 +2,17 @@
 // Logique pure (sans réseau) : le serveur envoie régulièrement l'instantané à tous.
 //
 // Un joueur est décrit par { nom, parcelle, x, y, z, r, v } :
-//   x est l'abscisse dans le MONDE (x local + parcelle * 100), r le cap en radians, v l'id de la voiture
-//   conduite ("" à pied).
+//   (x, y, z) est la position dans le MONDE : une carte ronde dont le centre (le quartier commun) est en (0, 0),
+//   les parcelles étant sur un cercle de 160 m autour ; r est le cap en radians (dans le monde), v l'id de la
+//   voiture conduite ("" à pied).
 
 // Limites du monde (mètres) : au-delà, la position est refusée (client truqué ou erreur).
 const X_MIN = -300;
-const X_MAX = 1300;
+const X_MAX = 300;
 const Y_MIN = -10;
 const Y_MAX = 60;
-const Z_MIN = -80;
-const Z_MAX = 120;
+const Z_MIN = -300;
+const Z_MAX = 300;
 
 function nombre(v) {
   return typeof v === "number" && Number.isFinite(v);

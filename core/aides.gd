@@ -25,7 +25,7 @@ static func arrivee(id: String, stats: Dictionary, carte_en_attente: bool, dore_
 		"bureau":
 			return float(stats.get("villes_visitees", 0.0)) >= 1.0
 		"quartier":
-			return ville != "" and DonneesQuartier.ouvert(ville)
+			return ville != "" and DonneesQuartier.present("boulangerie", ville)
 		"fastfood", "salon":
 			return ville != "" and DonneesQuartier.present(id, ville)
 	return false

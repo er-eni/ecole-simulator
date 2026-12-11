@@ -1,63 +1,68 @@
 extends "res://tests/cas_de_test.gd"
-## La carte partagée : décalages des parcelles, bords de la carte, lecture des messages de présence.
+## La carte du jeu : solo (une rue droite) et en ligne (carte ronde, ma parcelle toujours à l'origine).
 
 
-func apres_chaque() -> void:
-	MondeJeu.regler_solo()
-
-
-func test_solo_garde_l_ancienne_carte() -> void:
+func test_solo_par_defaut() -> void:
 	MondeJeu.regler_solo()
 	verifier(not MondeJeu.en_ligne, "solo : pas en ligne")
 	verifier_egal(MondeJeu.route_est, Equilibrage.ROUTE_LIMITE_X, "bout de route est")
 	verifier_egal(MondeJeu.route_ouest, -Equilibrage.ROUTE_LIMITE_X, "bout de route ouest")
 	verifier(MondeJeu.bord_est > MondeJeu.route_est, "la haie est après le bout de route")
+	verifier((MondeJeu.vers_monde(Vector3(3, 1, 4)) - Vector3(3, 1, 4)).length() < 0.001, "solo : repère inchangé")
 
 
-func test_decalages_des_parcelles() -> void:
-	MondeJeu.regler_en_ligne(3)
-	verifier_egal(MondeJeu.decalage(3), 0.0, "ma parcelle est au centre")
-	verifier_egal(MondeJeu.decalage(4), DonneesReseau.PAS_PARCELLE, "la voisine de droite")
-	verifier_egal(MondeJeu.decalage(0), -3.0 * DonneesReseau.PAS_PARCELLE, "la première, à gauche")
-	# Aller-retour entre coordonnées locales et coordonnées du monde.
-	verifier_egal(MondeJeu.vers_monde(12.5), 312.5, "local -> monde")
-	verifier_egal(MondeJeu.vers_local(312.5), 12.5, "monde -> local")
-	MondeJeu.regler_solo()
-
-
-func test_bords_couvrent_toutes_les_parcelles() -> void:
+func test_ma_parcelle_est_a_l_origine() -> void:
 	for p in DonneesReseau.NB_PARCELLES:
 		MondeJeu.regler_en_ligne(p)
-		var premiere := MondeJeu.decalage(0)
-		var derniere := MondeJeu.decalage(DonneesReseau.NB_PARCELLES - 1)
-		verifier(MondeJeu.bord_ouest < premiere - DonneesReseau.PAS_PARCELLE * 0.5, "bord ouest au-delà de la parcelle 0 (depuis %d)" % p)
-		verifier(MondeJeu.bord_est > derniere + DonneesReseau.PAS_PARCELLE * 0.5, "bord est au-delà de la dernière (depuis %d)" % p)
-		verifier(MondeJeu.route_ouest > MondeJeu.bord_ouest and MondeJeu.route_est < MondeJeu.bord_est, "route dans les bords")
+		verifier(MondeJeu.en_ligne, "en ligne")
+		verifier(MondeJeu.place_parcelle(p).length() < 0.001, "ma parcelle %d est à l'origine" % p)
+		verifier_proche(MondeJeu.lacet_parcelle(p), 0.0, 0.0001, "ma parcelle n'est pas tournée")
 	MondeJeu.regler_solo()
 
 
-func test_lecture_des_joueurs() -> void:
-	var m := {"t": "joueurs", "j": [["Alice", 1, 101.5, 0.0, 12.0, 1.25, ""], ["Bob", 2, 210, 0.1, 5, 0, "tacot"],
-		["Cassé", 1], "pas un tableau", [3, 1, 1, 1, 1, 1, ""]]}
-	var liste := Protocole.lire_joueurs(m)
-	verifier_egal(liste.size(), 2, "les entrées invalides sont ignorées")
-	verifier(liste[0]["nom"] == "Alice" and liste[0]["parcelle"] == 1 and is_equal_approx(float(liste[0]["x"]), 101.5), "première entrée")
-	verifier(liste[1]["v"] == "tacot" and liste[1]["parcelle"] == 2, "deuxième entrée (en voiture)")
-	verifier(Protocole.lire_joueurs({"t": "joueurs"}).is_empty(), "message sans liste")
+func test_parcelles_sur_un_cercle() -> void:
+	for moi in [0, 3, 7]:
+		MondeJeu.regler_en_ligne(moi)
+		for p in DonneesReseau.NB_PARCELLES:
+			var d := MondeJeu.distance_centre(MondeJeu.place_parcelle(p))
+			verifier_proche(d, DonneesReseau.RAYON_PARCELLES, 0.001, "parcelle %d à la distance du cercle (depuis %d)" % [p, moi])
+		# Deux parcelles voisines sont à égale distance, quelle que soit celle d'où l'on regarde.
+		var voisine := MondeJeu.place_parcelle((moi + 1) % DonneesReseau.NB_PARCELLES)
+		var autre_cote := MondeJeu.place_parcelle((moi + DonneesReseau.NB_PARCELLES - 1) % DonneesReseau.NB_PARCELLES)
+		verifier_proche(voisine.length(), autre_cote.length(), 0.001, "voisines à égale distance (depuis %d)" % moi)
+		verifier(voisine.length() > 60.0, "assez de place entre deux écoles (depuis %d)" % moi)
+	MondeJeu.regler_solo()
 
 
-func test_lecture_des_parcelles() -> void:
-	var m := {"t": "parcelles", "liste": [{"p": 0, "nom": "Alice", "ecole": "rennes", "en_ligne": true},
-		{"p": 4, "nom": "Bob", "ecole": null, "en_ligne": false}, {"p": 99, "nom": "Hors"}, {"nom": "Sans numéro"}]}
-	var liste := Protocole.lire_parcelles(m)
-	verifier_egal(liste.size(), 2, "numéro hors carte ou absent ignoré")
-	verifier(liste[0]["ecole"] == "rennes" and liste[0]["en_ligne"] == true, "Alice")
-	verifier(liste[1]["ecole"] == "" and liste[1]["en_ligne"] == false, "école inconnue -> vide")
+func test_aller_retour_monde_local() -> void:
+	for moi in [0, 4, 9]:
+		MondeJeu.regler_en_ligne(moi)
+		for point: Vector3 in [Vector3(0, 0, 0), Vector3(12.5, 1.0, 14.0), Vector3(-30, 0, 90), Vector3(5, 2, 160)]:
+			var retour := MondeJeu.vers_local(MondeJeu.vers_monde(point))
+			verifier((retour - point).length() < 0.001, "aller-retour %s depuis %d" % [str(point), moi])
+		verifier_proche(MondeJeu.cap_vers_local(MondeJeu.cap_vers_monde(0.7)), 0.7, 0.0001, "aller-retour du cap")
+	MondeJeu.regler_solo()
 
 
-func test_message_position() -> void:
-	var m := Protocole.message_position(101.23456, 0.04, 12.0, 1.5, "tacot")
-	verifier(m["t"] == "position" and m["v"] == "tacot", "type et voiture")
-	verifier(is_equal_approx(float(m["x"]), 101.23), "x arrondi au centimètre")
-	var json := JSON.new()
-	verifier(json.parse(JSON.stringify(m)) == OK and json.data["z"] == 12.0, "aller-retour JSON")
+func test_le_centre_du_monde_est_le_meme_pour_tous() -> void:
+	# Le centre du monde (le quartier) est en (0, 0) dans le monde, vu de n'importe quelle parcelle.
+	for moi in DonneesReseau.NB_PARCELLES:
+		MondeJeu.regler_en_ligne(moi)
+		var centre := MondeJeu.vers_monde(MondeJeu.centre())
+		verifier(Vector2(centre.x, centre.z).length() < 0.001, "centre du monde (depuis %d)" % moi)
+	MondeJeu.regler_solo()
+
+
+func test_un_joueur_vu_par_deux_parcelles() -> void:
+	# Un point du monde est vu au même endroit relatif au centre : sa distance au centre est la même pour tous.
+	var point := Vector3(30, 0, -20)
+	var reference := Vector2(point.x, point.z).length()
+	for moi in DonneesReseau.NB_PARCELLES:
+		MondeJeu.regler_en_ligne(moi)
+		verifier_proche(MondeJeu.distance_centre(MondeJeu.vers_local(point)), reference, 0.001, "distance au centre (depuis %d)" % moi)
+	MondeJeu.regler_solo()
+
+
+func test_la_route_circulaire_passe_devant_l_ecole() -> void:
+	verifier_proche(DonneesReseau.RAYON_PARCELLES - DonneesReseau.RAYON_ROUTE, PlanNantes.ROUTE_Z, 0.001, "route à 14 m de l'école")
+	verifier(DonneesReseau.RAYON_MONDE > DonneesReseau.RAYON_PARCELLES + 40.0, "le mur est au-delà des écoles")

@@ -18,11 +18,31 @@ var kevin: Personnage
 var zones: Dictionary = {}      # lieu -> Interactif
 
 var _monuments: Dictionary = {}
+var _racine_monuments: Node3D
+
+## En ligne, le quartier est au centre de la carte ronde, identique pour tous (voir MondeJeu) : il est posé,
+## tourné, pour que son centre tombe au centre du monde. Hors ligne, il reste en face de l'école.
+static func poser(q: Node3D) -> void:
+	if not MondeJeu.en_ligne:
+		return
+	var centre_q := Vector3(DonneesReseau.CENTRE_QUARTIER.x, 0.0, DonneesReseau.CENTRE_QUARTIER.y)
+	q.rotation.y = MondeJeu.lacet_monde()
+	q.position = MondeJeu.centre() - Basis(Vector3.UP, MondeJeu.lacet_monde()) * centre_q
+
+
+## Position d'un point du terrain dans la scène (le quartier peut être tourné) et sa rotation.
+func place_de(p: Vector3) -> Vector3:
+	return to_global(p)
 
 
 func _ready() -> void:
 	_trottoir()
+	# En ligne, tout le monde a la concession au centre de la carte (en solo, elle est devant l'école : voir RouteEcole).
+	if MondeJeu.en_ligne:
+		(ecole.get("route") as RouteEcole).construire_concession(self)
 	var ville := EtatJeu.ecole_actuelle
+	if DonneesQuartier.present("armurerie", ville):
+		Armurerie.construire(self)
 	if DonneesQuartier.present("boulangerie", ville):
 		_boulangerie()
 	if DonneesQuartier.present("kevin", ville):
@@ -35,11 +55,15 @@ func _ready() -> void:
 		LieuxSuivants.basket(self)
 	if DonneesQuartier.present("salon", ville):
 		LieuxSuivants.salon(self)
-	actualiser_monuments(false)
+	# Les monuments restent là où se trouve Kévin.
+	if DonneesQuartier.present("kevin", ville):
+		actualiser_monuments(false)
 
 
 func _trottoir() -> void:
 	Construction.boite(self, Vector3(100.0, 0.02, 4.0), Vector3(0, 0.01, 23.8), Color(0.78, 0.76, 0.72))
+	if MondeJeu.en_ligne:
+		return   # pas de route droite devant le quartier : la route est le cercle de la carte
 	for i in 5:   # passage piéton
 		Construction.boite(self, Vector3(2.6, 0.03, 0.5), Vector3(0, 0.01, PlanNantes.ROUTE_Z - 1.6 + i * 0.8), Color.WHITE)
 
@@ -179,7 +203,8 @@ func _boulodrome() -> void:
 
 func ouvrir_petanque() -> void:
 	var partie := PartiePetanque.new()
-	partie.terrain = global_position + BOULODROME
+	partie.terrain = place_de(BOULODROME)
+	partie.lacet = rotation.y
 	partie.marius = marius
 	partie.modele = ecole.get("modele")
 	ecole.call("ouvrir_mini_jeu", partie)
@@ -188,7 +213,8 @@ func ouvrir_petanque() -> void:
 ## Partie à deux contre un autre joueur (voir DefisPetanque). Renvoie false si une fenêtre est déjà ouverte.
 func ouvrir_petanque_duo(adversaire: String, equipe: int, graine: int, mise: float) -> bool:
 	var partie := PartiePetanque.new()
-	partie.terrain = global_position + BOULODROME
+	partie.terrain = place_de(BOULODROME)
+	partie.lacet = rotation.y
 	partie.modele = ecole.get("modele")
 	partie.duo = true
 	partie.adversaire = adversaire
@@ -210,7 +236,8 @@ func ouvrir_burger() -> void:
 
 func ouvrir_basket() -> void:
 	var partie := PartieBasket.new()
-	partie.terrain = global_position + LieuxSuivants.PANIER
+	partie.terrain = place_de(LieuxSuivants.PANIER)
+	partie.lacet = rotation.y
 	partie.modele = ecole.get("modele")
 	ecole.call("ouvrir_mini_jeu", partie)
 
@@ -244,12 +271,18 @@ func actualiser_monuments(animer: bool) -> void:
 		_monuments[id] = m
 		if animer:
 			Effets.apparition(m, 0.6)
-			Effets.eclats(self, m.position + Vector3(0, 2.0, 0), Palette.ACCENT, 40)
+			Effets.eclats(_racine_monuments, m.position + Vector3(0, 2.0, 0), Palette.ACCENT, 40)
 
 
+## Les monuments restent devant MON école, même quand le quartier est au centre de la carte ronde :
+## leur racine ignore la position du quartier (top_level), ses coordonnées sont celles de la scène.
 func _monument(id: String) -> Node3D:
+	if _racine_monuments == null:
+		_racine_monuments = Node3D.new()
+		_racine_monuments.top_level = true
+		add_child(_racine_monuments)
 	var m := Node3D.new()
-	add_child(m)
+	_racine_monuments.add_child(m)
 	var or_ := Color(1.0, 0.78, 0.18)
 	Construction.boite_solide(m, Vector3(1.8, 0.4, 1.2), Vector3(0, 0.2, 0), Color(0.55, 0.55, 0.6))
 	match id:

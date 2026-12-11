@@ -4,6 +4,7 @@ extends RefCounted
 ## Un lieu ouvert dans une ville reste ouvert dans les suivantes.
 
 const LIEUX: Dictionary = {
+	"armurerie": "nantes",
 	"boulangerie": "quimper",
 	"petanque": "quimper",
 	"kevin": "quimper",

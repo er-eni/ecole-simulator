@@ -17,8 +17,9 @@ extends RefCounted
 ##   v9 : le quartier (boulangerie, start-up de Kévin).
 ##   v10 : armurerie et fast-food.
 ##   v11 : plus d'armurerie (achats remboursés).
+##   v12 : retour d'une armurerie (arsenal vide).
 
-const VERSION_ACTUELLE := 11
+const VERSION_ACTUELLE := 12
 
 ## Prix payés au format v10, pour le remboursement (figé).
 const _PRIX_ARMES_V10: Dictionary = {"glock": 3000.0, "ak47": 14000.0}
@@ -62,6 +63,8 @@ static func migrer(donnees: Dictionary) -> Dictionary:
 				d = _v9_vers_v10(d)
 			10:
 				d = _v10_vers_v11(d)
+			11:
+				d = _v11_vers_v12(d)
 			_:
 				return {}
 		v += 1
@@ -238,4 +241,12 @@ static func _v10_vers_v11(d: Dictionary) -> Dictionary:
 	etat.erase("armurerie")
 	if etat.get("statistiques") is Dictionary:
 		etat["statistiques"].erase("record_tir")
+	return d
+
+
+## v11 -> v12 : l'armurerie revient, sans aucune arme achetée.
+static func _v11_vers_v12(d: Dictionary) -> Dictionary:
+	var etat: Variant = d.get("etat", {})
+	if etat is Dictionary:
+		etat.merge({"arsenal": {}})
 	return d

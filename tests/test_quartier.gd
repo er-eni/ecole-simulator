@@ -22,8 +22,9 @@ func avant_chaque() -> void:
 
 
 func test_lieux_ville_par_ville() -> void:
-	verifier(not DonneesQuartier.ouvert("rennes"))
-	verifier(not DonneesQuartier.ouvert("niort"))
+	for ville in DonneesEcoles.ORDRE:
+		verifier(DonneesQuartier.present("armurerie", ville), "armurerie à %s" % ville)
+	verifier(not DonneesQuartier.present("boulangerie", "niort"))
 	verifier(DonneesQuartier.ouvert("quimper") and DonneesQuartier.present("kevin", "paris"))
 	verifier(not DonneesQuartier.present("salon", "bordeaux") and DonneesQuartier.present("salon", "lyon"))
 

@@ -17,6 +17,7 @@ var ecole_actuelle: String = "nantes"
 var statistiques: Dictionary = {}
 ## id école -> ModeleEcole
 var ecoles: Dictionary = {}
+var arsenal: Arsenal
 var garage: Garage
 var profil: ProfilJoueur
 var cartes: Cartes
@@ -66,6 +67,7 @@ func reinitialiser() -> void:
 	ecole_actuelle = "nantes"
 	statistiques = {}
 	garage = Garage.new(portefeuille, statistiques)
+	arsenal = Arsenal.new(portefeuille)
 	profil = ProfilJoueur.new(portefeuille, statistiques)
 	cartes = Cartes.new(statistiques)
 	rush = Rush.new(statistiques, cartes)
@@ -157,6 +159,7 @@ func vers_dictionnaire() -> Dictionary:
 		"statistiques": statistiques.duplicate(true),
 		"ecoles": donnees_ecoles,
 		"garage": garage.vers_dictionnaire(),
+		"arsenal": arsenal.vers_dictionnaire(),
 		"profil": profil.vers_dictionnaire(),
 		"cartes": cartes.vers_dictionnaire(),
 		"pauses": pauses.vers_dictionnaire(),
@@ -192,7 +195,7 @@ func depuis_dictionnaire(d: Dictionary) -> void:
 		garage.depuis_dictionnaire(donnees_garage)
 	for paire: Array in [["cartes", cartes], ["pauses", pauses], ["casino", casino], ["aides", aides],
 			["boulangerie", boulangerie], ["startup", startup],
-			["fast_food", fast_food]]:
+			["fast_food", fast_food], ["arsenal", arsenal]]:
 		var donnees: Variant = d.get(paire[0], {})
 		if donnees is Dictionary:
 			paire[1].depuis_dictionnaire(donnees)

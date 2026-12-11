@@ -6,7 +6,7 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 
 ## Règles impératives
 - **Depuis la v0.18, le jeu ne vit que sur le web, en multijoueur** : plus d'exe ni de zip de bureau à livrer
-  (décision de l'utilisateur). Livrer = tests + `dev/exporter_web.ps1` + push `main` + `dev/publier_web.ps1`.
+  (décision de l'utilisateur). Livrer = tests + `dev/exporter_web.ps1` + `dev/publier_web.ps1` + push `main` (dans cet ordre, voir « Nouvelle version »).
   Le code solo et l'export Windows restent dans le dépôt mais ne sont plus maintenus ni vérifiés.
 - Le jeu est aussi publié en **version web** (Vercel) et se connecte à un **serveur en ligne** (`serveur/`,
   Node.js, Render + Neon) : comptes, sauvegardes en ligne, puis multijoueur. Plan : voir la mémoire du projet.
@@ -48,9 +48,23 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `Protocole` (core/, messages et règles purs), `Reseau` (WebSocket), `Compte` (identification, jeton de
   session, envoi de la sauvegarde), `ui/compte/ecran_compte.gd`. Les règles de `serveur/src/validation.js`
   et de `DonneesReseau` doivent rester identiques (un test le vérifie).
-- Carte partagée (en ligne) : `MondeJeu` (core/) garde ma parcelle à x = 0 et décale les autres de
-  `DonneesReseau.PAS_PARCELLE` ; `MondePartage` (jeu/monde/) affiche les autres parcelles et joueurs et envoie
-  ma position. Positions réseau en coordonnées « monde » (`MondeJeu.vers_monde`). Solo : `MondeJeu.regler_solo()`.
+- Carte partagée (en ligne, v0.20) : **carte ronde**. Le quartier commun (commerces, activités, concession) est au
+  centre, identique pour tous ; une route circulaire l'entoure (`DonneesReseau.RAYON_ROUTE`) ; les 10 parcelles
+  d'école sont à l'extérieur, sur un cercle de `RAYON_PARCELLES`. `MondeJeu` (core/) garde MA parcelle à
+  l'origine, tournée vers +z (rien de l'école ne bouge) et fait tourner le reste autour du centre du monde :
+  `vers_monde` / `vers_local` (+ `cap_vers_*`) convertissent les positions échangées avec le serveur (repère « monde »,
+  centre en (0, 0)). `MondeRond` (jeu/monde/) dessine sol, route et mur ; `Quartier.poser` place le quartier ;
+  `MondePartage` affiche les autres parcelles (`ParcelleDistante`) et joueurs et envoie ma position. Les minijeux 3D
+  du quartier reçoivent le `lacet` du quartier. Solo : `MondeJeu.regler_solo()` (ancienne rue droite).
+- Nouvelle version (v0.20) : `identification` (inscription/connexion/reprise) porte `v` = `config/version` ; le serveur
+  (`config.versionJeu` = `serveur/package.json`, un test vérifie l'égalité) déconnecte tout autre client
+  (`deconnecte` raison `version`) ; le jeu affiche `MiseAJour` (rechargement de la page). **À chaque version, publier
+  la branche `web` AVANT de pousser `main`** (le redémarrage de Render déconnecte les joueurs, qui rechargent).
+- LinkedIn (v0.20) : messagerie partagée dans l'ordinateur du bureau (`OrdinateurBureau`). Un fil sur le serveur
+  (`serveur/src/linkedin.js`, 50 derniers messages, 200 caractères), `Compte.linkedin_fil` / `linkedin_message`.
+  Le temps de recharge d'un post (`modele.recharge_linkedin`) reste dans le jeu ; le serveur impose 2 s entre deux messages.
+- Armurerie (v0.20) : `Arsenal` / `Balistique` (core/), `PorteArmes`, `Armurerie` ; seuls les passants sont des cibles.
+  Armes interdites dans les parcelles d'école (en ligne : au-delà de la route circulaire ; solo : `TIR_Z_ECOLE`).
 - Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion

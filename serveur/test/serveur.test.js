@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
-import { lireConfig } from "../src/config.js";
+import { lireConfig, VERSION_JEU } from "../src/config.js";
 import { StockageMemoire } from "../src/stockage_memoire.js";
 import { Service } from "../src/service.js";
 import { demarrerServeur } from "../src/serveur.js";
@@ -17,7 +17,7 @@ async function lancer(env = {}, course = {}) {
 }
 
 // Client de test : file d'attente des messages reçus. « suivant » ignore les messages de présence
-// (parcelles, joueurs), « suivantType » les attend.
+// (parcelles, joueurs) et l'historique LinkedIn, « suivantType » les attend.
 function client(url) {
   const ws = new WebSocket(url);
   const recus = [];
@@ -35,11 +35,12 @@ function client(url) {
       if (i >= 0) resolve(recus.splice(i, 1)[0]);
       else attentes.push({ filtre, resolve });
     });
-  const presence = (m) => m.t === "parcelles" || m.t === "joueurs";
+  const presence = (m) => m.t === "parcelles" || m.t === "joueurs" || m.t === "linkedin_historique";
   return {
     ws,
     ouvert,
-    envoyer: (m) => ws.send(JSON.stringify(m)),
+    // Les messages d'identification annoncent la version du jeu (sauf si le test en impose une).
+    envoyer: (m) => ws.send(JSON.stringify(["inscription", "connexion", "reprise"].includes(m.t) && !("v" in m) ? { ...m, v: VERSION_JEU } : m)),
     suivant: () => prendre((m) => !presence(m)),
     suivantType: (type) => prendre((m) => m.t === type),
     ferme: new Promise((resolve) => ws.on("close", resolve)),
@@ -358,6 +359,88 @@ test("course : salle d'attente, départ commun, positions, classement du serveur
     alice.envoyer({ t: "course_quitter" });
     alice.ws.close();
     bob.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("version : un client d'une autre version est déconnecté, la bonne version passe", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    for (const v of [undefined, "0.0.1", 19]) {
+      const vieux = client(url);
+      await vieux.ouvert;
+      vieux.envoyer({ t: "inscription", nom: "Ancien", mdp: "motdepasse", code: "sesame", v });
+      assert.deepEqual(await vieux.suivant(), { t: "deconnecte", raison: "version" });
+      await vieux.ferme;
+    }
+    const neuf = client(url);
+    await neuf.ouvert;
+    neuf.envoyer({ t: "inscription", nom: "Ancien", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await neuf.suivant()).t, "bienvenue", "le compte n'a pas été créé par les essais refusés");
+    // Reprise avec une autre version : refusée aussi
+    const intrus = client(url);
+    await intrus.ouvert;
+    intrus.envoyer({ t: "reprise", jeton: "x", v: "0.1.0" });
+    assert.equal((await intrus.suivant()).raison, "version");
+    neuf.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("LinkedIn : un message est relayé à tous, l'historique est donné à la connexion", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = client(url);
+    await a.ouvert;
+    a.envoyer({ t: "inscription", nom: "Alice", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await a.suivant()).t, "bienvenue");
+    assert.deepEqual((await a.suivantType("linkedin_historique")).messages, []);
+    const b = client(url);
+    await b.ouvert;
+    b.envoyer({ t: "inscription", nom: "Bob", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await b.suivant()).t, "bienvenue");
+    await b.suivantType("linkedin_historique");
+
+    a.envoyer({ t: "linkedin_envoi", texte: "  Fier   d'annoncer\nque je suis fier.  " });
+    const chezB = (await b.suivantType("linkedin_message")).message;
+    const chezA = (await a.suivantType("linkedin_message")).message;
+    assert.equal(chezB.nom, "Alice");
+    assert.equal(chezB.texte, "Fier d'annoncer que je suis fier.");
+    assert.deepEqual(chezA, chezB);
+
+    // Trop vite : refusé (l'intervalle minimal du serveur)
+    a.envoyer({ t: "linkedin_envoi", texte: "encore" });
+    assert.equal((await a.suivantType("erreur")).code, "trop_rapide");
+    // Texte vide : refusé
+    b.envoyer({ t: "linkedin_envoi", texte: "   " });
+    assert.equal((await b.suivantType("erreur")).code, "format");
+    // Texte trop long : coupé
+    b.envoyer({ t: "linkedin_envoi", texte: "x".repeat(900) });
+    assert.equal((await a.suivantType("linkedin_message")).message.texte.length, 200);
+
+    // Un nouvel arrivant reçoit l'historique (deux messages, du plus ancien au plus récent)
+    const c = client(url);
+    await c.ouvert;
+    c.envoyer({ t: "inscription", nom: "Chloe", mdp: "motdepasse", code: "sesame" });
+    await c.suivant();
+    const histo = (await c.suivantType("linkedin_historique")).messages;
+    assert.deepEqual(histo.map((m) => m.nom), ["Alice", "Bob"]);
+    for (const x of [a, b, c]) x.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("LinkedIn : il faut être connecté pour écrire", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = client(url);
+    await a.ouvert;
+    a.envoyer({ t: "linkedin_envoi", texte: "coucou" });
+    assert.equal((await a.suivantType("erreur")).code, "non_connecte");
+    a.ws.close();
   } finally {
     await serveur.arreter();
   }

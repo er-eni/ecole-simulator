@@ -24,6 +24,8 @@ func _ready() -> void:
 		MondeJeu.regler_solo()
 	joueur = SCENE_JOUEUR.instantiate()
 	var scene_ecole: PackedScene = SCENES_ECOLES.get(EtatJeu.ecole_actuelle, SCENES_ECOLES["nantes"])
+	if MondeJeu.en_ligne:
+		add_child(MondeRond.new())
 	ecole = scene_ecole.instantiate()
 	ecole.set("joueur", joueur)
 	add_child(ecole)

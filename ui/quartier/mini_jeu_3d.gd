@@ -3,8 +3,9 @@ extends MiniJeu
 ## Base des jeux joués sur le terrain (basket) : une caméra à soi, des textes à
 ## l'écran à la place du panneau, et la vue rendue au joueur en partant.
 
-## Origine du jeu dans le monde, fournie par le quartier.
+## Origine du jeu dans le monde, fournie par le quartier, et rotation du terrain (le quartier est tourné en ligne).
 var terrain: Vector3
+var lacet: float = 0.0
 var modele: ModeleEcole
 var monde: Node3D
 var camera: Camera3D
@@ -17,6 +18,7 @@ func construire() -> void:
 	panneau.visible = false
 	monde = Node3D.new()
 	monde.position = terrain
+	monde.rotation.y = lacet
 	add_child(monde)
 	camera = Camera3D.new()
 	camera.fov = 65.0

@@ -3,8 +3,12 @@ extends Node3D
 ## Des passants (étrangers à l'école) marchent sur les trottoirs et traversent la route.
 ## La voiture du joueur peut les renverser : le corps et la flaque disparaissent plus tard.
 
-const TROTTOIRS_Z: Array[float] = [10.9, 23.2]
-const BOUT_X := 50.0
+## Les deux trottoirs (en ligne, le second est le trottoir intérieur de la route circulaire).
+static var TROTTOIRS_Z: Array[float] = [10.9, 23.2]
+## Bout du trottoir de part et d'autre de l'école (en ligne, la route est un cercle : on reste près de l'école).
+const BOUT_X_SOLO := 50.0
+const BOUT_X_LIGNE := 24.0
+static var BOUT_X: float = BOUT_X_SOLO
 
 ## Renseigné par l'école : donne la voiture conduite.
 var route: RouteEcole
@@ -14,6 +18,8 @@ var victimes: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	BOUT_X = BOUT_X_LIGNE if MondeJeu.en_ligne else BOUT_X_SOLO
+	TROTTOIRS_Z.assign([10.9, 18.4] if MondeJeu.en_ligne else [10.9, 23.2])
 	for i in Equilibrage.PASSANTS_NOMBRE:
 		_nouveau(randf_range(-BOUT_X, BOUT_X))
 

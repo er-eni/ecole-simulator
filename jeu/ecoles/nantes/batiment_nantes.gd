@@ -40,7 +40,8 @@ static func _environnement(racine: Node3D) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(1.0, 0.95, 0.88)
-	env.ambient_light_energy = 0.6
+	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	env.ambient_light_energy = Equilibrage.LUMIERE_COMPAT_AMBIANTE if compat else Equilibrage.LUMIERE_AMBIANTE
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.glow_enabled = Parametres.graphismes_eleves
 	env.glow_intensity = 0.5
@@ -53,7 +54,7 @@ static func _environnement(racine: Node3D) -> void:
 	racine.add_child(we)
 	var soleil := DirectionalLight3D.new()
 	soleil.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
-	soleil.light_energy = 0.9
+	soleil.light_energy = Equilibrage.LUMIERE_COMPAT_SOLEIL if compat else Equilibrage.LUMIERE_SOLEIL
 	soleil.light_color = Color(1.0, 0.94, 0.82)
 	soleil.shadow_enabled = true
 	soleil.directional_shadow_max_distance = 60.0 if Parametres.graphismes_eleves else 30.0
@@ -106,22 +107,27 @@ static func _embellissements(racine: Node3D) -> void:
 
 static func _exterieur(racine: Node3D) -> void:
 	# Pelouse, trottoir, parking, route
-	Construction.boite_solide(racine, Vector3(200, 0.2, 140), Vector3(0, -0.12, 0), Color(0.45, 0.72, 0.38))
 	Construction.boite(racine, Vector3(PlanNantes.X_AILE * 2.0 + 2.0, 0.02, 3.6), Vector3(0, 0.0, 9.8), Color(0.78, 0.76, 0.72))
-	Construction.boite(racine, Vector3(200, 0.02, 4.0), Vector3(0, 0.0, PlanNantes.ROUTE_Z), Color(0.3, 0.31, 0.35))
-	for i in 36:
-		Construction.boite(racine, Vector3(1.6, 0.025, 0.15), Vector3(-86.0 + i * 5.0, 0.0, PlanNantes.ROUTE_Z), Color(0.95, 0.93, 0.85))
-	Construction.boite(racine, Vector3(14, 0.02, 5.0), Vector3(-6.5, 0.0, 18.6), Color(0.36, 0.37, 0.41))
-	for i in 5:
-		Construction.boite(racine, Vector3(0.1, 0.025, 4.0), Vector3(-12.5 + i * 3.0, 0.0, 18.6), Color.WHITE)
-	Modeles.vehicule(racine, "sedan", Vector3(-11.0, 0, 18.6), 180.0)
-	Modeles.vehicule(racine, "hatchback-sports", Vector3(-5.0, 0, 18.6), 180.0)
+	# En ligne, le sol et la route sont ceux de la carte ronde (MondeRond) ; en solo, la rue droite d'avant.
+	if not MondeJeu.en_ligne:
+		Construction.boite_solide(racine, Vector3(200, 0.2, 140), Vector3(0, -0.12, 0), Color(0.45, 0.72, 0.38))
+		Construction.boite(racine, Vector3(200, 0.02, 4.0), Vector3(0, 0.0, PlanNantes.ROUTE_Z), Color(0.3, 0.31, 0.35))
+		for i in 36:
+			Construction.boite(racine, Vector3(1.6, 0.025, 0.15), Vector3(-86.0 + i * 5.0, 0.0, PlanNantes.ROUTE_Z), Color(0.95, 0.93, 0.85))
+		Construction.boite(racine, Vector3(14, 0.02, 5.0), Vector3(-6.5, 0.0, 18.6), Color(0.36, 0.37, 0.41))
+		for i in 5:
+			Construction.boite(racine, Vector3(0.1, 0.025, 4.0), Vector3(-12.5 + i * 3.0, 0.0, 18.6), Color.WHITE)
+		Modeles.vehicule(racine, "sedan", Vector3(-11.0, 0, 18.6), 180.0)
+		Modeles.vehicule(racine, "hatchback-sports", Vector3(-5.0, 0, 18.6), 180.0)
 	# Palette de livraison devant l'entrée
 	Construction.boite(racine, Vector3(2.0, 0.12, 1.6), Vector3(PlanNantes.PALETTE.x + 0.6, 0.06, PlanNantes.PALETTE.z + 0.3), Palette.BOIS)
 	# Arbres
 	var cote := PlanNantes.X_MAX + 5.0
 	for pos: Vector3 in [Vector3(-16, 0, 11), Vector3(16, 0, 10), Vector3(-cote, 0, -4), Vector3(cote, 0, -6),
 			Vector3(9, 0, 22), Vector3(-20, 0, 19), Vector3(-15, 0, -13), Vector3(4, 0, -14), Vector3(40, 0, 10), Vector3(-40, 0, 19)]:
+		# En ligne, ceux qui tomberaient sur la route circulaire sont retirés.
+		if MondeJeu.en_ligne and (absf(pos.x) > 30.0 or pos.z > 18.0):
+			continue
 		_arbre(racine, pos)
 
 

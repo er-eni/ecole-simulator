@@ -7,6 +7,7 @@
 //   {t:"defi", nom, mise}   {t:"defi_reponse", de, accepte}   défi de pétanque à un joueur en ligne
 //   {t:"petanque_coup", angle, puissance, tir}   {t:"petanque_etat", boules:[[équipe,x,y,morte]]}
 //   {t:"petanque_fin", scores:[défieur, défié]}   {t:"petanque_quitter"}
+//   {t:"linkedin_envoi", texte}   un message dans le fil LinkedIn (voir linkedin.js)
 //   {t:"course_rejoindre"}   {t:"course_quitter"}   {t:"course_pos", x, z, r, v}   {t:"course_arrivee"}
 //   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
 //   {t:"admin_joueurs"}   {t:"admin_ordre", nom, ordre:{type:"argent",montant}|{type:"ecole",ecole}}
@@ -18,9 +19,12 @@
 //   {t:"petanque_fin_ok", gagnant:0|1|-1, mise, scores, litige, annule, abandon}
 //   {t:"course_salle", noms, depart_dans}   {t:"course_depart", tours, noms, dans}   {t:"course_pos", j:[[nom,x,z,r,v]]}
 //   {t:"course_arrivee_ok", nom, rang, temps}   {t:"course_fin", classement:[{nom, rang, temps}]}   (coordonnées du circuit)
+//   {t:"linkedin_historique", messages:[{nom, texte, ts}]}   à la connexion   {t:"linkedin_message", message:{nom, texte, ts}}   à tous
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
+//   Les messages inscription, connexion et reprise portent v : la version du jeu. Une autre version que celle du serveur
+//   reçoit {t:"deconnecte", raison:"version"} puis la connexion est fermée (le jeu propose de recharger la page).
 //   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v], ...]}   10 fois par seconde tant que quelqu'un bouge
 
@@ -31,6 +35,7 @@ import { Presence } from "./presence.js";
 import { Duels, normaliserCoup, normaliserEtat } from "./duels.js";
 import { nomValide, cleNom } from "./validation.js";
 import { Salle, TOURS, normaliserPositionCourse } from "./courses.js";
+import { FilLinkedin } from "./linkedin.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
 const PING_MS = 25_000;
@@ -64,6 +69,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const sessions = new Map(); // id du compte -> websocket connectée
   const presence = new Presence();
   const duels = new Duels();
+  const linkedin = new FilLinkedin();
   const salle = new Salle(undefined, config.course);
   const positionsCourse = new Map(); // id du pilote -> [nom, x, z, cap, voiture]
   let courseSale = false;
@@ -190,11 +196,22 @@ export function demarrerServeur({ config, service, journal = console }) {
       admin: !!compte.estAdmin,
       ordres,
     });
+    envoyer(ws, { t: "linkedin_historique", messages: linkedin.historique() });
     diffuserParcelles();
+  }
+
+  // Un client d'une autre version (page restée ouverte pendant une mise à jour) est déconnecté :
+  // il affichera « nouvelle version, recharge la page ».
+  function refuserVersion(ws) {
+    envoyer(ws, { t: "deconnecte", raison: "version" });
+    setTimeout(() => ws.close(), 150).unref();
   }
 
   async function traiter(ws, message) {
     const ip = ws.ip;
+    if ((message.t === "inscription" || message.t === "connexion" || message.t === "reprise") && message.v !== config.versionJeu) {
+      return refuserVersion(ws);
+    }
     switch (message.t) {
       case "ping":
         return envoyer(ws, { t: "pong" });
@@ -260,6 +277,14 @@ export function demarrerServeur({ config, service, journal = console }) {
       case "petanque_quitter":
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         return quitterDuel(ws.compte);
+      case "linkedin_envoi": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const m = linkedin.ajouter(ws.compte, message.texte);
+        if (m === null) throw new ErreurJeu("format");
+        if (m === "trop_rapide") throw new ErreurJeu("trop_rapide");
+        for (const autre of sessions.values()) envoyer(autre, { t: "linkedin_message", message: m });
+        return;
+      }
       case "course_rejoindre": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         if (salle.rejoindre(ws.compte)) diffuserSalle();

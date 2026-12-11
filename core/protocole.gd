@@ -20,16 +20,22 @@ static func mdp_valide(mdp: String) -> bool:
 	return mdp.length() >= DonneesReseau.MDP_MIN and mdp.length() <= DonneesReseau.MDP_MAX
 
 
+## Version du jeu, annoncée au serveur à l'identification : s'il en a une autre, il déconnecte le joueur
+## et le jeu l'invite à recharger la page (voir MiseAJour).
+static func version_jeu() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", ""))
+
+
 static func message_inscription(nom: String, mdp: String, code: String) -> Dictionary:
-	return {"t": "inscription", "nom": nom, "mdp": mdp, "code": code}
+	return {"t": "inscription", "nom": nom, "mdp": mdp, "code": code, "v": version_jeu()}
 
 
 static func message_connexion(nom: String, mdp: String) -> Dictionary:
-	return {"t": "connexion", "nom": nom, "mdp": mdp}
+	return {"t": "connexion", "nom": nom, "mdp": mdp, "v": version_jeu()}
 
 
 static func message_reprise(jeton: String) -> Dictionary:
-	return {"t": "reprise", "jeton": jeton}
+	return {"t": "reprise", "jeton": jeton, "v": version_jeu()}
 
 
 static func message_sauvegarde(donnees: Dictionary) -> Dictionary:
@@ -75,6 +81,56 @@ static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 		resultat.append({"p": p, "nom": entree["nom"], "ecole": ecole if ecole is String else "",
 			"en_ligne": bool(entree.get("en_ligne", false))})
 	return resultat
+
+
+## --- Fil de discussion LinkedIn ---
+
+## Texte propre d'un message : une seule ligne, sans caractères de contrôle, LINKEDIN_TEXTE_MAX caractères au plus
+## (mêmes règles que le serveur, serveur/src/linkedin.js). Chaîne vide si inutilisable.
+static func nettoyer_linkedin(texte: String) -> String:
+	var propre := ""
+	var espace := true
+	for i in texte.length():
+		var c := texte.unicode_at(i)
+		var blanc := c <= 32 or c == 127
+		if blanc:
+			if not espace:
+				propre += " "
+			espace = true
+		else:
+			propre += texte[i]
+			espace = false
+	return propre.strip_edges().left(DonneesReseau.LINKEDIN_TEXTE_MAX)
+
+
+static func message_linkedin(texte: String) -> Dictionary:
+	return {"t": "linkedin_envoi", "texte": nettoyer_linkedin(texte)}
+
+
+## Un message du fil : {nom, texte, ts} (ts en millisecondes Unix), ou {} s'il est invalide.
+static func lire_message_linkedin(entree: Variant) -> Dictionary:
+	if not (entree is Dictionary):
+		return {}
+	var e: Dictionary = entree
+	if not (e.get("nom") is String) or not (e.get("texte") is String) or not _nombre(e.get("ts")):
+		return {}
+	var texte := nettoyer_linkedin(e["texte"])
+	if texte == "":
+		return {}
+	return {"nom": e["nom"], "texte": texte, "ts": float(e["ts"])}
+
+
+## L'historique donné à la connexion : message « linkedin_historique » -> [{nom, texte, ts}].
+static func lire_historique_linkedin(message: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = message.get("messages")
+	if not (liste is Array):
+		return resultat
+	for entree: Variant in liste:
+		var m := lire_message_linkedin(entree)
+		if not m.is_empty():
+			resultat.append(m)
+	return resultat.slice(maxi(resultat.size() - DonneesReseau.LINKEDIN_HISTORIQUE_MAX, 0))
 
 
 ## --- Course à plusieurs ---

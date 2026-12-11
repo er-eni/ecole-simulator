@@ -15,6 +15,9 @@ var route: RouteEcole
 
 
 func _ready() -> void:
+	# En ligne, le mur de la carte ronde est celui de MondeRond.
+	if MondeJeu.en_ligne:
+		return
 	var longueur_z := Z_MAX - Z_MIN
 	var milieu_z := (Z_MIN + Z_MAX) * 0.5
 	var largeur_x := MondeJeu.bord_est - MondeJeu.bord_ouest

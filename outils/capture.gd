@@ -162,6 +162,14 @@ func _ready() -> void:
 				if args.has("investi"):
 					pt.commencer(false)
 					pt.lancer(0.05, 0.4, false)
+	if args.has("arme"):
+		await get_tree().process_frame
+		EtatJeu.arsenal.armes.assign(Equilibrage.ARMES.keys())
+		EtatJeu.arsenal.choisie = str(args["arme"])
+		if args.has("position"):
+			var p := str(args["position"]).split(",")
+			(scene.get("joueur") as Joueur).global_position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+		(scene.get("ecole").get("porte_armes") as PorteArmes).sortir()
 	if args.has("monuments"):
 		EtatJeu.startup.monuments.assign(DonneesQuartier.MONUMENTS)
 		(scene.get("ecole").get("quartier") as Quartier).actualiser_monuments(false)
@@ -222,8 +230,13 @@ func _ready() -> void:
 			e.call("_ouvrir_ordinateur", null)
 			if str(args["pc"]) == "post":
 				var pc: OrdinateurBureau = e.get("_mini_jeu")
+				# Quelques messages fictifs d'autres directeurs, pour voir le fil.
+				var maintenant := Time.get_unix_time_from_system() * 1000.0
+				Compte.nom = "Moi"
+				for fictif: Array in [["Chloe", "Ravi d'annoncer que notre machine à café fonctionne !"], ["David", "Fier de recruter 12 élèves ce mois-ci. #humble"], ["Moi", "Merci pour vos retours, je réfléchis à la suite."], ["Chloe", "On se retrouve au boulodrome ?"]]:
+					Compte.linkedin_fil.append({"nom": fictif[0], "texte": fictif[1], "ts": maintenant - 60000.0})
 				pc.afficher_linkedin()
-				pc.champ.text = "Ravi d'annoncer que notre machine à café fonctionne."
+				pc.champ.text = "Super nouvelle, bravo à toute l'équipe."
 				pc._actualiser_publier()
 		elif args.has("quiz"):
 			(e.get("route") as RouteEcole).demander_examen()
@@ -273,8 +286,10 @@ func _simuler_monde(ma_parcelle: int) -> void:
 
 ## Deux joueurs fictifs près de ma parcelle (l'un à pied, l'autre en voiture).
 func _simuler_joueurs(ma_parcelle: int) -> void:
-	var base := float(ma_parcelle) * DonneesReseau.PAS_PARCELLE
+	# Positions données près de mon école (repère local), converties en repère du monde comme le ferait le serveur.
+	var chloe := MondeJeu.vers_monde(Vector3(8.0, 0.0, 12.0))
+	var david := MondeJeu.vers_monde(Vector3(-6.0, 0.05, 14.0))
 	Compte.joueurs_recus.emit([
-		{"nom": "Chloe", "parcelle": ma_parcelle + 1, "x": base + 8.0, "y": 0.0, "z": 12.0, "r": 2.6, "v": ""},
-		{"nom": "David", "parcelle": ma_parcelle + 2, "x": base - 6.0, "y": 0.05, "z": 14.0, "r": PI * 0.5, "v": "tacot"},
+		{"nom": "Chloe", "parcelle": ma_parcelle + 1, "x": chloe.x, "y": chloe.y, "z": chloe.z, "r": MondeJeu.cap_vers_monde(2.6), "v": ""},
+		{"nom": "David", "parcelle": ma_parcelle + 2, "x": david.x, "y": david.y, "z": david.z, "r": MondeJeu.cap_vers_monde(PI * 0.5), "v": "tacot"},
 	])

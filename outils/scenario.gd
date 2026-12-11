@@ -236,7 +236,11 @@ func _ready() -> void:
 	pc.champ.text = "Fier d'annoncer que je suis fier."
 	pc.publier()
 	_verifier(_m.file_prospects.size() == 6, "six prospects après le post")
-	await _attendre(5.0)
+	_verifier(Compte.linkedin_fil.size() >= 1 and str(Compte.linkedin_fil[-1]["texte"]) == "Fier d'annoncer que je suis fier.", "le message est dans le fil")
+	_verifier(pc.champ.text == "" and pc.bouton_publier.disabled, "champ vidé, recharge en cours")
+	_verifier(_ecole._mini_jeu == pc, "la messagerie reste ouverte après un message")
+	pc.annuler()
+	await _attendre(1.0)
 	_verifier(_ecole._mini_jeu == null, "ordinateur refermé")
 
 	# --- Examen du permis : code puis rond-point ---
@@ -367,7 +371,7 @@ func _quartier() -> void:
 	_lancer_jeu()
 	await _attendre(0.5)
 	var q: Quartier = _ecole.quartier
-	_verifier(q != null and q.zones.size() == 3, "quartier : boulangerie, Kévin, pétanque")
+	_verifier(q != null and q.zones.size() == 6, "quartier : trois armes, boulangerie, Kévin, pétanque")
 
 	(q.zones["boulangerie"] as Interactif).interagir(null)
 	var vitrine: VitrineBoulangerie = _ecole._mini_jeu
@@ -416,7 +420,7 @@ func _lieux_suivants() -> void:
 	_lancer_jeu()
 	await _attendre(0.5)
 	var q: Quartier = _ecole.quartier
-	_verifier(q.zones.size() == 15, "Lyon : tous les lieux, neuf voitures et la borne des essais")
+	_verifier(q.zones.size() == 18, "Lyon : tous les lieux, neuf voitures et la borne des essais")
 
 	(q.zones["voiture_kart"] as Interactif).interagir(null)
 	_verifier(EtatJeu.garage.active == "kart", "kart acheté au salon")
@@ -477,6 +481,8 @@ func _lieux_suivants() -> void:
 	await _attendre(6.0)
 	_verifier(_ecole._mini_jeu == null, "concours terminé")
 
+	await _armes(q)
+
 	(q.zones["essais"] as Interactif).interagir(null)
 	(_ecole._mini_jeu as ChoixCircuit).choisir("piste")
 	await _attendre(1.5)
@@ -520,6 +526,81 @@ func _lieux_suivants() -> void:
 	await _attendre(2.5)
 	Input.action_release("avancer")
 	_verifier(joueur.global_position.z < Limites.Z_MAX and joueur.global_position.z > Limites.Z_MAX - 3.0, "le bord de la carte arrête le joueur")
+
+## Achat au comptoir, arme ou mains, cibles du stand, passants, et rien dans l'école.
+func _armes(q: Quartier) -> void:
+	var joueur: Joueur = _jeu.get("joueur")
+	var porte: PorteArmes = _ecole.porte_armes
+	var passants: Passants = _ecole.passants
+	var solde := EtatJeu.argent
+	for id: String in Equilibrage.ARMES:
+		(q.zones["arme_" + id] as Interactif).interagir(null)
+	_verifier(EtatJeu.arsenal.armes.size() == 3 and EtatJeu.argent < solde, "trois armes achetées")
+
+	# De la boutique au stand à pied, par la porte du fond.
+	joueur.global_position = Armurerie.POSITION + Vector3(3.5, 0.1, 0.0)
+	joueur.rotation = Vector3(0, PI, 0)
+	Input.action_press("avancer")
+	await _attendre(1.5)
+	Input.action_release("avancer")
+	_verifier(joueur.global_position.z > Armurerie.POSITION.z + 3.5, "on entre dans le stand")
+
+	var touche := InputEventKey.new()
+	touche.physical_keycode = KEY_1
+	touche.pressed = true
+	porte._unhandled_input(touche)
+	_verifier(porte.sortie and joueur.arme_en_main, "1 : arme en main")
+	var premiere := EtatJeu.arsenal.choisie
+	porte._unhandled_input(touche)
+	_verifier(EtatJeu.arsenal.choisie != premiere, "1 encore : arme suivante")
+	touche.physical_keycode = KEY_2
+	porte._unhandled_input(touche)
+	_verifier(not porte.sortie and not joueur.arme_en_main, "2 : les mains")
+
+	porte.sortir()
+	joueur.global_position = Armurerie.POSITION + Vector3(0, 0.1, 5.0)
+	await _attendre(0.5)
+	var centre := Armurerie.POSITION + Vector3(0, Armurerie.HAUTEUR_CIBLE, Armurerie.Z_CIBLE)
+	joueur.camera.look_at(centre)
+	var requete := PhysicsRayQueryParameters3D.create(joueur.camera.global_position, centre + Vector3(0, 0, 0.5), 1)
+	var touchee := joueur.camera.get_world_3d().direct_space_state.intersect_ray(requete)
+	_verifier(not touchee.is_empty() and (touchee["collider"] as Node).has_meta("cible"), "la cible arrête la balle")
+	porte.tirer(false)
+
+	# Un passant dans la rue tombe comme sous la voiture.
+	joueur.global_position = Vector3(0, 0.1, 20.0)
+	await _attendre(1.5)
+	var victime: Personnage = passants.vivants[0]
+	victime.arreter()
+	victime.set_process(false)
+	victime.global_position = Vector3(6.0, 0, 20.0)
+	joueur.camera.look_at(victime.global_position + Vector3(0, 1.0, 0))
+	porte.tirer(false)
+	_verifier(not passants.vivants.has(victime) and passants.victimes.size() >= 1, "passant touché, au sol dans sa flaque")
+
+	# Le vrai clic, en passant par les contrôles.
+	var autre: Personnage = passants.vivants[0]
+	autre.arreter()
+	autre.set_process(false)
+	autre.global_position = Vector3(1.5, 0, 20.0)
+	EtatJeu.arsenal.choisir("assaut")
+	for essai in 5:   # la dispersion peut faire manquer une balle
+		joueur.camera.look_at(autre.global_position + Vector3(0, 0.9, 0))
+		await get_tree().process_frame   # appui en début d'image, comme un vrai clic
+		Input.action_press("action_principale")
+		await _attendre(0.2)
+		Input.action_release("action_principale")
+		if not passants.vivants.has(autre):
+			break
+	_verifier(not passants.vivants.has(autre), "le clic tire")
+
+	joueur.global_position = Vector3(0, 0.1, 5.0)
+	await _attendre(0.5)
+	_verifier(not porte.sortie and not joueur.arme_en_main, "arme rangée d'office dans l'école")
+	porte.sortir()
+	_verifier(not porte.sortie, "impossible de la sortir dans l'école")
+	joueur.camera.rotation = Vector3.ZERO
+
 
 func _touche(jeu: MiniJeu, touche: Key) -> void:
 	var ev := InputEventKey.new()

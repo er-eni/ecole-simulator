@@ -84,7 +84,7 @@ func _actualiser_parcelles() -> void:
 			continue
 		if not existante.is_empty():
 			(existante["noeud"] as Node3D).queue_free()
-		_parcelles[p] = {"noeud": ParcelleDistante.construire(self, MondeJeu.decalage(p), entree), "entree": entree}
+		_parcelles[p] = {"noeud": ParcelleDistante.construire(self, p, entree), "entree": entree}
 	_actualiser_liste()
 
 
@@ -151,8 +151,8 @@ func _envoyer_position() -> void:
 	_derniere_position = position_locale
 	_dernier_cap = cap
 	_derniere_voiture = id_voiture
-	Reseau.envoyer(Protocole.message_position(MondeJeu.vers_monde(position_locale.x), position_locale.y, position_locale.z,
-		cap, id_voiture))
+	var monde := MondeJeu.vers_monde(position_locale)
+	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture))
 
 
 # ----- Les autres joueurs -----
@@ -164,12 +164,12 @@ func _sur_joueurs(liste: Array) -> void:
 		if nom == Compte.nom:
 			continue
 		presents[nom] = true
-		var cible := Vector3(MondeJeu.vers_local(float(e["x"])), float(e["y"]), float(e["z"]))
+		var cible := MondeJeu.vers_local(Vector3(float(e["x"]), float(e["y"]), float(e["z"])))
 		if not _distants.has(nom):
 			_distants[nom] = _creer_distant(nom, cible)
 		var d: Dictionary = _distants[nom]
 		d["cible"] = cible
-		d["cap"] = float(e["r"])
+		d["cap"] = MondeJeu.cap_vers_local(float(e["r"]))
 		_regler_voiture(d, str(e["v"]))
 	for nom: String in _distants.keys():
 		if not presents.has(nom):

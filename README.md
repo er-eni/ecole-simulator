@@ -77,6 +77,14 @@ du personnel et transforme ta petite école de quartier en réseau national.
 - **Examen du permis** : 10 questions de code (8 minimum), puis le rond-point d'Armor à traverser
   sans choc ni sortie de route. Le permis n'est payé qu'en cas de réussite.
 
+### Armurerie
+
+- **Au Mille**, en face de l'école dans les sept villes : pistolet, fusil d'assaut et fusil de précision
+  (maintenir E au comptoir). Stand de tir derrière la boutique.
+- **1** : sortir l'arme (appuyer encore pour la suivante). **2** : les mains. Clic : tirer.
+  Clic droit : lunette du fusil de précision.
+- Les balles touchent les passants et les cibles. L'arme est rangée dans l'enceinte de l'école.
+
 ## Jouer
 
 Lancer `ECOLE-BUSINESS Simulator.exe` (un seul fichier, aucune installation, aucun droit administrateur).

@@ -15,6 +15,8 @@ const VITESSE_JAUGE := 0.75     # allers (0..1) par seconde
 
 ## Rond de lancer (monde) et adversaire, fournis par le quartier.
 var terrain: Vector3
+## Rotation du terrain (le quartier est tourné en ligne).
+var lacet: float = 0.0
 var marius: Personnage
 var modele: ModeleEcole
 var partie := Petanque.new()
@@ -63,6 +65,7 @@ func construire() -> void:
 func _construire_monde() -> void:
 	_monde = Node3D.new()
 	_monde.position = terrain
+	_monde.rotation.y = lacet
 	add_child(_monde)
 	_visee = Node3D.new()
 	_monde.add_child(_visee)
@@ -494,7 +497,7 @@ func _placer_camera(delta: float) -> void:
 		place = cible + Vector3(0, 3.4, -2.6)
 	var f := 1.0 - exp(-4.0 * delta)
 	_camera.position = _camera.position.lerp(place, f)
-	_camera.look_at(terrain + cible)
+	_camera.look_at(_monde.to_global(cible))
 
 
 func entree(event: InputEvent) -> void:

@@ -14,6 +14,10 @@ const SENSIBILITE_BASE := 0.0022   # radians par pixel à sensibilité 1
 @onready var rayon: RayCast3D = $Tete/Camera3D/Rayon
 
 var controles_actifs: bool = true
+## Une arme en main : le clic tire au lieu d'interagir ([E] interagit toujours).
+var arme_en_main: bool = false
+## Ralentit le regard à la souris (lunette du fusil de précision).
+var facteur_regard: float = 1.0
 ## Objet interactif actuellement visé (null si aucun).
 var cible: Interactif = null
 ## Progression du maintien en cours (0..1), -1 si aucun maintien.
@@ -47,7 +51,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var glisser := (mm.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0
 	if Input.mouse_mode != Parametres.mode_souris_jeu() and not glisser:
 		return
-	var s := SENSIBILITE_BASE * Parametres.sensibilite_souris
+	var s := SENSIBILITE_BASE * Parametres.sensibilite_souris * facteur_regard
 	_tourner_vue(mm.screen_relative.x * s, mm.screen_relative.y * s)
 
 
@@ -174,8 +178,9 @@ func _mettre_a_jour_cible() -> void:
 func _gerer_interaction(delta: float) -> void:
 	if cible == null or not controles_actifs:
 		return
-	var appui := Input.is_action_pressed("interagir") or Input.is_action_pressed("action_principale")
-	var appui_initial := Input.is_action_just_pressed("interagir") or Input.is_action_just_pressed("action_principale")
+	var clic := not arme_en_main
+	var appui := Input.is_action_pressed("interagir") or (clic and Input.is_action_pressed("action_principale"))
+	var appui_initial := Input.is_action_just_pressed("interagir") or (clic and Input.is_action_just_pressed("action_principale"))
 	if attendre_relachement:
 		attendre_relachement = appui
 		return

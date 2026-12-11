@@ -21,8 +21,9 @@ var _fin_signalee: bool = false
 
 func _ready() -> void:
 	_panneaux()
-	if bool(DonneesEcoles.definition(ville)["concessionnaire"]):
-		_concessionnaire()
+	# En solo, la concession est devant l'école ; en ligne, c'est le quartier (au centre de la carte) qui la construit.
+	if not MondeJeu.en_ligne:
+		construire_concession(self)
 	EtatJeu.garage.change.connect(_actualiser_voiture)
 	_actualiser_voiture()
 	if EtatJeu.arrivee_en_voiture != 0 and voiture != null:
@@ -183,19 +184,20 @@ func _panneaux() -> void:
 		_texte(p, Textes.t("route.panneau", {"ville": str(DonneesEcoles.ECOLES[suivante]["nom"])}), Vector3(0, 2.8, 0.07), 80, Color.WHITE)
 
 
-func _concessionnaire() -> void:
-	Construction.boite(self, Vector3(18.0, 0.03, 6.4), CONCESSION + Vector3(1.0, 0.0, 0), Color(0.36, 0.37, 0.41))
+## La concession et l'auto-école, construites dans hote (l'école en solo, le quartier en ligne).
+func construire_concession(hote: Node3D) -> void:
+	Construction.boite(hote, Vector3(18.0, 0.03, 6.4), CONCESSION + Vector3(1.0, 0.0, 0), Color(0.36, 0.37, 0.41))
 	var enseigne := CONCESSION + Vector3(1.0, 0, 3.4)
 	for x: float in [-4.5, 4.5]:
-		Construction.cylindre(self, 0.1, 3.4, enseigne + Vector3(x, 1.7, 0), Palette.METAL)
-	Construction.boite(self, Vector3(10.0, 1.1, 0.12), enseigne + Vector3(0, 3.4, 0), Palette.FOND_SOMBRE)
-	var titre := _texte(self, Textes.t("concession.enseigne"), enseigne + Vector3(0, 3.4, -0.09), 96, Palette.ACCENT)
+		Construction.cylindre(hote, 0.1, 3.4, enseigne + Vector3(x, 1.7, 0), Palette.METAL)
+	Construction.boite(hote, Vector3(10.0, 1.1, 0.12), enseigne + Vector3(0, 3.4, 0), Palette.FOND_SOMBRE)
+	var titre := _texte(hote, Textes.t("concession.enseigne"), enseigne + Vector3(0, 3.4, -0.09), 96, Palette.ACCENT)
 	titre.rotation.y = PI
 
 	# Guichet de l'auto-école
 	var guichet := Node3D.new()
 	guichet.position = CONCESSION + Vector3(-6.6, 0, 0)
-	add_child(guichet)
+	hote.add_child(guichet)
 	var visuel := Node3D.new()
 	guichet.add_child(visuel)
 	Construction.boite(visuel, Vector3(1.6, 1.1, 0.8), Vector3(0, 0.55, 0), Palette.ACCENT_2)
@@ -213,16 +215,16 @@ func _concessionnaire() -> void:
 	for id: String in Equilibrage.VOITURES:
 		if Equilibrage.VOITURES[id].has("salon"):
 			continue
-		modele_expose(id, CONCESSION + Vector3(-3.2 + i * ECART_VOITURES, 0.02, 0))
+		modele_expose(id, CONCESSION + Vector3(-3.2 + i * ECART_VOITURES, 0.02, 0), hote)
 		i += 1
 
 
 ## Voiture en vente (concession de Nantes, salon de Lyon). Renvoie le visuel et sa zone.
-func modele_expose(id: String, position_expo: Vector3) -> Dictionary:
+func modele_expose(id: String, position_expo: Vector3, hote: Node3D = null) -> Dictionary:
 	var stand := Node3D.new()
 	stand.position = position_expo
 	stand.rotation.y = PI   # face à la route
-	add_child(stand)
+	(hote if hote != null else self).add_child(stand)
 	var visuel := Node3D.new()
 	stand.add_child(visuel)
 	Voiture.apparence(visuel, id)

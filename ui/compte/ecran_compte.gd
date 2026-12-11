@@ -1,7 +1,7 @@
 class_name EcranCompte
 extends PanelContainer
-## Écran de compte du menu principal : connexion, création de compte, puis choix de la partie
-## (continuer, nouvelle partie, reprise d'une partie solo). Les règles sont dans Compte et Protocole.
+## Écran de compte du menu principal : connexion, création de compte, puis accès à la partie en ligne
+## (un seul bouton : rejoindre la partie en ligne). Les règles sont dans Compte et Protocole.
 
 ## Une partie est chargée : le menu peut lancer la scène de jeu.
 signal partie_prete
@@ -156,34 +156,13 @@ func _afficher_partie() -> void:
 		_contenu.add_child(StyleJeu.label(Textes.t("menu.temps_jeu", {"temps": FormatNombres.duree(float(apercu.get("temps_jeu_s", 0.0)))}), 26))
 	_etat = StyleJeu.label("", 24, Palette.DANGER)
 	_contenu.add_child(_etat)
-	if a_une_partie:
-		var continuer := Button.new()
-		continuer.text = Textes.t("compte.continuer")
-		continuer.custom_minimum_size = Vector2(0, 68)
-		continuer.pressed.connect(_continuer)
-		_contenu.add_child(continuer)
-	else:
-		for solo: Dictionary in Sauvegarde.apercus_solo():
-			var importer := Button.new()
-			importer.text = Textes.t("compte.importer", {"numero": solo["emplacement"], "ecole": str(solo.get("ecole", "nantes")).capitalize(),
-				"argent": FormatNombres.argent(float(solo.get("argent", 0.0)))})
-			importer.custom_minimum_size = Vector2(0, 56)
-			importer.add_theme_font_size_override("font_size", 22)
-			importer.pressed.connect(_importer.bind(int(solo["emplacement"])))
-			_contenu.add_child(importer)
-	var nouvelle := Button.new()
-	nouvelle.text = Textes.t("compte.nouvelle")
-	nouvelle.custom_minimum_size = Vector2(0, 56 if a_une_partie else 68)
-	nouvelle.pressed.connect(func() -> void:
-		# Une partie existante n'est écrasée qu'au second clic.
-		if a_une_partie and not nouvelle.has_meta("arme"):
-			nouvelle.set_meta("arme", true)
-			nouvelle.text = Textes.t("menu.confirmer_suppression")
-			nouvelle.add_theme_color_override("font_color", Palette.DANGER)
-			return
-		Sauvegarde.nouvelle_partie(1)
-		partie_prete.emit())
-	_contenu.add_child(nouvelle)
+	# Un seul monde en ligne : pas de choix de partie, on le rejoint (la partie du compte est créée au premier passage).
+	var rejoindre := Button.new()
+	rejoindre.text = Textes.t("compte.rejoindre")
+	rejoindre.custom_minimum_size = Vector2(0, 76)
+	rejoindre.pressed.connect(_rejoindre)
+	_contenu.add_child(rejoindre)
+	rejoindre.grab_focus.call_deferred()
 	var changer := Button.new()
 	changer.text = Textes.t("compte.deconnexion")
 	changer.custom_minimum_size = Vector2(0, 48)
@@ -204,15 +183,12 @@ func _apercu() -> Dictionary:
 	return locale if locale.get("valide", false) else {}
 
 
-func _continuer() -> void:
-	if Sauvegarde.charger_compte() == "aucune":
-		_etat.text = Textes.t("compte.erreur_chargement")
+## Charge la partie du compte (celle du serveur, sinon la copie locale) ou en crée une pour un compte neuf.
+func _rejoindre() -> void:
+	if not _apercu().is_empty():
+		if Sauvegarde.charger_compte() == "aucune":
+			_etat.text = Textes.t("compte.erreur_chargement")
+			return
 	else:
-		partie_prete.emit()
-
-
-func _importer(emplacement: int) -> void:
-	if Sauvegarde.importer_solo(emplacement):
-		partie_prete.emit()
-	else:
-		_etat.text = Textes.t("compte.erreur_chargement")
+		Sauvegarde.nouvelle_partie(1)
+	partie_prete.emit()

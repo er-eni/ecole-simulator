@@ -1,10 +1,17 @@
 // Réglages du serveur : tout vient de variables d'environnement (jamais de secret dans le dépôt).
 
+import { readFileSync } from "node:fs";
+
 const JOUR_MS = 24 * 60 * 60 * 1000;
+
+// Version du jeu que ce serveur accepte : celle de package.json, qui doit être égale à config/version du jeu
+// (un test le vérifie). Un client d'une autre version est déconnecté et invité à recharger la page.
+export const VERSION_JEU = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 export function lireConfig(env = process.env) {
   return {
     port: Number(env.PORT ?? 8787),
+    versionJeu: env.VERSION_JEU ?? VERSION_JEU,
     // Sans DATABASE_URL, on garde tout en mémoire (essais en local, tests) : rien n'est conservé.
     urlBase: env.DATABASE_URL ?? "",
     // Code à donner aux joueurs pour créer un compte. Vide = inscriptions fermées.

@@ -349,6 +349,29 @@ const BASKET_SERIE_FEU: int = 3
 const BASKET_PRIME_S: float = 1.0
 const BASKET_PRIME_MINI: float = 5.0
 
+# --- Lumière ---
+## Le rendu « Compatibilité » (navigateur) n'écrase pas les hautes lumières comme le rendu de bureau : la même
+## lumière y sature en blanc. On la baisse donc dans ce rendu.
+const LUMIERE_AMBIANTE: float = 0.6
+const LUMIERE_SOLEIL: float = 0.9
+const LUMIERE_COMPAT_AMBIANTE: float = 0.22
+const LUMIERE_COMPAT_SOLEIL: float = 0.38
+
+# --- Armurerie ---
+## cadence : secondes entre deux balles ; auto : tire tant que le clic reste enfoncé ;
+## dispersion en radians ; zoom : champ de vision au clic droit (0 = pas de lunette).
+const ARMES: Dictionary = {
+	"pistolet": {"prix": 600.0, "cadence": 0.3, "auto": false, "portee": 45.0, "dispersion": 0.012, "zoom": 0.0},
+	"assaut": {"prix": 4000.0, "cadence": 0.11, "auto": true, "portee": 80.0, "dispersion": 0.025, "zoom": 0.0},
+	"sniper": {"prix": 9000.0, "cadence": 1.2, "auto": false, "portee": 200.0, "dispersion": 0.03, "zoom": 18.0},
+}
+## Rayon d'un passant pour les balles.
+const TIR_RAYON_PNJ: float = 0.35
+## Solo : l'enceinte de l'école (bâtiment et parvis) est au nord de cette ligne (z), ni arme en main, ni balle qui y entre.
+## En ligne, c'est tout ce qui est à l'extérieur de la route circulaire (les parcelles d'école) : voir Balistique.
+const TIR_Z_ECOLE: float = 9.0
+const TIR_RAYON_CIBLE_M: float = 0.6
+
 # --- Salon de l'auto ---
 ## Bonus de revenus par voiture possédée.
 const BONUS_PAR_VOITURE: float = 0.02

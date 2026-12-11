@@ -26,6 +26,10 @@ signal admin_ok(action: String, nom: String, livre: bool)
 signal duel_message(message: Dictionary)
 ## Course à plusieurs : tout message « course_… » du serveur (plus {"t": "course_erreur", "code"}).
 signal course_message(message: Dictionary)
+## Fil de discussion LinkedIn : un nouveau message (en ligne : de n'importe quel joueur, moi compris ; hors ligne : les miens).
+signal linkedin_message(message: Dictionary)
+## Les derniers messages du fil, du plus ancien au plus récent.
+var linkedin_fil: Array[Dictionary] = []
 
 var etat: int = Etat.DECONNECTE
 var nom: String = ""
@@ -164,6 +168,27 @@ func envoyer_course(message: Dictionary) -> void:
 		Reseau.envoyer(message)
 
 
+## --- Fil LinkedIn ---
+
+## Publie un message : en ligne, le serveur le relaie à tous (et me le renvoie) ; hors ligne, il reste chez moi.
+func envoyer_linkedin(texte: String) -> void:
+	var propre := Protocole.nettoyer_linkedin(texte)
+	if propre == "":
+		return
+	if en_ligne_actif():
+		Reseau.envoyer(Protocole.message_linkedin(propre))
+	else:
+		_recevoir_linkedin({"nom": nom if nom != "" else Textes.t("pc.linkedin_moi"), "texte": propre,
+			"ts": Time.get_unix_time_from_system() * 1000.0})
+
+
+func _recevoir_linkedin(message: Dictionary) -> void:
+	linkedin_fil.append(message)
+	if linkedin_fil.size() > DonneesReseau.LINKEDIN_HISTORIQUE_MAX:
+		linkedin_fil = linkedin_fil.slice(linkedin_fil.size() - DonneesReseau.LINKEDIN_HISTORIQUE_MAX)
+	linkedin_message.emit(message)
+
+
 ## --- Actions de l'administrateur (le serveur les refuse à tout autre compte) ---
 
 func demander_joueurs() -> void:
@@ -221,6 +246,12 @@ func _sur_message(m: Dictionary) -> void:
 			duel_message.emit(m)
 		"course_salle", "course_depart", "course_pos", "course_arrivee_ok", "course_fin":
 			course_message.emit(m)
+		"linkedin_historique":
+			linkedin_fil = Protocole.lire_historique_linkedin(m)
+		"linkedin_message":
+			var nouveau := Protocole.lire_message_linkedin(m.get("message"))
+			if not nouveau.is_empty():
+				_recevoir_linkedin(nouveau)
 		"admin_joueurs":
 			admin_joueurs_recus.emit(Protocole.lire_joueurs_admin(m))
 		"admin_ok":
@@ -277,7 +308,13 @@ func _sur_erreur(m: Dictionary) -> void:
 
 
 ## Déconnexion imposée par le serveur : retour au menu, sans réécrire la sauvegarde en ligne.
+## Raison « version » : le jeu a été mis à jour pendant que la page restait ouverte, on invite à la recharger.
 func _deconnexion_forcee(raison: String) -> void:
+	if raison == "version":
+		Reseau.arreter()
+		_changer_etat(Etat.DECONNECTE)
+		MiseAJour.afficher(get_tree())
+		return
 	var etait_en_jeu := EtatJeu.partie_en_cours
 	nom = ""
 	jeton = ""

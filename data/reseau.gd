@@ -26,10 +26,21 @@ const PING_S := 20.0
 const RECONNEXION_S: Array[float] = [1.0, 2.0, 5.0, 10.0]
 ## Intervalle minimum entre deux envois de sauvegarde au serveur.
 const ENVOI_SAUVEGARDE_MIN_S := 5.0
-## La carte partagée : une parcelle d'école par joueur le long de la route (10 au maximum : la limite
-## de comptes du serveur), espacées de PAS_PARCELLE mètres.
+## La carte partagée : une parcelle d'école par joueur (10 au maximum : la limite de comptes du serveur).
+## Fil de discussion LinkedIn (identique à serveur/src/linkedin.js) : longueur d'un message, messages gardés.
+const LINKEDIN_TEXTE_MAX := 200
+const LINKEDIN_HISTORIQUE_MAX := 50
 const NB_PARCELLES := 10
-const PAS_PARCELLE := 100.0
+## La carte est ronde : le quartier commun est au centre, une route circulaire l'entoure et les 10 parcelles
+## d'école sont à l'extérieur, réparties régulièrement sur un cercle de RAYON_PARCELLES mètres autour du centre.
+const RAYON_PARCELLES := 160.0
+## Rayon de la route (axe) : la route passe à 14 m devant l'école (PlanNantes.ROUTE_Z), et fait 6 m de large.
+const RAYON_ROUTE := RAYON_PARCELLES - 14.0
+const LARGEUR_ROUTE := 6.0
+## Mur extérieur de la carte (haie et mur invisible).
+const RAYON_MONDE := 232.0
+## Centre du quartier commun dans ses propres coordonnées (les lieux sont posés de x -35 à 55, z 24 à 46).
+const CENTRE_QUARTIER := Vector2(10.0, 35.0)
 ## Intervalle d'envoi de ma position, et vitesse de lissage des positions reçues des autres.
 const ENVOI_POSITION_S := 0.1
 const LISSAGE_DISTANT := 12.0

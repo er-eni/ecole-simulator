@@ -50,12 +50,12 @@ func _replacer() -> void:
 	camera.position = place - vers * 1.8 + Vector3(0, 2.3, 0)
 	# La caméra ne vise pas pile le panier : il faut le chercher à chaque position.
 	var cote := vers.cross(Vector3.UP)
-	camera.look_at(terrain + Vector3(0, 2.7 + randf_range(-0.5, 0.3), 0) + cote * randf_range(-1.1, 1.1))
+	camera.look_at(monde.to_global(Vector3(0, 2.7 + randf_range(-0.5, 0.3), 0)) + cote * randf_range(-1.1, 1.1))
 	_ballon.position = place + vers * 0.5 + Vector3(0, 1.5, 0)
 
 
 func point_du_panier() -> Vector3:
-	return terrain + Vector3(0, HAUTEUR_PANIER, 0)
+	return monde.to_global(Vector3(0, HAUTEUR_PANIER, 0))
 
 
 ## Le tir se fait dans le plan vertical du panier, face au joueur.
@@ -102,7 +102,7 @@ func lancer() -> void:
 		return
 	var ecart := ecart_tir()
 	_depart = _ballon.position
-	_arrivee = point_du_plan(ecart) - terrain
+	_arrivee = monde.to_local(point_du_plan(ecart))
 	var r := partie.lancer(ecart)
 	# Dans le filet, il tombe droit ; à côté, il retombe jusqu'au sol.
 	_chute = Vector3(0, HAUTEUR_PANIER - 0.7, 0) if r["panier"] else Vector3(_arrivee.x, RAYON_BALLON, _arrivee.z)

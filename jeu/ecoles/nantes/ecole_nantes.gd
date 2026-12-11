@@ -29,9 +29,10 @@ var _profs: Array[Personnage] = []
 var _manifestation: Node3D
 var _minuteur_prof: float = 0.0
 var route: RouteEcole
-## Le quartier d'en face (null avant Quimper).
+## Le quartier d'en face.
 var quartier: Quartier
 var passants: Passants
+var porte_armes: PorteArmes
 var _agent: Personnage
 var _zone_agent: Interactif
 var _manif_eleves: Node3D
@@ -80,6 +81,10 @@ func _ready() -> void:
 	passants = Passants.new()
 	passants.route = route
 	add_child(passants)
+	porte_armes = PorteArmes.new()
+	porte_armes.joueur = joueur
+	porte_armes.passants = passants
+	add_child(porte_armes)
 	var limites := Limites.new()
 	limites.joueur = joueur
 	limites.route = route
@@ -88,9 +93,15 @@ func _ready() -> void:
 		quartier = Quartier.new()
 		quartier.ecole = self
 		quartier.joueur = joueur
+		Quartier.poser(quartier)
 		add_child(quartier)
 	_synchroniser_etat_initial()
 	_connecter_modele()
+
+
+## D'où arrive le camion de livraison sur la route (plus près en ligne : la route est un cercle).
+func _x_camion() -> float:
+	return -28.0 if MondeJeu.en_ligne else -45.0
 
 
 func _creer_materiaux() -> void:
@@ -449,7 +460,7 @@ func _construire_barrieres() -> void:
 
 
 func _construire_camion() -> void:
-	_camion = Modeles.vehicule(self, "delivery", Vector3(-45.0, 0, PlanNantes.ROUTE_Z), 90.0)
+	_camion = Modeles.vehicule(self, "delivery", Vector3(_x_camion(), 0, PlanNantes.ROUTE_Z), 90.0)
 	_camion.visible = false
 
 
@@ -843,7 +854,7 @@ func _jouer_livraison() -> void:
 	_camion_occupe = true
 	_livraisons_a_jouer -= 1
 	_camion.visible = true
-	_camion.position = Vector3(-45.0, 0, PlanNantes.ROUTE_Z)
+	_camion.position = Vector3(_x_camion(), 0, PlanNantes.ROUTE_Z)
 	var tw := _camion.create_tween()
 	tw.tween_property(_camion, "position:x", PlanNantes.CAMION_ARRET_X, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func() -> void:

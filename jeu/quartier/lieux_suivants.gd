@@ -101,7 +101,7 @@ static func salon(q: Quartier) -> void:
 		var rangee := i / 5
 		var place := SALON + Vector3(-11.2 + colonne * 5.6, 0.0, -5.0 + rangee * 9.0)
 		Construction.cylindre(q, 2.2, 0.12, place + Vector3(0, 0.06, 0), Color(0.82, 0.84, 0.9))
-		var expo := route.modele_expose(id, place + Vector3(0, 0.12, 0))
+		var expo := route.modele_expose(id, place + Vector3(0, 0.12, 0), q)
 		var visuel: Node3D = expo["visuel"]
 		visuel.create_tween().set_loops().tween_property(visuel, "rotation:y", TAU, 14.0).from(0.0)
 		q.zones["voiture_" + id] = expo["zone"]

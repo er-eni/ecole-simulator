@@ -5,13 +5,14 @@ extends RefCounted
 
 ## Emplacement du panneau dans une parcelle (devant l'école, côté route) : le même chez moi et chez les autres.
 const PLACE_PANNEAU := Vector3(-5.0, 0.0, 11.8)
-const LARGEUR_SOL := DonneesReseau.PAS_PARCELLE + 12.0
 
 
-## Construit la parcelle `entree` ({p, nom, ecole, en_ligne}, ou {} si elle est libre) à l'abscisse locale `decalage_x`.
-static func construire(parent: Node3D, decalage_x: float, entree: Dictionary) -> Node3D:
+## Construit la parcelle n° `parcelle` (`entree` : {p, nom, ecole, en_ligne}, ou {} si elle est libre) à sa place sur le cercle
+## de la carte, façade tournée vers le centre.
+static func construire(parent: Node3D, parcelle: int, entree: Dictionary) -> Node3D:
 	var racine := Node3D.new()
-	racine.position = Vector3(decalage_x, 0.0, 0.0)
+	racine.position = MondeJeu.place_parcelle(parcelle)
+	racine.rotation.y = MondeJeu.lacet_parcelle(parcelle)
 	parent.add_child(racine)
 	_sol(racine)
 	if not entree.is_empty():
@@ -21,14 +22,9 @@ static func construire(parent: Node3D, decalage_x: float, entree: Dictionary) ->
 
 
 static func _sol(racine: Node3D) -> void:
-	# Mêmes couleurs que le sol de l'école : les raccords avec ma propre parcelle ne se voient pas.
-	Construction.boite_solide(racine, Vector3(LARGEUR_SOL, 0.2, 140.0), Vector3(0, -0.12, 0), Color(0.45, 0.72, 0.38))
-	Construction.boite(racine, Vector3(LARGEUR_SOL, 0.02, 4.0), Vector3(0, 0.0, PlanNantes.ROUTE_Z), Color(0.3, 0.31, 0.35))
-	for i in 23:
-		Construction.boite(racine, Vector3(1.6, 0.025, 0.15), Vector3(-56.0 + i * 5.0, 0.0, PlanNantes.ROUTE_Z), Color(0.95, 0.93, 0.85))
+	# Le sol et la route sont ceux de la carte ronde (MondeRond) : ici, seulement le trottoir et les arbres.
 	Construction.boite(racine, Vector3(26.0, 0.02, 3.6), Vector3(0, 0.0, 9.8), Color(0.78, 0.76, 0.72))
-	Construction.boite(racine, Vector3(LARGEUR_SOL, 0.02, 4.0), Vector3(0, 0.01, 23.8), Color(0.78, 0.76, 0.72))
-	for pos: Vector3 in [Vector3(-16, 0, 11), Vector3(16, 0, 10), Vector3(-40, 0, 19), Vector3(40, 0, 10)]:
+	for pos: Vector3 in [Vector3(-16, 0, 11), Vector3(16, 0, 10)]:
 		BatimentNantes._arbre(racine, pos)
 
 
