@@ -20,3 +20,10 @@ docs/captures/
 
 # Dépendances du serveur (réinstallables avec npm install)
 node_modules/
+
+# Secrets locaux (adresses de base de données, jetons) : jamais dans le dépôt
+.env
+.env.*
+**/.env
+**/.env.*
+.neon

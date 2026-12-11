@@ -4,7 +4,7 @@ extends RefCounted
 
 ## Adresse du serveur en ligne (wss://…). Vide = pas de serveur : le jeu reste en solo local,
 ## avec ses 3 emplacements de sauvegarde. À renseigner quand le serveur est déployé.
-const URL_PRODUCTION := ""
+const URL_PRODUCTION := "wss://ecole-business-serveur.onrender.com"
 
 ## Seules adresses acceptées en remplacement (essais en local) : jamais un serveur étranger,
 ## sinon un lien piégé pourrait envoyer le mot de passe ailleurs.
