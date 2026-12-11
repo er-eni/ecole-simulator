@@ -27,6 +27,8 @@
 //   {t:"pvp_assomme", par, mode, duree_ms, protege_ms}   à la victime : assommée pour duree_ms, protégée pour protege_ms (réveil compris)
 //   {t:"pvp_protege", duree_ms}   à l'arrivée dans le monde : 10 s d'invincibilité (elle s'arrête si on attaque)
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v, drapeaux]]}   drapeaux : 1 = assommé, 2 = protégé
+//   {t:"maisons_etat", liste:[{p, nom, maison, cible, fin}]}   à la connexion puis à chaque changement : parcelles de maison achetées (fin du chantier en ms)
+//   {t:"maison_ok", action:"parcelle"|"construire", p | maison, ancienne, fin}   à l'acheteur : le jeu débite alors le prix
 //   {t:"records", circuit, liste:[{nom, temps}]}   les 4 meilleurs tours (à la connexion, puis à chaque amélioration)
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
@@ -46,6 +48,7 @@ import { Salle, TOURS, normaliserPositionCourse } from "./courses.js";
 import { FilLinkedin } from "./linkedin.js";
 import { PnjMonde } from "./pnj.js";
 import { Pvp } from "./pvp.js";
+import { Maisons } from "./maisons.js";
 import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
@@ -83,6 +86,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const linkedin = new FilLinkedin();
   const pnj = new PnjMonde();
   const pvp = new Pvp(config.pvpProtectionMs);
+  const maisons = new Maisons(service.stockage);
   const dernierPnj = new Map(); // id du compte -> date de son dernier passant renversé
   const dernierRecord = new Map(); // id du compte -> date de son dernier record envoyé
   // Une salle de course par circuit : { salle, positions (id du pilote -> [nom, x, z, cap, voiture]), sale }.
@@ -168,6 +172,22 @@ export function demarrerServeur({ config, service, journal = console }) {
   }
 
   // Les 4 meilleurs tours de chaque circuit, envoyés à un joueur qui arrive.
+  async function envoyerMaisons(ws) {
+    try {
+      envoyer(ws, { t: "maisons_etat", liste: await maisons.etat() });
+    } catch (erreur) {
+      journal.error("Envoi des maisons impossible :", erreur);
+    }
+  }
+
+  async function diffuserMaisons() {
+    try {
+      diffuser({ t: "maisons_etat", liste: await maisons.etat() });
+    } catch (erreur) {
+      journal.error("Diffusion des maisons impossible :", erreur);
+    }
+  }
+
   async function envoyerRecords(ws) {
     try {
       for (const circuit of Object.keys(CIRCUITS)) {
@@ -243,6 +263,7 @@ export function demarrerServeur({ config, service, journal = console }) {
       envoyer(ws, { t: "pvp_protege", duree_ms: Math.max(pvp.finProtege.get(compte.id) - maintenantSession, 0) });
     }
     envoyerRecords(ws);
+    envoyerMaisons(ws);
     diffuserParcelles();
   }
 
@@ -358,6 +379,24 @@ export function demarrerServeur({ config, service, journal = console }) {
         journal.info?.(`[pvp] ${ws.compte.nom} -> ${cible.compte.nom} (${message.mode})`);
         return;
       }
+      case "maison_parcelle": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const r = await maisons.acheterParcelle(ws.compte, message.p);
+        if (!r.ok) throw new ErreurJeu(r.raison === "format" ? "format" : `maison_${r.raison}`);
+        envoyer(ws, { t: "maison_ok", action: "parcelle", p: r.p });
+        journal.info?.(`[maison] ${ws.compte.nom} achète la parcelle ${r.p}`);
+        await diffuserMaisons();
+        return;
+      }
+      case "maison_construire": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const r = await maisons.construire(ws.compte, message.maison);
+        if (!r.ok) throw new ErreurJeu(r.raison === "format" ? "format" : `maison_${r.raison}`);
+        envoyer(ws, { t: "maison_ok", action: "construire", maison: r.maison, ancienne: r.ancienne, fin: r.fin });
+        journal.info?.(`[maison] ${ws.compte.nom} construit « ${r.maison} »`);
+        await diffuserMaisons();
+        return;
+      }
       case "record_envoi": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         if (!circuitValide(message.circuit)) throw new ErreurJeu("format");
@@ -429,6 +468,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         couperSession(cible.id, "supprime");
         journal.info?.(`[admin] ${ws.compte.nom} a supprimé le compte de ${cible.nom}`);
         diffuserParcelles();
+        diffuserMaisons();   // sa parcelle de maison est de nouveau à vendre
         return envoyer(ws, { t: "admin_ok", action: "supprimer", nom: cible.nom });
       }
       default:

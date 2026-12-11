@@ -377,6 +377,16 @@ const TIR_RAYON_PNJ: float = 0.35
 const TIR_Z_ECOLE: float = 9.0
 const TIR_RAYON_CIBLE_M: float = 0.6
 
+# --- Maisons du centre (en ligne) ---
+## Prix d'une parcelle de maison (une seule par joueur).
+const MAISON_PARCELLE_PRIX: float = 300000.0
+## Dans l'ordre de DonneesMaisons.IDS : prix de chaque maison (de 400 k€ à 5 Md€)…
+const MAISONS_PRIX: Array[float] = [400000.0, 1200000.0, 3500000.0, 10000000.0, 28000000.0, 80000000.0,
+	220000000.0, 650000000.0, 1800000000.0, 5000000000.0]
+## … et durée de son chantier, en secondes (10 minutes pour la première, 2 heures pour la dernière).
+## Mêmes valeurs que DUREES_S dans serveur/src/maisons.js (un test le vérifie).
+const MAISONS_DUREE_S: Array[float] = [600.0, 800.0, 1000.0, 1400.0, 1800.0, 2400.0, 3100.0, 4100.0, 5400.0, 7200.0]
+
 # --- Salon de l'auto ---
 ## Bonus de revenus par voiture possédée.
 const BONUS_PAR_VOITURE: float = 0.02

@@ -45,7 +45,7 @@ static func _route(p: Node3D) -> void:
 		for i in 8:
 			Construction.boite(p, Vector3(2.6, 0.025, 0.5), Vector3(cote * (demi + 1.6), 0.047, -demi + 0.5 + i * 1.0), Color.WHITE)
 	# Lampadaires des deux côtés, à intervalles réguliers
-	for k in 4:
+	for k in 6:   # jusqu'aux maisons, au bout des bras
 		var d := 16.0 + k * 22.0
 		for cote_x: float in [-1.0, 1.0]:
 			for cote_z: float in [-1.0, 1.0]:

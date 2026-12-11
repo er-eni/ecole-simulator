@@ -34,10 +34,15 @@ signal pvp_assomme(par: String, mode: String, duree_s: float)
 var protege_fin_s: float = 0.0
 ## Le tableau des meilleurs temps d'un circuit a changé.
 signal records_changes(circuit: String)
+## Les parcelles de maison ont changé (achat, début ou fin de chantier d'un joueur).
+signal maisons_changees
+## Réponse du serveur à un achat ou un chantier : {"t": "maison_ok", ...} ou {"t": "maison_erreur", "code"}.
+signal maison_message(message: Dictionary)
 ## Passants à terre : numéro -> date de la mort (ms de l'horloge du serveur).
 var pnj_morts: Dictionary = {}
 ## Meilleurs temps : circuit -> [{nom, temps}] (les 4 premiers).
 var records: Dictionary = {}
+var maisons: Array[Dictionary] = []
 ## Écart entre l'horloge du serveur et la mienne, en secondes (serveur - moi).
 var decalage_horloge_s: float = 0.0
 ## Fil de discussion LinkedIn : un nouveau message (en ligne : de n'importe quel joueur, moi compris ; hors ligne : les miens).
@@ -192,6 +197,28 @@ func heure_serveur_s() -> float:
 	return Time.get_unix_time_from_system() + decalage_horloge_s
 
 
+## Demande d'acheter la parcelle p (le jeu débite le prix quand le serveur confirme).
+func acheter_parcelle(p: int) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_maison_parcelle(p))
+
+
+## Demande de construire la maison « id » sur ma parcelle (démolit l'ancienne ; débité à la confirmation).
+func construire_maison(id: String) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_maison_construire(id))
+
+
+## Le serveur a accepté : on paie. Si l'argent a changé entre-temps, on prend tout ce qui reste.
+func _sur_maison_ok(ok: Dictionary) -> void:
+	if ok.is_empty():
+		return
+	var prix := DonneesMaisons.prix_parcelle() if str(ok["action"]) == "parcelle" else DonneesMaisons.prix(str(ok["maison"]))
+	if not EtatJeu.depenser(prix):
+		EtatJeu.portefeuille.argent = 0.0
+	maison_message.emit({"t": "maison_ok", "action": ok["action"], "maison": ok.get("maison", ""), "p": ok.get("p", -1), "fin": ok.get("fin", 0.0)})
+
+
 func envoyer_pnj_ecrase(numero: int) -> void:
 	if etat == Etat.CONNECTE:
 		Reseau.envoyer(Protocole.message_pnj_ecrase(numero))
@@ -304,6 +331,11 @@ func _sur_message(m: Dictionary) -> void:
 				pvp_assomme.emit(str(coup["par"]), str(coup["mode"]), float(coup["duree_s"]))
 		"pvp_protege":
 			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
+		"maisons_etat":
+			maisons = Protocole.lire_maisons(m)
+			maisons_changees.emit()
+		"maison_ok":
+			_sur_maison_ok(Protocole.lire_maison_ok(m))
 		"records":
 			var tableau := Protocole.lire_records(m)
 			if not tableau.is_empty():
@@ -350,6 +382,9 @@ func _sur_erreur(m: Dictionary) -> void:
 		return
 	if pour.begins_with("defi") or pour.begins_with("petanque"):
 		duel_message.emit({"t": "duel_erreur", "code": code, "pour": pour})
+		return
+	if pour.begins_with("maison_"):
+		maison_message.emit({"t": "maison_erreur", "code": code})
 		return
 	if pour.begins_with("admin_"):
 		admin_ok.emit("erreur", Protocole.texte_erreur(code), false)

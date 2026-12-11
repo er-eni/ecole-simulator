@@ -35,7 +35,7 @@ function client(url) {
       if (i >= 0) resolve(recus.splice(i, 1)[0]);
       else attentes.push({ filtre, resolve });
     });
-  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records", "pvp_protege"].includes(m.t);
+  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records", "pvp_protege", "maisons_etat"].includes(m.t);
   return {
     ws,
     ouvert,

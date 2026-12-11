@@ -211,6 +211,50 @@ static func lire_records(message: Dictionary) -> Dictionary:
 	return {"circuit": circuit, "liste": liste.slice(0, DonneesReseau.RECORDS_AFFICHES)}
 
 
+## --- Maisons du centre ---
+
+static func message_maison_parcelle(p: int) -> Dictionary:
+	return {"t": "maison_parcelle", "p": p}
+
+
+static func message_maison_construire(id: String) -> Dictionary:
+	return {"t": "maison_construire", "maison": id}
+
+
+## « maisons_etat » : la liste des parcelles achetées [{p, nom, maison, cible, fin}] (fin en secondes de l'horloge du serveur).
+## Tout ce qui est invalide est écarté.
+static func lire_maisons(message: Dictionary) -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	var brut: Variant = message.get("liste")
+	if not (brut is Array):
+		return liste
+	for e: Variant in brut:
+		if not (e is Dictionary):
+			continue
+		var d: Dictionary = e
+		if not (_nombre(d.get("p")) and d.get("nom") is String and d.get("maison") is String and d.get("cible") is String and _nombre(d.get("fin"))):
+			continue
+		var p := int(d["p"])
+		var maison := str(d["maison"])
+		var cible := str(d["cible"])
+		if p < 0 or p >= DonneesMaisons.nombre() or (maison != "" and not DonneesMaisons.existe(maison)) or (cible != "" and not DonneesMaisons.existe(cible)):
+			continue
+		liste.append({"p": p, "nom": str(d["nom"]).left(DonneesReseau.NOM_MAX), "maison": maison, "cible": cible, "fin": maxf(float(d["fin"]) / 1000.0, 0.0)})
+	return liste
+
+
+## « maison_ok » : {action: "parcelle", p} ou {action: "construire", maison, fin}, ou {} si invalide.
+static func lire_maison_ok(message: Dictionary) -> Dictionary:
+	var action := str(message.get("action", ""))
+	if action == "parcelle" and _nombre(message.get("p")):
+		var p := int(message["p"])
+		if p >= 0 and p < DonneesMaisons.nombre():
+			return {"action": action, "p": p}
+	elif action == "construire" and message.get("maison") is String and DonneesMaisons.existe(str(message["maison"])) and _nombre(message.get("fin")):
+		return {"action": action, "maison": str(message["maison"]), "fin": float(message["fin"]) / 1000.0}
+	return {}
+
+
 ## --- Course à plusieurs ---
 
 static func message_course_rejoindre(circuit: String = "piste") -> Dictionary:

@@ -5,6 +5,8 @@ extends Node
 ##   [--montee] : fenêtre de la conseillère (avec --salle2, en Nantes)
 ##   [--admin] : avec --monde, panneau de l'administrateur ouvert (joueurs fictifs)
 ##   [--monde=3] : simule une partie en ligne sur la parcelle 3 (panneaux et joueurs fictifs, sans serveur)
+##   [--maisons=0:petite,1:palace,2:~chateau:0.5] : avec --monde, parcelles de maison achetées (« ~ » : chantier à 50 %)
+##   [--boutique=constructeur] : la fenêtre du constructeur de maisons
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
@@ -84,6 +86,8 @@ func _ready() -> void:
 	if args.has("monde") and chemin_scene == "res://jeu/jeu.tscn":
 		_simuler_monde(int(args["monde"]))
 		Compte.est_admin = args.has("admin")
+		if args.has("maisons"):
+			_simuler_maisons(str(args["maisons"]))
 
 	var scene: Node = (load(chemin_scene) as PackedScene).instantiate()
 	add_child(scene)
@@ -141,6 +145,8 @@ func _ready() -> void:
 					bg.poser(bg.jeu.commande[0])
 			"circuits":
 				q.ouvrir_circuits()
+			"constructeur":
+				q.ouvrir_constructeur()
 			"flan":
 				q.ouvrir_vitrine()
 				await get_tree().process_frame
@@ -280,6 +286,24 @@ func _simuler_monde(ma_parcelle: int) -> void:
 		{"p": ma_parcelle + 1, "nom": "Chloe", "ecole": "quimper", "en_ligne": true},
 		{"p": ma_parcelle + 2, "nom": "David", "ecole": "lyon", "en_ligne": true},
 	]
+
+
+## Parcelles de maison fictives : « p:modèle » (terminée) ou « p:~modèle:avancement » (chantier), propriétaires dans l'ordre
+## Alice, Bob, Moi, Chloe, David…
+func _simuler_maisons(texte: String) -> void:
+	var noms := ["Alice", "Bob", "Moi", "Chloe", "David", "Eva", "Fred", "Gina", "Hugo", "Iris"]
+	var heure := Compte.heure_serveur_s()
+	var liste: Array[Dictionary] = []
+	for e in texte.split(","):
+		var m := e.split(":")
+		var p := int(m[0])
+		if m[1].begins_with("~"):
+			var cible := m[1].substr(1)
+			var avancement := float(m[2])
+			liste.append({"p": p, "nom": noms[p], "maison": "", "cible": cible, "fin": heure + DonneesMaisons.duree_s(cible) * (1.0 - avancement)})
+		else:
+			liste.append({"p": p, "nom": noms[p], "maison": m[1], "cible": "", "fin": 0.0})
+	Compte.maisons = liste
 
 
 ## Deux joueurs fictifs près de ma parcelle (l'un à pied, l'autre en voiture).

@@ -7,6 +7,7 @@ export class StockageMemoire {
     this.sauvegardes = new Map(); // id -> { donnees, maj }
     this.prochainId = 1;
     this.records = new Map(); // circuit -> Map(id de compte -> { nom, temps })
+    this.maisons = new Map(); // parcelle -> { parcelle, compteId, nom, maison, cible, fin }
   }
 
   async initialiser() {}
@@ -101,6 +102,26 @@ export class StockageMemoire {
     this.comptes.delete(id);
     this.sauvegardes.delete(id);
     for (const ligne of this.records.values()) ligne.delete(id);
+    for (const [p, m] of [...this.maisons]) if (m.compteId === id) this.maisons.delete(p);
+  }
+
+  // Les parcelles de maison achetées.
+  async listerMaisons() {
+    return [...this.maisons.values()].map((m) => ({ ...m })).sort((a, b) => a.parcelle - b.parcelle);
+  }
+
+  // Achète une parcelle libre pour un compte qui n'en a pas. Renvoie faux si elle est prise ou si le compte en a déjà une.
+  async acheterParcelle(parcelle, compteId, nom) {
+    if (this.maisons.has(parcelle)) return false;
+    if ([...this.maisons.values()].some((m) => m.compteId === compteId)) return false;
+    this.maisons.set(parcelle, { parcelle, compteId, nom, maison: null, cible: null, fin: 0 });
+    return true;
+  }
+
+  // Démolit la maison du compte et lance le chantier de « cible » (terminé à « fin »).
+  async lancerChantier(compteId, cible, fin) {
+    const m = [...this.maisons.values()].find((e) => e.compteId === compteId);
+    if (m) Object.assign(m, { maison: null, cible, fin });
   }
 
   // Meilleur tour d'un joueur sur un circuit : ne garde que le meilleur. Renvoie vrai si c'est un nouveau record personnel.

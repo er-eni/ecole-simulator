@@ -20,6 +20,7 @@ const LIEUX: Dictionary = {
 	"kevin": [-21.0, 8.6, 0.0],
 	"fastfood": [14.0, 10.2, 0.0],
 	"concession": [36.0, 11.5, 0.0],
+	"constructeur": [56.5, 10.2, 0.0],
 	"basket": [24.0, 34.0, 0.0],
 	"essais": [13.0, -8.6, PI],
 	"salon": [33.0, -18.5, PI],

@@ -53,6 +53,10 @@ func _ready() -> void:
 		(ecole.get("route") as RouteEcole).construire_concession(self, e["pos"], e["lacet"])
 		var c := emplacement("casino", Vector3.ZERO)
 		CasinoVille.construire(self, c["pos"], c["lacet"])
+		# Le constructeur de maisons et les dix parcelles à vendre (en ligne seulement)
+		var k := emplacement("constructeur", Vector3.ZERO)
+		ConstructeurMaisons.construire(self, k["pos"], k["lacet"])
+		MaisonsVille.construire(self)
 	else:
 		_trottoir()
 	var ville := EtatJeu.ecole_actuelle
@@ -282,6 +286,11 @@ func ouvrir_casino(jeu: String) -> void:
 	var f := FenetreCasino.new()
 	f.jeu = jeu
 	ecole.call("ouvrir_mini_jeu", f)
+
+
+## Le comptoir du constructeur de maisons.
+func ouvrir_constructeur() -> void:
+	ecole.call("ouvrir_mini_jeu", FenetreConstructeur.new())
 
 
 ## La borne devant le salon de l'auto.

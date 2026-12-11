@@ -78,6 +78,12 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `RouletteVue`. Le casino du PC n'existe plus (`EtatJeu.casino` et la clé « casino » de la sauvegarde restent). Assommé : drapeaux de présence
   (`joueurs` : 8e colonne, 1 assommé / 2 protégé) lus par `VisuelJoueur` ; **protection de 10 s** à l'arrivée et au réveil (`pvp.js`, `PROTECTION_MS`,
   message `pvp_protege`), elle s'arrête quand le joueur attaque.
+- Maisons (v0.23) : 10 parcelles de maison (`DonneesMaisons`, 300 000 € chacune, une par joueur) le long des 4 bras des routes du centre, 10 modèles
+  de maison (`ModelesMaisons`) de 400 k€ à 5 Md€ construits en 10 min à 2 h (`Equilibrage.MAISONS_PRIX`/`MAISONS_DUREE_S`, mêmes durées et
+  identifiants que `serveur/src/maisons.js` : un test le vérifie). Le serveur est seul juge (table `maisons`, messages `maison_parcelle`,
+  `maison_construire`, `maisons_etat` diffusé à tous, `maison_ok` à l'acheteur) ; le jeu ne débite qu'à `maison_ok` (`Compte._sur_maison_ok`).
+  `ReglesMaisons` (core/) : règles pures ; `MaisonsVille` pose les parcelles (rafraîchies chaque seconde), `ChantierMaison` montre le chantier par
+  paliers, `ConstructeurMaisons` est le magasin, `FenetreConstructeur` son écran. Changer de maison démolit l'ancienne, sans remboursement.
 - Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion

@@ -54,6 +54,14 @@ export class StockagePg {
         temps       DOUBLE PRECISION NOT NULL,
         PRIMARY KEY (circuit, compte_id)
       );
+      CREATE TABLE IF NOT EXISTS maisons (
+        parcelle    INTEGER PRIMARY KEY,
+        compte_id   INTEGER NOT NULL UNIQUE REFERENCES comptes(id) ON DELETE CASCADE,
+        nom         TEXT NOT NULL,
+        maison      TEXT,
+        cible       TEXT,
+        fin         BIGINT NOT NULL DEFAULT 0
+      );
     `);
   }
 
@@ -166,6 +174,26 @@ export class StockagePg {
   async meilleursTemps(circuit, n) {
     const r = await this.pool.query("SELECT nom, temps FROM records WHERE circuit = $1 ORDER BY temps ASC LIMIT $2", [circuit, n]);
     return r.rows.map((l) => ({ nom: l.nom, temps: Number(l.temps) }));
+  }
+
+  // Les parcelles de maison achetées.
+  async listerMaisons() {
+    const r = await this.pool.query("SELECT parcelle, compte_id, nom, maison, cible, fin FROM maisons ORDER BY parcelle");
+    return r.rows.map((l) => ({ parcelle: l.parcelle, compteId: l.compte_id, nom: l.nom, maison: l.maison, cible: l.cible, fin: Number(l.fin) }));
+  }
+
+  // Achète une parcelle libre pour un compte qui n'en a pas (les contraintes de la table refusent le reste).
+  async acheterParcelle(parcelle, compteId, nom) {
+    const r = await this.pool.query(
+      "INSERT INTO maisons (parcelle, compte_id, nom) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING 1",
+      [parcelle, compteId, nom],
+    );
+    return r.rowCount > 0;
+  }
+
+  // Démolit la maison du compte et lance le chantier de « cible » (terminé à « fin »).
+  async lancerChantier(compteId, cible, fin) {
+    await this.pool.query("UPDATE maisons SET maison = NULL, cible = $2, fin = $3 WHERE compte_id = $1", [compteId, cible, fin]);
   }
 
   async fermer() {

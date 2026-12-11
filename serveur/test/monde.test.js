@@ -10,6 +10,7 @@ import { demarrerServeur } from "../src/serveur.js";
 import { PnjMonde } from "../src/pnj.js";
 import { Pvp, ASSOMME_MS, PROTECTION_MS, REPRISE_MS, RAYON_LIBRE_M } from "../src/pvp.js";
 import { CIRCUITS, tempsCredible, circuitValide } from "../src/circuits.js";
+import { Maisons, MAISONS, DUREES_S, NB_PARCELLES_MAISON, etatEntree } from "../src/maisons.js";
 
 test("passants : un passant renversé reste à terre le temps voulu, un seul joueur l'a", () => {
   const p = new PnjMonde(5, 1000);
@@ -262,6 +263,86 @@ test("pvp : à l'arrivée le joueur reçoit sa protection et ne peut pas être a
     assert.ok(liste.j.every((e) => e.length === 8 && (e[7] & 2) === 2), "les deux sont protégés dans la liste des joueurs");
     a.envoyer({ t: "pvp_touche", cible: "Bob", mode: "voiture" });
     await new Promise((r) => setTimeout(r, 300));
+    a.ws.close();
+    b.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+test("maisons : une parcelle par joueur, une seule fois, chantier puis maison terminée", async () => {
+  const stockage = new StockageMemoire();
+  const m = new Maisons(stockage);
+  const alice = { id: 1, nom: "Alice" };
+  const bob = { id: 2, nom: "Bob" };
+  assert.deepEqual(await m.acheterParcelle(alice, 99, 1000), { ok: false, raison: "format" });
+  assert.deepEqual(await m.acheterParcelle(alice, 3, 1000), { ok: true, p: 3 });
+  assert.equal((await m.acheterParcelle(alice, 4, 2000)).raison, "deja", "une seule parcelle par joueur");
+  assert.equal((await m.acheterParcelle(bob, 3, 3000)).raison, "prise", "parcelle déjà achetée");
+  assert.equal((await m.acheterParcelle(bob, 4, 4000)).ok, true);
+  // Sans parcelle, pas de construction
+  assert.equal((await m.construire({ id: 9, nom: "Eve" }, "petite", 5000)).raison, "sans_parcelle");
+  assert.equal((await m.construire(alice, "château", 6000)).raison, "format");
+  // Le chantier de la première maison dure 10 minutes
+  const r = await m.construire(alice, "petite", 10_000);
+  assert.equal(r.ok, true);
+  assert.equal(r.fin, 10_000 + 600_000);
+  assert.equal(r.ancienne, "");
+  assert.equal((await m.construire(alice, "palace", 10_700)).raison, "en_cours", "pas de deuxième chantier en même temps");
+  let etat = (await m.etat(11_000)).find((e) => e.p === 3);
+  assert.equal(etat.maison, "");
+  assert.equal(etat.cible, "petite");
+  assert.equal(etat.fin, 610_000);
+  etat = (await m.etat(610_000)).find((e) => e.p === 3);
+  assert.equal(etat.maison, "petite", "le chantier est fini");
+  assert.equal(etat.cible, "");
+  assert.equal((await m.construire(alice, "petite", 700_000)).raison, "deja", "c'est déjà cette maison");
+  // Changer de maison : l'ancienne est démolie, le palace dure 2 h
+  const changement = await m.construire(alice, "palace", 701_000);
+  assert.equal(changement.ok, true);
+  assert.equal(changement.ancienne, "petite");
+  assert.equal(changement.fin, 701_000 + 7_200_000);
+  // Trop rapide : même joueur à moins de 500 ms
+  assert.equal((await m.construire(bob, "petite", 20_000)).ok, true);
+  assert.equal((await m.construire(bob, "pavillon", 20_100)).raison, "trop_rapide");
+  // Un compte supprimé libère sa parcelle
+  await stockage.supprimer(2);
+  assert.equal((await m.etat(0)).some((e) => e.p === 4), false);
+});
+
+test("maisons : dix modèles, dix parcelles, des durées croissantes de 10 minutes à 2 heures", () => {
+  assert.equal(NB_PARCELLES_MAISON, 10);
+  assert.equal(MAISONS.length, 10);
+  assert.equal(DUREES_S.length, 10);
+  assert.equal(DUREES_S[0], 600);
+  assert.equal(DUREES_S[9], 7200);
+  for (let i = 1; i < 10; i++) assert.ok(DUREES_S[i] > DUREES_S[i - 1]);
+  assert.deepEqual(etatEntree({ parcelle: 1, nom: "A", maison: "petite", cible: null, fin: 0 }, 5), { p: 1, nom: "A", maison: "petite", cible: "", fin: 0 });
+});
+
+test("maisons : messages du serveur, achat de la parcelle, chantier, diffusion à tous", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = await inscrit(url, "Alice");
+    const b = await inscrit(url, "Bob");
+    const depart = await a.type("maisons_etat");
+    assert.deepEqual(depart.liste, []);
+    a.envoyer({ t: "maison_parcelle", p: 2 });
+    const ok = await a.type("maison_ok");
+    assert.deepEqual(ok, { t: "maison_ok", action: "parcelle", p: 2 });
+    let vu;
+    do vu = await b.type("maisons_etat"); while (vu.liste.length === 0);   // on passe l'état de la connexion
+    assert.equal(vu.liste.find((e) => e.p === 2).nom, "Alice");
+    b.envoyer({ t: "maison_parcelle", p: 2 });
+    assert.equal((await b.type("erreur")).code, "maison_prise");
+    await new Promise((r) => setTimeout(r, 600));
+    a.envoyer({ t: "maison_construire", maison: "pavillon" });
+    const chantier = await a.type("maison_ok");
+    assert.equal(chantier.action, "construire");
+    assert.equal(chantier.maison, "pavillon");
+    assert.ok(chantier.fin - Date.now() > 790_000 && chantier.fin - Date.now() <= 800_000, "13 min environ");
+    let liste;
+    do liste = await b.type("maisons_etat"); while (liste.liste[0].cible !== "pavillon");
+    assert.equal(liste.liste[0].cible, "pavillon");
     a.ws.close();
     b.ws.close();
   } finally {
