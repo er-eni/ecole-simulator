@@ -1,0 +1,174 @@
+extends Node
+## État de la partie en cours : portefeuille, écoles (modèles logiques), statistiques.
+## Données pures et sérialisables (aucun affichage ici).
+
+signal argent_change(argent: float, delta: float)
+## Émis quand les modèles d'école sont recréés (nouvelle partie, chargement).
+signal partie_reinitialisee
+
+## Une partie est-elle lancée (en jeu) ?
+var partie_en_cours: bool = false
+## Emplacement de sauvegarde actif (1 à 3). 0 = partie temporaire, jamais sauvegardée.
+var emplacement: int = 0
+
+var portefeuille: Portefeuille
+var temps_jeu_s: float = 0.0
+var ecole_actuelle: String = "nantes"
+var statistiques: Dictionary = {}
+## id école -> ModeleEcole
+var ecoles: Dictionary = {}
+var garage: Garage
+var profil: ProfilJoueur
+var cartes: Cartes
+var rush: Rush
+var pauses: Pauses
+var casino: Casino
+var aides: Aides
+var boulangerie: Boulangerie
+var startup: Startup
+var fast_food: FastFood
+## Vrai quand on arrive dans une ville au volant (non sauvegardé). -1 ou 1 : sens de la route.
+var arrivee_en_voiture: int = 0
+
+## « bak » si la partie a été restaurée depuis la copie de secours.
+var source_chargement: String = ""
+
+var argent: float:
+	get:
+		return portefeuille.argent
+	set(valeur):
+		portefeuille.argent = valeur
+
+var argent_total_gagne: float:
+	get:
+		return portefeuille.total_gagne
+
+
+func _ready() -> void:
+	reinitialiser()
+
+
+func _process(delta: float) -> void:
+	if partie_en_cours:
+		temps_jeu_s += delta
+		rush.avancer(delta)
+		pauses.avancer(delta)
+		boulangerie.avancer(delta)
+		fast_food.avancer(delta)
+
+
+## Remet l'état d'une nouvelle partie.
+func reinitialiser() -> void:
+	portefeuille = Portefeuille.new()
+	portefeuille.argent = Equilibrage.ARGENT_DEPART
+	portefeuille.change.connect(func(a: float, d: float) -> void: argent_change.emit(a, d))
+	temps_jeu_s = 0.0
+	ecole_actuelle = "nantes"
+	statistiques = {}
+	garage = Garage.new(portefeuille, statistiques)
+	profil = ProfilJoueur.new(portefeuille, statistiques)
+	cartes = Cartes.new(statistiques)
+	rush = Rush.new(statistiques, cartes)
+	pauses = Pauses.new(statistiques, cartes)
+	casino = Casino.new(portefeuille, statistiques)
+	aides = Aides.new()
+	boulangerie = Boulangerie.new(portefeuille, statistiques, cartes, pauses)
+	startup = Startup.new(portefeuille, statistiques)
+	fast_food = FastFood.new()
+	arrivee_en_voiture = 0
+	ecoles = {}
+	for id_ecole: String in DonneesEcoles.ORDRE:
+		var m := ModeleEcole.new(id_ecole, portefeuille, statistiques)
+		m.cartes = cartes
+		m.rush = rush
+		m.boulangerie = boulangerie
+		ecoles[id_ecole] = m
+	source_chargement = ""
+	partie_reinitialisee.emit()
+
+
+## École où se trouve le joueur.
+func ecole() -> ModeleEcole:
+	return ecoles.get(ecole_actuelle, ecoles.values()[0])
+
+
+## Démarre une partie non sauvegardée (lancement direct d'une scène, captures, tests).
+func demarrer_partie_temporaire() -> void:
+	reinitialiser()
+	emplacement = 0
+	partie_en_cours = true
+
+
+func ajouter_argent(montant: float) -> void:
+	portefeuille.ajouter(montant)
+
+
+## Dépense si possible. Renvoie false si l'argent est insuffisant.
+func depenser(montant: float) -> bool:
+	return portefeuille.depenser(montant)
+
+
+func incrementer_stat(cle: String, valeur: float = 1.0) -> void:
+	statistiques[cle] = float(statistiques.get(cle, 0.0)) + valeur
+
+
+func vers_dictionnaire() -> Dictionary:
+	var donnees_ecoles := {}
+	for id_ecole: String in ecoles:
+		donnees_ecoles[id_ecole] = (ecoles[id_ecole] as ModeleEcole).vers_dictionnaire()
+	return {
+		"argent": portefeuille.argent,
+		"argent_total_gagne": portefeuille.total_gagne,
+		"temps_jeu_s": temps_jeu_s,
+		"ecole_actuelle": ecole_actuelle,
+		"statistiques": statistiques.duplicate(true),
+		"ecoles": donnees_ecoles,
+		"garage": garage.vers_dictionnaire(),
+		"profil": profil.vers_dictionnaire(),
+		"cartes": cartes.vers_dictionnaire(),
+		"pauses": pauses.vers_dictionnaire(),
+		"casino": casino.vers_dictionnaire(),
+		"aides": aides.vers_dictionnaire(),
+		"boulangerie": boulangerie.vers_dictionnaire(),
+		"startup": startup.vers_dictionnaire(),
+		"fast_food": fast_food.vers_dictionnaire(),
+	}
+
+
+func depuis_dictionnaire(d: Dictionary) -> void:
+	reinitialiser()
+	portefeuille.argent = maxf(_nombre(d.get("argent"), Equilibrage.ARGENT_DEPART), 0.0)
+	portefeuille.total_gagne = maxf(_nombre(d.get("argent_total_gagne"), portefeuille.argent), 0.0)
+	temps_jeu_s = maxf(_nombre(d.get("temps_jeu_s"), 0.0), 0.0)
+	var id_ecole := str(d.get("ecole_actuelle", ecole_actuelle))
+	if ecoles.has(id_ecole):
+		ecole_actuelle = id_ecole
+	var stats: Variant = d.get("statistiques", {})
+	if stats is Dictionary:
+		statistiques.merge(stats, true)   # même dictionnaire, partagé avec les modèles
+	var donnees_ecoles: Variant = d.get("ecoles", {})
+	if donnees_ecoles is Dictionary:
+		for cle: Variant in donnees_ecoles:
+			if ecoles.has(cle) and donnees_ecoles[cle] is Dictionary:
+				(ecoles[cle] as ModeleEcole).depuis_dictionnaire(donnees_ecoles[cle])
+	var donnees_profil: Variant = d.get("profil", {})
+	if donnees_profil is Dictionary:
+		profil.depuis_dictionnaire(donnees_profil)
+	var donnees_garage: Variant = d.get("garage", {})
+	if donnees_garage is Dictionary:
+		garage.depuis_dictionnaire(donnees_garage)
+	for paire: Array in [["cartes", cartes], ["pauses", pauses], ["casino", casino], ["aides", aides],
+			["boulangerie", boulangerie], ["startup", startup],
+			["fast_food", fast_food]]:
+		var donnees: Variant = d.get(paire[0], {})
+		if donnees is Dictionary:
+			paire[1].depuis_dictionnaire(donnees)
+	argent_change.emit(portefeuille.argent, 0.0)
+
+
+## Convertit une valeur lue (JSON) en nombre fini, sinon valeur par défaut.
+static func _nombre(valeur: Variant, defaut: float) -> float:
+	if valeur is int or valeur is float:
+		var f := float(valeur)
+		return f if is_finite(f) else defaut
+	return defaut

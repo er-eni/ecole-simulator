@@ -1,0 +1,29 @@
+ECOLE-BUSINESS Simulator - version portable
+================================
+
+Lancer : double-cliquer sur « ECOLE-BUSINESS Simulator.exe ».
+Aucune installation, aucun droit administrateur. Le dossier peut être copié n'importe où
+(Bureau, Documents, clé USB).
+
+Si Windows affiche « Windows a protégé votre ordinateur » (SmartScreen) : cliquer sur
+« Informations complémentaires » puis « Exécuter quand même » (l'exe n'est pas signé).
+
+Contrôles
+---------
+Se déplacer ........ Z Q S D (clavier français) / W A S D (clavier anglais)
+Regarder ........... souris, ou flèches du clavier
+Courir / Sauter .... Maj / Espace
+Interagir .......... E ou clic gauche (appuyer ou maintenir)
+Tablette ........... Tab
+Pause, options ..... Échap
+
+Bureau à distance (RustDesk, TeamViewer, RDP) : cocher dans Échap > Options
+« Souris : mode bureau à distance » si la souris ne fait pas tourner la vue.
+
+Sauvegardes et options : %APPDATA%\ECOLE-BUSINESS Simulator\
+(taper ce chemin dans la barre d'adresse de l'explorateur).
+
+Configuration conseillée : Windows 10 ou 11 64 bits, carte graphique compatible Vulkan
+ou Direct3D 12 (la plupart des PC depuis 2016).
+
+Voiture : Z Q S D pour conduire, E pour descendre. Le bout de la route mène à la ville voisine.

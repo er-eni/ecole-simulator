@@ -1,0 +1,41 @@
+class_name Limites
+extends Node3D
+## Le bord de la carte : une haie qu'on voit, un mur invisible qu'on ne franchit pas, et un
+## filet de sécurité qui ramène quiconque tomberait quand même. La route reste ouverte aux
+## extrémités (la voiture change de ville avant d'atteindre le mur).
+
+const X_MAX := 68.0
+const Z_MIN := -32.0
+const Z_MAX := 58.0
+const HAUTEUR_MUR := 8.0
+const CHUTE_Y := -6.0
+
+var joueur: Joueur
+var route: RouteEcole
+
+
+func _ready() -> void:
+	var longueur_z := Z_MAX - Z_MIN
+	var milieu_z := (Z_MIN + Z_MAX) * 0.5
+	for z: float in [Z_MIN, Z_MAX]:
+		Construction.collision_boite(self, Vector3(X_MAX * 2.0, HAUTEUR_MUR, 1.0), Vector3(0, HAUTEUR_MUR * 0.5, z))
+		_haie(Vector3(X_MAX * 2.0, 1.3, 1.2), Vector3(0, 0.65, z))
+	for x: float in [-X_MAX, X_MAX]:
+		Construction.collision_boite(self, Vector3(1.0, HAUTEUR_MUR, longueur_z), Vector3(x, HAUTEUR_MUR * 0.5, milieu_z))
+		for bout: Array in [[Z_MIN, PlanNantes.ROUTE_Z - 2.6], [PlanNantes.ROUTE_Z + 2.6, Z_MAX]]:
+			_haie(Vector3(1.2, 1.3, bout[1] - bout[0]), Vector3(x, 0.65, (bout[0] + bout[1]) * 0.5))
+
+
+func _haie(taille: Vector3, centre: Vector3) -> void:
+	Construction.boite(self, taille, centre, Palette.PLANTE.darkened(0.2))
+
+
+func _physics_process(_delta: float) -> void:
+	if joueur != null and joueur.process_mode != Node.PROCESS_MODE_DISABLED and joueur.global_position.y < CHUTE_Y:
+		joueur.global_position = PlanNantes.ENTREE + Vector3(0, 0.2, 0)
+		joueur.velocity = Vector3.ZERO
+	var voiture: Voiture = route.voiture if route != null else null
+	if voiture != null and voiture.global_position.y < CHUTE_Y:
+		voiture.global_position = RouteEcole.PLACE_GAREE + Vector3(0, 0.2, 0)
+		voiture.velocity = Vector3.ZERO
+		voiture.vitesse = 0.0

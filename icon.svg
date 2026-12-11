@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#1b2033"/>
+  <rect x="44" y="132" width="168" height="80" rx="14" fill="#2ec4b6"/>
+  <rect x="60" y="146" width="136" height="52" rx="8" fill="#1b2033"/>
+  <text x="128" y="182" font-family="Arial, sans-serif" font-weight="bold" font-size="34" fill="#7ae582" text-anchor="middle">EB</text>
+  <polygon points="128,40 222,82 128,124 34,82" fill="#ffb627"/>
+  <path d="M74 98 v24 c0 10 24 20 54 20 s54 -10 54 -20 v-24 l-54 24 z" fill="#e89a10"/>
+  <line x1="210" y1="86" x2="210" y2="128" stroke="#ffb627" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="210" cy="132" r="8" fill="#ef476f"/>
+</svg>

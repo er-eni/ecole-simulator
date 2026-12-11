@@ -1,0 +1,343 @@
+class_name Equilibrage
+extends RefCounted
+## Toutes les valeurs d'équilibrage du jeu. Ne JAMAIS écrire ces valeurs en dur dans le code :
+## les ajouter ici et y faire référence (Equilibrage.NOM).
+## Ajuster avec la simulation : godot --headless --path . -s res://outils/simulation.gd
+
+# --- Économie de base ---
+const ARGENT_DEPART: float = 0.0
+## Frais de scolarité encaissés en continu, par élève inscrit et par seconde.
+const FRAIS_SCOLARITE_PAR_ELEVE_S: float = 0.4
+
+# --- Prospects (tâche A) ---
+const PROSPECT_INTERVALLE_S: float = 11.0
+const PROSPECT_FILE_MAX: int = 4
+## Un prospect qui attend trop longtemps repart.
+const PROSPECT_PATIENCE_S: float = 75.0
+## Chaque point de réputation accélère les arrivées de ce pourcentage.
+const REPUTATION_EFFET_ARRIVEE: float = 0.02
+const ACCUEIL_DUREE_S: float = 1.0
+
+# --- Matériel (tâche B) ---
+const POSTE_PRIX_BASE: float = 35.0
+const POSTE_PRIX_CROISSANCE: float = 1.08
+const LIVRAISON_DELAI_S: float = 8.0
+const INSTALLATION_DUREE_S: float = 1.0
+const DEBLOCAGE_SALLE_DUREE_S: float = 1.0
+
+# --- Cours et diplômes (tâche C) ---
+const XP_DIPLOME: float = 500.0
+const XP_PASSIF_S: float = 0.5
+const XP_SESSION_S: float = 6.0
+## Durée d'un cours selon le niveau d'amélioration (niveau 0 = départ).
+const SESSION_DUREES_S: Array[float] = [10.0, 14.0, 18.0, 24.0, 32.0, 45.0]
+## Prix pour passer au niveau suivant (index 0 : du niveau 0 au niveau 1).
+const SESSION_AMELIORATIONS_PRIX: Array[float] = [60.0, 160.0, 400.0, 900.0, 2000.0]
+const SESSION_LANCEMENT_S: float = 2.0
+## Temps d'affichage de chaque diapo au tableau pendant un cours.
+const DIAPO_DUREE_S: float = 5.0
+const PRIME_DIPLOME: float = 40.0
+const REPUTATION_PAR_DIPLOME: float = 0.5
+
+# --- Pannes (tâche D) ---
+const PANNE_INTERVALLE_S: float = 40.0
+const PANNE_MAX: int = 8
+## Chaque panne en cours retarde la suivante de cette fraction de l'intervalle.
+const PANNE_RALENTISSEMENT: float = 0.5
+## Mini-QTE : traversées de la barre par le curseur par seconde et largeur de la zone verte (0..1).
+const QTE_VITESSE: float = 1.3
+const QTE_LARGEUR_ZONE: float = 0.22
+## Après chaque échec, la zone s'élargit (jamais pénible).
+const QTE_BONUS_ECHEC: float = 0.08
+
+# --- Ménage et satisfaction (tâche E) ---
+const DECHET_INTERVALLE_S: float = 16.0
+const DECHET_MAX: int = 8
+## Satisfaction d'une école sans aucun équipement de confort (aussi la valeur de départ).
+const SATISFACTION_BASE: float = 30.0
+## Équipements de confort achetables (dans l'ordre d'affichage). Total des bonus : 70 points.
+const CONFORT: Dictionary = {
+	"plantes": {"prix": 40.0, "bonus": 6.0},
+	"fontaine": {"prix": 120.0, "bonus": 9.0},
+	"chauffage": {"prix": 300.0, "bonus": 20.0},
+	"canapes": {"prix": 700.0, "bonus": 12.0},
+	"clim": {"prix": 2200.0, "bonus": 23.0},
+}
+## Arrivée des prospects : multiplicateur de MIN (satisfaction 0 %) à MAX (100 %).
+const ARRIVEE_MULT_MIN: float = 0.15
+const ARRIVEE_MULT_MAX: float = 1.5
+const SATISFACTION_PENALITE_DECHET: float = 5.0
+const SATISFACTION_PENALITE_PANNE: float = 8.0
+const SATISFACTION_BONUS_MENAGE: float = 2.0
+## Vitesse à laquelle la satisfaction rejoint sa cible (points par seconde).
+const SATISFACTION_VITESSE_S: float = 3.0
+## Multiplicateur de revenus : de MIN (0 %) à MAX (100 %).
+const SATISFACTION_MULT_MIN: float = 0.6
+const SATISFACTION_MULT_MAX: float = 1.25
+
+# --- Démarchage téléphonique (tâche F) ---
+const TELEPHONE_RECHARGE_S: float = 45.0
+const TELEPHONE_RECHARGE_ECHEC_S: float = 10.0
+const TELEPHONE_PRIME_BASE: float = 50.0
+const TELEPHONE_PRIME_PAR_DIPLOME: float = 2.0
+const TELEPHONE_REPUTATION: float = 2.0
+## Paliers de contrats : le premier est ouvert d'office, les OPCO se débloquent (définitivement)
+## quand la satisfaction atteint le seuil. « touches » : 8 au maximum.
+const CONTRATS: Array[Dictionary] = [
+	{"touches": 4, "delai_s": 6.0, "multiplicateur": 1.0, "satisfaction": 0.0},
+	{"touches": 5, "delai_s": 7.0, "multiplicateur": 2.0, "satisfaction": 55.0},
+	{"touches": 6, "delai_s": 8.0, "multiplicateur": 3.5, "satisfaction": 75.0},
+	{"touches": 8, "delai_s": 10.0, "multiplicateur": 6.0, "satisfaction": 90.0},
+]
+## Nombre d'erreurs tolérées pendant un appel : une de plus et le contrat est perdu.
+const TELEPHONE_ERREURS_TOLEREES: int = 1
+
+# --- Personnel ---
+## Coût d'embauche et rythme de travail (une action toutes les « intervalle_s » secondes).
+const EMPLOYES: Dictionary = {
+	"secretaire": {"prix": 500.0, "intervalle_s": 4.0},
+}
+
+## Professeurs : un par salle, dans l'ordre ; chaque prof coûte plus cher que le précédent.
+const PROF_PRIX_BASE: float = 6000.0
+const PROF_PRIX_CROISSANCE: float = 1.6
+## Pause entre deux cours donnés par un prof.
+const PROF_PAUSE_S: float = 4.0
+## Machine à café en panne depuis ce délai : les profs partent manifester.
+const GREVE_DELAI_S: float = 8.0
+const MANIFESTANTS_NB: int = 7
+
+## Sous ce seuil de satisfaction les étudiants manifestent (ni cours ni frais de scolarité),
+## jusqu'à ce qu'elle remonte au seuil de fin.
+const GREVE_ELEVES_SEUIL: float = 5.0
+const GREVE_ELEVES_FIN: float = 20.0
+
+## Agent d'entretien, niveaux 1 à 3 : prix, durée d'une tâche, délai moyen avant sa sieste.
+const AGENT_PRIX: Array[float] = [900.0, 2500.0, 6000.0]
+const AGENT_DUREES_TACHE_S: Array[float] = [12.0, 8.0, 5.0]
+const AGENT_DELAIS_SIESTE_S: Array[float] = [70.0, 130.0, 220.0]
+## À partir de ce niveau, il va chercher les cartons livrés et installe les postes.
+const AGENT_NIVEAU_INSTALLATION: int = 3
+const AGENT_INSTALLATION_S: float = 8.0
+
+## Chaque salle rapporte ce supplément de plus que la précédente (frais et primes de diplôme).
+const SALLE_RENTABILITE_PAR_RANG: float = 1.0
+
+# --- Améliorations du personnage ---
+## Cartons portés à la fois selon le niveau, et prix pour passer au niveau suivant.
+const CARTONS_CAPACITES: Array[int] = [1, 2, 3, 4]
+const CARTONS_PRIX: Array[float] = [120.0, 700.0, 3500.0]
+## Durée des actions « maintenir E » : multiplicateur selon le niveau (lent au début).
+const MAINTIEN_FACTEURS: Array[float] = [1.8, 1.4, 1.0, 0.75, 0.5]
+const MAINTIEN_PRIX: Array[float] = [80.0, 300.0, 1200.0, 5000.0]
+
+# --- Post LinkedIn (ordinateur du bureau, à partir de la 2e ville) ---
+const LINKEDIN_PROSPECTS: int = 6
+const LINKEDIN_RECHARGE_S: float = 150.0
+
+# --- Examen du permis ---
+const QUIZ_NB_QUESTIONS: int = 10
+const QUIZ_NOTE_MINIMALE: int = 8
+## Rond-point d'Armor : rayons de l'îlot et du bord extérieur, voies [rayon, vitesse (m/s), voitures].
+const RONDPOINT_RAYON_ILOT: float = 16.8
+const RONDPOINT_RAYON_BORD: float = 30.8
+## La première et la dernière voie rasent les bords : impossible de contourner la circulation.
+const RONDPOINT_VOIES: Array = [[18.7, 20.0, 3], [24.0, 24.0, 3], [29.4, 28.0, 4]]
+## Écart (m) et rythme (rad/s) du zigzag : sans lui, rouler entre deux voies est sans danger.
+const RONDPOINT_ZIGZAG_M: float = 0.9
+const RONDPOINT_ZIGZAG_RYTHME: float = 2.6
+const RONDPOINT_VITESSE_JOUEUR: float = 16.0
+const RONDPOINT_ACCELERATION: float = 12.0
+
+# --- Voiture ---
+const PERMIS_PRIX: float = 1500.0
+## Du tacot au bolide : prix, vitesse maximale (m/s), modèle 3D, fumée (particules).
+const VOITURES: Dictionary = {
+	"tacot": {"prix": 1200.0, "vitesse": 9.0, "modele": "sedan", "fumee": 26},
+	"occasion": {"prix": 4500.0, "vitesse": 13.0, "modele": "van", "fumee": 10},
+	"berline": {"prix": 18000.0, "vitesse": 19.0, "modele": "suv-luxury", "fumee": 0},
+	"ferrari": {"prix": 90000.0, "vitesse": 30.0, "modele": "sedan-sports", "fumee": 0},
+	# Vendues au salon de l'auto de Lyon
+	"taxi": {"prix": 40000.0, "vitesse": 18.0, "modele": "taxi", "fumee": 0, "salon": true},
+	"kart": {"prix": 60000.0, "vitesse": 22.0, "modele": "kart-oobi", "fumee": 0, "salon": true},
+	"tracteur": {"prix": 75000.0, "vitesse": 8.0, "modele": "tractor", "fumee": 6, "salon": true},
+	"poubelle": {"prix": 95000.0, "vitesse": 12.0, "modele": "garbage-truck", "fumee": 8, "salon": true},
+	"ambulance": {"prix": 130000.0, "vitesse": 21.0, "modele": "ambulance", "fumee": 0, "salon": true},
+	"police": {"prix": 180000.0, "vitesse": 27.0, "modele": "police", "fumee": 0, "salon": true},
+	"pompiers": {"prix": 320000.0, "vitesse": 19.0, "modele": "firetruck", "fumee": 0, "salon": true},
+	"course": {"prix": 600000.0, "vitesse": 36.0, "modele": "race", "fumee": 0, "salon": true},
+	"futur": {"prix": 1500000.0, "vitesse": 42.0, "modele": "race-future", "fumee": 0, "salon": true},
+}
+const VOITURE_ACCELERATION: float = 8.0
+const VOITURE_FREINAGE: float = 16.0
+const VOITURE_BRAQUAGE_DEG_S: float = 90.0
+## Abscisse de la route au-delà de laquelle on change de ville.
+const ROUTE_LIMITE_X: float = 62.0
+
+# --- Sauvegarde ---
+const AUTOSAVE_INTERVALLE_S: float = 30.0
+
+# --- Joueur (sensations de contrôle) ---
+const JOUEUR_VITESSE_MARCHE: float = 4.5
+const JOUEUR_VITESSE_COURSE: float = 7.5
+const JOUEUR_ACCELERATION: float = 12.0
+const JOUEUR_SAUT: float = 4.5
+const JOUEUR_PORTEE_INTERACTION: float = 3.0
+## Vitesse de rotation de la vue aux flèches (degrés par seconde, multipliée par la sensibilité).
+const JOUEUR_ROTATION_CLAVIER_DEG_S: float = 120.0
+## Souris « bureau à distance » : largeur de la marge (fraction de la fenêtre) où la vue tourne
+## toute seule, et vitesse maximale au ras du bord (degrés par seconde).
+const JOUEUR_BORD_SOURIS_PCT: float = 0.08
+const JOUEUR_ROTATION_BORD_DEG_S: float = 140.0
+
+# --- Personnages ---
+const PNJ_VITESSE_MARCHE: float = 2.2
+const PNJ_VITESSE_COURSE: float = 4.5
+
+# --- Combo « Rush » : actions du joueur enchaînées ---
+## Temps pour enchaîner l'action suivante.
+const RUSH_FENETRE_S: float = 7.0
+## Nombre d'actions enchaînées pour atteindre chaque palier, et revenus correspondants.
+const RUSH_SEUILS: Array[int] = [4, 9, 16]
+const RUSH_MULTIPLICATEURS: Array[float] = [2.0, 3.0, 5.0]
+
+# --- Cartes de promotion ---
+const CARTES_PREMIER_SEUIL: int = 4
+const CARTES_CROISSANCE: int = 2
+## Chance relative d'une carte commune, rare, légendaire.
+const CARTES_POIDS_RARETE: Array[float] = [10.0, 4.0, 1.0]
+
+# --- Prospect doré ---
+const DORE_INTERVALLE_S: float = 100.0
+const DORE_DUREE_S: float = 14.0
+const DORE_DIPLOMES_REQUIS: int = 8
+## Jackpot : au moins ce montant, ou tant de secondes de revenus (le plus élevé des deux).
+const DORE_JACKPOT_MIN: float = 80.0
+const DORE_JACKPOT_S: float = 60.0
+const DORE_PLUIE: int = 6
+const DORE_FOLIE_S: float = 30.0
+const DORE_FOLIE_FACTEUR: float = 7.0
+
+# --- Pauses : clope et café ---
+const PAUSES_DIPLOMES_REQUIS: int = 3
+const CLOPE_DUREE_S: float = 10.0
+const CLOPE_VITESSE: float = 2.0
+const CLOPE_RECHARGE_S: float = 60.0
+const NAUSEE_DUREE_S: float = 5.0
+const NAUSEE_VITESSE: float = 0.55
+const CAFE_DUREE_S: float = 20.0
+const CAFE_VITESSE: float = 1.3
+const CAFE_RECHARGE_S: float = 120.0
+
+# --- Casino parodique (argent du jeu) ---
+## Part des mises rendue en moyenne : la maison garde le reste.
+const CASINO_RETOUR: float = 0.85
+const CASINO_BONUS: float = 100.0
+## Les Mines sont plus dures que le reste : moins rendu, et gain plafonné.
+const CASINO_MINES_RETOUR: float = 0.7
+const CASINO_MINES_MAX: float = 20.0
+const CASINO_CRASH_MAX: float = 100.0
+const CASINO_CRASH_VITESSE: float = 0.22
+## Poids des cases du Plinko (mis à l'échelle pour respecter CASINO_RETOUR).
+const PLINKO_POIDS: Array[float] = [25.0, 8.0, 3.0, 1.2, 0.5, 0.2, 0.5, 1.2, 3.0, 8.0, 25.0]
+## Machine à sous : fréquence de chaque symbole, gain de trois identiques, gain de la paire.
+const SOUS_FREQUENCES: Array[float] = [8.0, 6.0, 5.0, 3.0, 2.0, 1.0]
+const SOUS_GAINS: Array[float] = [5.0, 8.0, 12.0, 25.0, 60.0, 200.0]
+const SOUS_PAIRE: float = 1.5
+
+# --- Boulangerie « Maison Beurre-Salé » ---
+## Prix = « secondes » de revenus, avec un minimum multiplié par le facteur de la ville.
+const PATISSERIES: Dictionary = {
+	"flan": {"secondes": 20.0, "mini": 20.0, "stock": 4},
+	"eclair": {"secondes": 40.0, "mini": 40.0, "stock": 3},
+	"kouign": {"secondes": 90.0, "mini": 150.0, "stock": 1},
+	"cookie": {"secondes": 120.0, "mini": 200.0, "stock": 2},
+	"boite": {"secondes": 80.0, "mini": 120.0, "stock": 2},
+}
+const FOURNEE_INTERVALLE_S: float = 180.0
+const FLAN_DUREE_S: float = 120.0
+const FLAN_SATISFACTION: float = 25.0
+## Le flan passe très mal : nausée immédiate.
+const FLAN_NAUSEE_S: float = 3.0
+const ECLAIR_DUREE_S: float = 45.0
+const ECLAIR_VITESSE: float = 1.4
+const ECLAIR_MAINTIEN: float = 0.6
+const COOKIE_DUREE_S: float = 90.0
+const COOKIE_REVENUS: float = 3.0
+## Calme garanti des profs après une boîte de gâteaux.
+const BOITE_CALME_S: float = 180.0
+## Crise de foie au-delà de ce nombre de gâteaux ; un gâteau se digère en DIGESTION_S.
+const FOIE_MAX: float = 3.0
+const DIGESTION_S: float = 60.0
+const FOIE_NAUSEE_S: float = 8.0
+
+# --- Kévin et sa start-up ---
+const KEVIN_MISE_MINI: float = 1000.0
+## « Frais de dossier » prélevés dès la signature.
+const KEVIN_FRAIS: float = 0.15
+const KEVIN_RYTHME_S: float = 1.6
+## Au-delà, ou sous ce reste de la mise, c'est la faillite.
+const KEVIN_TOURS_MAX: int = 14
+const KEVIN_FAILLITE: float = 0.08
+## [probabilité, multiplicateur de la somme, nombre de textes] : moyenne inférieure à 1.
+const KEVIN_EVENEMENTS: Dictionary = {
+	"depense": [0.47, 0.88, 5],
+	"gouffre": [0.37, 0.65, 4],
+	"nouvelle": [0.11, 1.3, 3],
+	"journal": [0.047, 2.0, 2],
+	"rachat": [0.003, 20.0, 1],
+}
+
+# --- Pétanque contre Marius ---
+const PETANQUE_POINTS: int = 7
+const PETANQUE_BOULES: int = 3
+const PETANQUE_DEMI_LARGEUR: float = 3.0
+const PETANQUE_LONGUEUR: float = 13.0
+## Ralentissement d'une boule qui roule (m/s²).
+const PETANQUE_FROTTEMENT: float = 2.5
+const PETANQUE_PORTEE_MIN: float = 2.0
+const PETANQUE_PORTEE_MAX: float = 12.0
+## En pointant, la boule vole sur cette part de la distance puis roule.
+const PETANQUE_PART_VOL: float = 0.55
+## En tirant, elle arrive à cette vitesse.
+const PETANQUE_VITESSE_TIR: float = 6.0
+## Imprécision de Marius (radians, puissance), et chance d'avoir « le soleil dans l'œil ».
+const MARIUS_ECART_ANGLE: float = 0.035
+const MARIUS_ECART_PUISSANCE: float = 0.04
+const MARIUS_SOLEIL: float = 0.1
+## Gain d'une victoire pour l'honneur et enjeu d'une partie d'argent, en secondes de revenus.
+const PETANQUE_PRIME_S: float = 30.0
+const PETANQUE_ENJEU_S: float = 120.0
+const PETANQUE_PRIME_MINI: float = 100.0
+# --- Passants de la rue ---
+const PASSANTS_NOMBRE: int = 7
+## Vitesse minimale (m/s) de la voiture pour renverser, et demi-emprise de la voiture.
+const ECRASE_VITESSE_MIN: float = 3.0
+const ECRASE_DEMI_LONGUEUR: float = 2.2
+const ECRASE_DEMI_LARGEUR: float = 1.25
+## Le corps et la flaque disparaissent après ce délai.
+const ECRASE_DUREE_S: float = 90.0
+# --- Burger Bazar ---
+const BURGER_DUREE_S: float = 45.0
+const BURGER_PENALITE_S: float = 2.0
+const BURGER_RECHARGE_S: float = 120.0
+const MENU_PAR_BURGER_S: float = 15.0
+const MENU_MAX_S: float = 120.0
+const MENU_REVENUS: float = 1.5
+## Les cacahuètes offertes finissent par terre dans l'école.
+const CACAHUETES_MAX: int = 3
+
+# --- Basket ---
+const BASKET_DUREE_S: float = 45.0
+## Distance maximale entre le tir et le centre du panier ; tremblement du cercle à 4,5 m.
+const BASKET_TOLERANCE_M: float = 0.28
+const BASKET_TREMBLE_M: float = 0.42
+const BASKET_TREMBLE_FEU: float = 0.4
+const BASKET_TROIS_POINTS_M: float = 6.0
+const BASKET_SERIE_FEU: int = 3
+const BASKET_PRIME_S: float = 1.0
+const BASKET_PRIME_MINI: float = 5.0
+
+# --- Salon de l'auto ---
+## Bonus de revenus par voiture possédée.
+const BONUS_PAR_VOITURE: float = 0.02

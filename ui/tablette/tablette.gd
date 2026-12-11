@@ -1,0 +1,436 @@
+class_name Tablette
+extends CanvasLayer
+## Tablette de gestion [Tab] : achats (postes, salles), personnel, statistiques de l'école.
+## Le jeu continue pendant que la tablette est ouverte ; seuls les déplacements sont suspendus.
+
+static var ouverte: bool = false
+
+var joueur: Joueur
+
+var _racine: Control
+var _panneau: PanelContainer
+var _onglets: Array[Button] = []
+var _pages: Array[Control] = []
+var _maj: Array[Callable] = []     # fonctions de rafraîchissement des lignes
+var _lbl_info: Label
+var _minuteur: float = 0.0
+
+
+func _ready() -> void:
+	layer = 30
+	ouverte = false
+	_racine = Control.new()
+	_racine.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_racine.theme = StyleJeu.theme
+	add_child(_racine)
+	var fond := ColorRect.new()
+	fond.color = Color(0.05, 0.06, 0.1, 0.45)
+	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_racine.add_child(fond)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_racine.add_child(centre)
+	_panneau = PanelContainer.new()
+	_panneau.custom_minimum_size = Vector2(1180, 760)
+	_panneau.add_theme_stylebox_override("panel", StyleJeu.boite(Palette.FOND_SOMBRE, 36, 30, Palette.PANNEAU_SURVOL))
+	centre.add_child(_panneau)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+	_panneau.add_child(vb)
+
+	var entete := HBoxContainer.new()
+	vb.add_child(entete)
+	var titre := StyleJeu.label(Textes.t("tablette.titre"), 42, Palette.ACCENT, true)
+	titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entete.add_child(titre)
+	entete.add_child(StyleJeu.label(Textes.t("tablette.fermer", {"touche": Parametres.nom_touche("tablette")}), 24, Palette.TEXTE_DOUX))
+
+	var barre_onglets := HBoxContainer.new()
+	barre_onglets.add_theme_constant_override("separation", 12)
+	vb.add_child(barre_onglets)
+	var zone_pages := MarginContainer.new()
+	zone_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(zone_pages)
+	for cle: String in ["tablette.onglet_achats", "tablette.onglet_ameliorations", "tablette.onglet_personnel", "tablette.onglet_ecole", "tablette.onglet_aide"]:
+		var b := Button.new()
+		b.text = Textes.t(cle)
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(220, 58)
+		var index := _onglets.size()
+		b.pressed.connect(func() -> void: _afficher_onglet(index))
+		barre_onglets.add_child(b)
+		_onglets.append(b)
+		# Chaque page défile (molette) quand ses lignes dépassent la hauteur de la tablette.
+		var defilement := ScrollContainer.new()
+		defilement.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		zone_pages.add_child(defilement)
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 14)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		defilement.add_child(page)
+		_pages.append(page)
+	_lbl_info = StyleJeu.label(" ", 26, Palette.ACCENT_2, true)
+	_lbl_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_lbl_info)
+
+	_construire_achats(_pages[0])
+	_construire_ameliorations(_pages[1])
+	_construire_personnel(_pages[2])
+	_construire_stats(_pages[3])
+	_construire_aide(_pages[4])
+	_afficher_onglet(0)
+	visible = false
+
+
+func _exit_tree() -> void:
+	ouverte = false
+
+
+func _input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event.is_action_pressed("tablette"):
+		get_viewport().set_input_as_handled()
+		if visible:
+			fermer()
+		elif joueur == null or joueur.controles_actifs:
+			ouvrir()
+	elif visible and event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		fermer()
+
+
+func ouvrir() -> void:
+	visible = true
+	ouverte = true
+	_lbl_info.text = " "
+	if joueur != null:
+		joueur.controles_actifs = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rafraichir()
+	_panneau.pivot_offset = _panneau.size * 0.5
+	_panneau.scale = Vector2(0.85, 0.85)
+	_panneau.create_tween().tween_property(_panneau, "scale", Vector2.ONE, 0.2) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func fermer() -> void:
+	visible = false
+	ouverte = false
+	if joueur != null:
+		joueur.controles_actifs = true
+	Input.mouse_mode = Parametres.mode_souris_jeu()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_minuteur -= delta
+	if _minuteur <= 0.0:
+		_minuteur = 0.2
+		_rafraichir()
+
+
+func _rafraichir() -> void:
+	for f in _maj:
+		f.call()
+	# Les onglets apparaissent au fil de la progression.
+	_onglets[1].visible = Deblocages.ameliorations(EtatJeu.statistiques)
+	_onglets[2].visible = Deblocages.personnel(EtatJeu.statistiques)
+
+
+func _afficher_onglet(index: int) -> void:
+	for i in _pages.size():
+		(_pages[i].get_parent() as Control).visible = i == index
+		_onglets[i].button_pressed = i == index
+
+
+# ------------------------------------------------------------------
+# Pages
+# ------------------------------------------------------------------
+
+func _construire_achats(page: VBoxContainer) -> void:
+	var m := EtatJeu.ecole()
+	# Poste informatique
+	var l_poste := _ligne(page, Textes.t("tablette.poste"), Textes.t("tablette.poste_desc"))
+	l_poste["bouton"].pressed.connect(func() -> void:
+		if EtatJeu.ecole().commander_poste():
+			_succes(l_poste["bouton"], Textes.t("tablette.commande_ok")))
+	_maj.append(func() -> void:
+		var e := EtatJeu.ecole()
+		var b: Button = l_poste["bouton"]
+		(l_poste["etat"] as Label).text = Textes.t("tablette.poste_etat", {"livraison": e.livraisons.size(),
+			"cartons": e.cartons, "libres": maxi(e.postes_commandables(), 0)})
+		if e.postes_commandables() <= 0:
+			b.text = Textes.t("tablette.complet")
+			b.disabled = true
+		else:
+			b.text = Textes.t("tablette.commander", {"prix": FormatNombres.argent(e.prix_poste())})
+			b.disabled = not EtatJeu.portefeuille.peut_payer(e.prix_poste()))
+	# Salles à ouvrir
+	for s in m.nb_salles():
+		if m.prix_salle(s) <= 0.0:
+			continue
+		var salle := s
+		var l_salle := _ligne(page, m.nom_salle(s), Textes.t("tablette.salle_desc",
+			{"postes": int(m.definition["salles"][s]["postes"]),
+			"gain": int(round((m.rentabilite_salle(s) - 1.0) * 100.0))}))
+		l_salle["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.ecole().debloquer_salle(salle):
+				_succes(l_salle["bouton"], Textes.t("flottant.salle_ouverte")))
+		_maj.append(func() -> void:
+			var e := EtatJeu.ecole()
+			var b: Button = l_salle["bouton"]
+			# Une seule salle à ouvrir proposée à la fois, après le premier diplômé.
+			_montrer(l_salle, Deblocages.personnel(EtatJeu.statistiques) and e.salles_debloquees[salle - 1])
+			if e.salles_debloquees[salle]:
+				b.text = Textes.t("tablette.ouverte")
+				b.disabled = true
+			else:
+				b.text = Textes.t("tablette.ouvrir", {"prix": FormatNombres.argent(e.prix_salle(salle))})
+				b.disabled = not EtatJeu.portefeuille.peut_payer(e.prix_salle(salle)))
+
+
+## Améliorations du joueur lui-même, valables dans toutes les villes.
+func _construire_personnage(page: VBoxContainer) -> void:
+	for type in ProfilJoueur.TYPES:
+		var t := type
+		var l := _ligne(page, Textes.t("perso." + t), Textes.t("perso.%s_desc" % t))
+		l["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.profil.ameliorer(t):
+				_succes(l["bouton"], Textes.t("perso." + t)))
+		_maj.append(func() -> void:
+			var pj := EtatJeu.profil
+			var b: Button = l["bouton"]
+			var prix := pj.prix(t)
+			var valeur := pj.capacite_cartons() if t == "cartons" \
+				else int(round((Equilibrage.MAINTIEN_FACTEURS[0] / pj.facteur_maintien() - 1.0) * 100.0))
+			(l["etat"] as Label).text = Textes.t("perso.%s_etat" % t, {"valeur": valeur})
+			b.text = Textes.t("amelioration.max") if prix < 0.0 else Textes.t("amelioration.ameliorer", {"prix": FormatNombres.argent(prix)})
+			b.disabled = prix < 0.0 or not EtatJeu.portefeuille.peut_payer(prix))
+
+
+func _construire_ameliorations(page: VBoxContainer) -> void:
+	_construire_personnage(page)
+	var l_cours := _ligne(page, Textes.t("amelioration.cours"), Textes.t("amelioration.cours_desc"))
+	l_cours["bouton"].pressed.connect(func() -> void:
+		if EtatJeu.ecole().ameliorer_cours():
+			_succes(l_cours["bouton"], Textes.t("flottant.amelioration")))
+	_maj.append(func() -> void:
+		var e := EtatJeu.ecole()
+		var b: Button = l_cours["bouton"]
+		var prix := e.prix_amelioration_cours()
+		var niveaux := Equilibrage.SESSION_DUREES_S.size() - 1
+		var variables := {"niveau": e.niveau_cours, "max": niveaux, "duree": int(e.duree_session())}
+		if prix < 0.0:
+			(l_cours["etat"] as Label).text = Textes.t("amelioration.cours_etat", variables)
+			b.text = Textes.t("amelioration.max")
+			b.disabled = true
+		else:
+			variables["suivante"] = int(Equilibrage.SESSION_DUREES_S[e.niveau_cours + 1])
+			(l_cours["etat"] as Label).text = Textes.t("amelioration.cours_suivant", variables)
+			b.text = Textes.t("amelioration.ameliorer", {"prix": FormatNombres.argent(prix)})
+			b.disabled = not EtatJeu.portefeuille.peut_payer(prix))
+	for id_confort: String in Equilibrage.CONFORT:
+		var c := id_confort
+		var l := _ligne(page, Textes.t("confort." + c), Textes.t("confort.%s_desc" % c))
+		(l["etat"] as Label).text = Textes.t("confort.bonus", {"bonus": int(Equilibrage.CONFORT[c]["bonus"])})
+		l["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.ecole().acheter_confort(c):
+				_succes(l["bouton"], Textes.t("confort." + c)))
+		var rang := Equilibrage.CONFORT.keys().find(c)
+		_maj.append(func() -> void:
+			var b: Button = l["bouton"]
+			var prix := EtatJeu.ecole().prix_confort(c)
+			_montrer(l, rang < Deblocages.nb_conforts_visibles(EtatJeu.ecole().confort.size()) or EtatJeu.ecole().a_confort(c))
+			if EtatJeu.ecole().a_confort(c):
+				b.text = Textes.t("amelioration.achete")
+				b.disabled = true
+			else:
+				b.text = Textes.t("amelioration.acheter", {"prix": FormatNombres.argent(prix)})
+				b.disabled = not EtatJeu.portefeuille.peut_payer(prix))
+
+
+## Un prof par salle, embauchés dans l'ordre.
+func _construire_profs(page: VBoxContainer) -> void:
+	var m := EtatJeu.ecole()
+	for s in m.nb_salles():
+		var salle := s
+		var l := _ligne(page, Textes.t("tablette.prof", {"salle": m.nom_salle(s)}), Textes.t("tablette.prof_desc"))
+		l["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.ecole().profs == salle and EtatJeu.ecole().embaucher_prof():
+				_succes(l["bouton"], Textes.t("tablette.en_poste")))
+		_maj.append(func() -> void:
+			var e := EtatJeu.ecole()
+			var b: Button = l["bouton"]
+			# Progressif : seulement les profs en poste et le prochain à embaucher.
+			_montrer(l, Deblocages.profs(EtatJeu.statistiques) and salle <= e.profs)
+			b.disabled = true
+			if e.profs > salle:
+				b.text = Textes.t("tablette.en_poste")
+			elif not e.salles_debloquees[salle]:
+				b.text = Textes.t("tablette.prof_salle_fermee")
+			elif e.profs < salle:
+				b.text = Textes.t("tablette.prof_ordre")
+			else:
+				b.text = Textes.t("tablette.embaucher", {"prix": FormatNombres.argent(e.prix_prof())})
+				b.disabled = not EtatJeu.portefeuille.peut_payer(e.prix_prof()))
+
+
+func _construire_agent(page: VBoxContainer) -> void:
+	var l := _ligne(page, Textes.t("employe.agent"), Textes.t("employe.agent_desc"))
+	l["bouton"].pressed.connect(func() -> void:
+		if EtatJeu.ecole().ameliorer_agent():
+			_succes(l["bouton"], Textes.t("employe.agent")))
+	_maj.append(func() -> void:
+		var e := EtatJeu.ecole()
+		var b: Button = l["bouton"]
+		var prix := e.prix_agent()
+		_montrer(l, Deblocages.agent(EtatJeu.statistiques))
+		(l["etat"] as Label).text = "" if e.agent_niveau == 0 else Textes.t("tablette.agent_etat",
+			{"niveau": e.agent_niveau, "duree": int(Equilibrage.AGENT_DUREES_TACHE_S[e.agent_niveau - 1])})
+		if prix < 0.0:
+			b.text = Textes.t("amelioration.max")
+		elif e.agent_niveau == 0:
+			b.text = Textes.t("tablette.embaucher", {"prix": FormatNombres.argent(prix)})
+		else:
+			b.text = Textes.t("tablette.former", {"niveau": e.agent_niveau + 1, "prix": FormatNombres.argent(prix)})
+		b.disabled = prix < 0.0 or not EtatJeu.portefeuille.peut_payer(prix))
+
+
+## Affiche ou masque toute la ligne d'un achat (découverte progressive).
+func _montrer(l: Dictionary, visible_ligne: bool) -> void:
+	(l["cadre"] as Control).visible = visible_ligne
+
+
+func _construire_personnel(page: VBoxContainer) -> void:
+	for type: String in Equilibrage.EMPLOYES:
+		var t := type
+		var l := _ligne(page, Textes.t("employe." + type), Textes.t("employe.%s_desc" % type))
+		l["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.ecole().embaucher(t):
+				_succes(l["bouton"], Textes.t("employe." + t)))
+		_maj.append(func() -> void:
+			var e := EtatJeu.ecole()
+			var b: Button = l["bouton"]
+			(l["etat"] as Label).text = ""
+			if e.a_employe(t):
+				b.text = Textes.t("tablette.en_poste")
+				b.disabled = true
+			else:
+				b.text = Textes.t("tablette.embaucher", {"prix": FormatNombres.argent(e.prix_employe(t))})
+				b.disabled = not EtatJeu.portefeuille.peut_payer(e.prix_employe(t)))
+	_construire_agent(page)
+	_construire_profs(page)
+
+
+func _construire_stats(page: VBoxContainer) -> void:
+	var grille := GridContainer.new()
+	grille.columns = 2
+	grille.add_theme_constant_override("h_separation", 60)
+	grille.add_theme_constant_override("v_separation", 14)
+	page.add_child(grille)
+	var lignes := ["tablette.stat_eleves", "tablette.stat_places", "tablette.stat_revenu", "tablette.stat_satisfaction",
+		"tablette.stat_multiplicateur", "tablette.stat_reputation", "tablette.stat_diplomes", "tablette.stat_contrats",
+		"tablette.stat_total", "tablette.stat_cours", "tablette.stat_palier"]
+	var valeurs: Array[Label] = []
+	for cle: String in lignes:
+		grille.add_child(StyleJeu.label(Textes.t(cle), 30, Palette.TEXTE_DOUX))
+		var v := StyleJeu.label("", 30, Palette.TEXTE, true)
+		grille.add_child(v)
+		valeurs.append(v)
+	_maj.append(func() -> void:
+		var e := EtatJeu.ecole()
+		var textes := [
+			str(e.nb_eleves()),
+			"%d / %d" % [e.places_totales(), e.nb_postes_total()],
+			Textes.t("hud.revenu", {"montant": FormatNombres.revenu(e.revenu_par_seconde())}),
+			"%d %%" % roundi(e.satisfaction),
+			"x%.2f" % e.multiplicateur_satisfaction(),
+			FormatNombres.compact(e.reputation),
+			str(e.diplomes),
+			str(int(EtatJeu.statistiques.get("contrats_signes", 0.0))),
+			FormatNombres.argent(EtatJeu.argent_total_gagne),
+			"%d s" % int(e.duree_session()),
+			Textes.t("contrat.palier_%d" % e.palier_max),
+		]
+		for i in valeurs.size():
+			valeurs[i].text = textes[i])
+
+
+## Collection de cartes et fiches déjà découvertes (reconstruites quand elles changent).
+func _construire_aide(page: VBoxContainer) -> void:
+	var bascule := Button.new()
+	bascule.focus_mode = Control.FOCUS_NONE
+	bascule.pressed.connect(func() -> void:
+		EtatJeu.aides.actives = not EtatJeu.aides.actives
+		_rafraichir())
+	page.add_child(bascule)
+	var liste := VBoxContainer.new()
+	liste.add_theme_constant_override("separation", 12)
+	page.add_child(liste)
+	var etat := {"signature": "?"}
+	_maj.append(func() -> void:
+		bascule.text = Textes.t("aide.fiches_actives" if EtatJeu.aides.actives else "aide.fiches_coupees")
+		var cartes := EtatJeu.cartes
+		var signature := str(cartes.possedees, cartes.diplomes(), EtatJeu.aides.vues)
+		if signature == etat["signature"]:
+			return
+		etat["signature"] = signature
+		for enfant in liste.get_children():
+			liste.remove_child(enfant)
+			enfant.queue_free()
+		liste.add_child(StyleJeu.label(Textes.t("aide.cartes"), 32, Palette.ACCENT, true))
+		liste.add_child(StyleJeu.label(Textes.t("aide.prochaine_carte",
+			{"diplomes": mini(cartes.diplomes(), Cartes.seuil(cartes.choisies)), "seuil": Cartes.seuil(cartes.choisies)}), 24, Palette.ACCENT_2))
+		if cartes.possedees.is_empty():
+			liste.add_child(StyleJeu.label(Textes.t("aide.aucune_carte"), 24, Palette.TEXTE_DOUX))
+		for id: String in cartes.possedees:
+			liste.add_child(StyleJeu.label("%s ×%d : %s" % [Textes.t("carte.%s.nom" % id), int(cartes.possedees[id]),
+				Textes.t("carte.%s.desc" % id)], 26, Palette.TEXTE))
+		liste.add_child(StyleJeu.label(Textes.t("aide.fiches"), 32, Palette.ACCENT, true))
+		if EtatJeu.aides.vues.is_empty():
+			liste.add_child(StyleJeu.label(Textes.t("aide.aucune_fiche"), 24, Palette.TEXTE_DOUX))
+		for id: String in EtatJeu.aides.vues:
+			liste.add_child(StyleJeu.label(Textes.t("fiche.%s.titre" % id), 28, Palette.ACCENT_2, true))
+			var corps := StyleJeu.label(Textes.t("fiche.%s.texte" % id), 22, Palette.TEXTE_DOUX)
+			corps.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			liste.add_child(corps))
+
+
+## Ligne d'achat : titre, description, état, bouton. Renvoie {"bouton", "etat"}.
+func _ligne(page: VBoxContainer, titre: String, description: String) -> Dictionary:
+	var cadre := PanelContainer.new()
+	cadre.add_theme_stylebox_override("panel", StyleJeu.boite(Palette.PANNEAU_CLAIR, 18, 16))
+	page.add_child(cadre)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 24)
+	cadre.add_child(hb)
+	var textes := VBoxContainer.new()
+	textes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(textes)
+	textes.add_child(StyleJeu.label(titre, 32, Palette.TEXTE, true))
+	var desc := StyleJeu.label(description, 24, Palette.TEXTE_DOUX)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	textes.add_child(desc)
+	var etat := StyleJeu.label("", 22, Palette.ACCENT_2)
+	textes.add_child(etat)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(300, 70)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", StyleJeu.boite(Palette.ACCENT_2.darkened(0.25), 14, 12))
+	b.add_theme_stylebox_override("hover", StyleJeu.boite(Palette.ACCENT_2, 14, 12))
+	b.add_theme_stylebox_override("disabled", StyleJeu.boite(Color(Palette.FOND_SOMBRE, 0.6), 14, 12))
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(b)
+	return {"bouton": b, "etat": etat, "cadre": cadre}
+
+
+func _succes(b: Button, message: String) -> void:
+	_lbl_info.text = message
+	b.pivot_offset = b.size * 0.5
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector2(1.12, 1.12), 0.06)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_rafraichir()

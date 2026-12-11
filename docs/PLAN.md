@@ -1,0 +1,130 @@
+# Plan de développement — ECOLE-BUSINESS Simulator
+
+Référence de conception : [GDD.md](GDD.md). Chaque jalon se termine par : tests headless verts,
+captures d'écran dans `docs/captures/`, export `build/ECOLE-BUSINESS Simulator.exe` vérifié, commit git.
+
+## Environnement (fait)
+
+| Élément | Version / emplacement |
+|---|---|
+| Godot (standard, portable) | 4.7.2-stable, `tools/godot/` (SHA-512 vérifié) |
+| Export templates | 4.7.2, `%APPDATA%\Godot\export_templates\4.7.2.stable\` |
+| Git | MinGit 2.56 portable, `tools/git/` |
+| Police | Rubik (OFL), `ui/polices/` |
+| Réinstallation | `dev/installer_outils.ps1` (idempotent) |
+
+## Architecture
+
+```
+project.godot / export_presets.cfg / icon.svg / icon.ico
+data/            Données SANS logique : textes_fr.gd (tous les textes), equilibrage.gd (toutes les valeurs),
+                 ecoles.gd (salles, postes, équipements par école), objectifs.gd (objectifs guidés)
+core/            Classes pures, testables : modele_ecole (toute la logique d'une école, signaux),
+                 portefeuille, format_nombres, calculs_economie, fichier_sauvegarde, migrations_sauvegarde,
+                 effets (arcade), construction (géométrie procédurale), palette, debug_ecole
+autoloads/       Singletons : Parametres, StyleJeu, EtatJeu, Economie, Sauvegarde
+                 (+ à venir : Evenements, Personnel, Prestige, Succes, Temps)
+assets/kenney/   Packs CC0 (furniture_kit, mini_characters, car_kit) — voir CREDITS.md
+jeu/             jeu.tscn, joueur/, interaction/, modeles.gd (chargement GLB recentré),
+                 personnages/ (PNJ animés : chemins, bulles, barre d'XP),
+                 ecoles/nantes/ (plan_nantes = coordonnées, batiment_nantes = décor, ecole_nantes = vue du modèle)
+ui/              hud/, tablette/, mini_jeux/ (réparation, téléphone), menu_principal/, menu_pause/, debug/
+tests/           Tests headless (test_*.gd) + lanceur
+outils/          scenario (partie automatisée dans la vraie scène 3D), simulation d'équilibrage,
+                 capture d'écran, génération d'icône, inspection de GLB
+dev/             Scripts PowerShell : installer_outils, lancer, tests, exporter, capture
+docs/            GDD, plan, captures
+```
+
+Principes : état pur dans `EtatJeu` (sérialisable), formules pures dans `core/` (testées),
+tout texte dans `Textes.t()`, toute valeur dans `Equilibrage`, scènes minces construites en code.
+Chaque école est un `ModeleEcole` (logique pure, simulable en headless) ; la scène 3D se contente
+d'observer ses signaux et de lui transmettre les actions du joueur.
+
+## Jalons
+
+### J1 — Socle ✅
+- Contrôleur FPS (touches physiques : ZQSD en AZERTY = WASD en QWERTY), course, saut, balancement.
+- Interaction E instantanée ou maintenue (jauge circulaire), réticule dynamique, info-bulle,
+  surbrillance pulsée, refus visible (réticule rouge + secousse).
+- Salle de test procédurale, 3 interactions prototypes, élèves assis qui apparaissent.
+- HUD (argent qui défile, €/s, élèves), chiffres flottants, éclats, rebonds.
+- Sauvegarde 3 emplacements, auto 30 s + fermeture, JSON versionné + migration v1→v2,
+  écriture atomique + .bak, gains hors-ligne 25 % / 8 h avec écran animé.
+- Menu principal, pause, options rapides, menu debug F1 (debug uniquement).
+- 31 tests headless, outil de capture, export exe unique + auto-vérification `--verification`.
+
+### J2 — Tranche verticale (école de Nantes) ✅
+- Packs CC0 Kenney : Furniture Kit, Mini Characters (personnages animés), Car Kit. (Quaternius
+  non utilisé : téléchargements derrière une page dynamique, les packs Kenney suffisent.)
+- École de quartier : hall/accueil, 2 salles (Turing ouverte, Lovelace à 1 200 €), couloir, bureau,
+  salle de pause, parking et route de livraison.
+- Les 6 tâches : prospects « ? » qui font la queue puis rejoignent leur poste (A) ; commande sur
+  tablette, camion, carton porté vers un emplacement lumineux (B) ; cours au tableau, écrans verts,
+  barres d'XP, diplôme avec toque et confettis (C) ; pannes avec fumée + mini-QTE indulgent (D) ;
+  déchets et satisfaction (E) ; téléphone qui sonne + séquence de touches (F).
+- Économie : frais/s par élève × satisfaction, XP passive + cours, primes de diplôme, réputation
+  qui accélère les arrivées, contrats d'entreprises.
+- Tablette (Tab) : achats, personnel (secrétaire qui accueille seule), statistiques. HUD : objectif
+  guidé, satisfaction, réputation, alertes (file, pannes, déchets, carton porté).
+- Sauvegarde v3 (migration v2 → v3). 50 tests + scénario de jeu automatisé dans la vraie scène.
+- Simulation (8 parties) : 1er diplômé ≈ 2 min 20, secrétaire ≈ 5 min 15 (cible 5–10 min),
+  salle 2 ≈ 8 min 40, 5 000 € gagnés ≈ 14 min.
+
+### J3 — Personnel & formations
+- Les 6 types d'employés (IA de déplacement + animation), niveaux vitesse/capacité/efficacité.
+- 5 formations (Bureautique → IA & Data) avec équipement, prix, rendement.
+- Satisfaction (multiplicateur), événements (portes ouvertes, salon, hackathon, panne, inspection)
+  avec bannière, combo Rush x2/x3.
+
+### J4 — Multi-écoles
+- 7 écoles (Nantes, Rennes, Niort, Quimper, Bordeaux, Lyon, Paris — liste dans les données),
+  bâtiments de taille croissante, paliers de déblocage, production parallèle (simulation
+  abstraite des écoles non visitées), carte de France (M) + téléportation en fondu.
+
+### J5 — Prestige
+- Remise des diplômes : calcul des points Alumni, réinitialisation, arbre d'améliorations
+  permanentes (sans gains hors-ligne), cérémonie (chapeaux, confettis).
+
+### J6 — Finitions
+- Écran titre cinématique, tutoriel du mentor (désactivable), ~30 succès + statistiques,
+  cycle jour/nuit + cours du soir, options graphiques complètes (préréglages, résolution,
+  V-Sync, IPS, ombres, AA, échelle, distance, FOV), réassignation des touches,
+  mode compatibilité (`override.cfg` → `gl_compatibility`).
+
+### J7 — Polish & équilibrage
+- Effets visuels, optimisation (objectif 60 IPS en Bas sur iGPU Intel), équilibrage final
+  validé par simulation (rythme du GDD §6.3 : 10–20 h au total).
+
+## v0.2 (hors jalons, à la demande)
+Améliorations payantes (durée des cours, confort), paliers de contrats OPCO, professeurs (un par salle) et grève quand la machine à café est en panne. La partie « formateurs » du jalon 3 est donc en partie faite.
+
+## v0.3 (hors jalons, à la demande)
+Agent d'entretien (3 niveaux, siestes), manifestation étudiante, plafond de pannes relevé, permis, voitures et conduite, voyage entre les 7 villes par la route (une grande partie du jalon 4 ; reste la carte de France), déblocage progressif, optimisation du rendu, sauvegarde v5. Le jalon 3 (employés restants, formations, événements) est reporté après essai de cette version.
+
+## v0.4 (hors jalons, à la demande)
+Prix selon la ville, salles plus grandes (6/9/12) et plus rentables, améliorations du personnage (cartons, vitesse d'action), sauvegarde v6.
+
+## v0.5 (hors jalons, à la demande)
+Revenus des villes relevés, bureau à partir de Rennes avec ordinateur et post LinkedIn, examen du permis (code puis rond-point d'Armor), sauvegarde v7.
+
+## v0.6 (hors jalons, à la demande)
+Gains hors-ligne supprimés, rond-point plus dur, LinkedIn toutes les 2 min 30, plus de téléphone à Nantes (prix de Nantes abaissés).
+
+## v0.7 (hors jalons, à la demande)
+Combo Rush, cartes de promotion, prospect doré, clope et café, casino parodique, fiches d'aide, sauvegarde v8.
+Ensuite : v0.8 Rennes (chasse aux bugs) et Niort (jury quitte ou double), v0.9 Quimper (crêpes) et Bordeaux (cave des talents), v0.10 Lyon (cyberattaque) et Paris (prestige).
+
+- v0.7.1 : pendant un cours, le tableau projette des fiches de cours (`data/cours.gd`).
+
+## v0.8 (hors jalons, à la demande) : le quartier, à partir de Quimper
+- Fait : mines du casino plus dures (rendu 70 %, 3 mines minimum, gain plafonné à x20) ; Maison Beurre-Salé ;
+  pétanque contre Marius ; start-up de Kévin et monuments de la honte ; sauvegarde v9.
+- v0.10 (v0.9 incluse) : technicien niveau 3 qui installe les postes livrés ; passants renversables (flaque,
+  disparition après 1 min 30, jamais les élèves ni le personnel) ; armurerie et stand de tir à Niort (cibles
+  uniquement, les armes ne sortent pas du stand) ; Burger Bazar et basket à Bordeaux ; salon de l'auto et piste
+  d'essai à Lyon ; sauvegarde v10.
+- v0.11 (retours d'essai) : le flan donne la nausée ; Burger Bazar et basket refaits ; bords de carte ; borne des
+  essais (petit circuit chronométré ou rond-point d'Armor sans enjeu).
+- v0.12 : armurerie et stand de tir retirés (achats remboursés, sauvegarde v11).
+- v0.12.1 : avertissement -18 retiré de l'accueil (plus d'armes).

@@ -1,0 +1,19 @@
+# Godot
+.godot/
+*.translation
+export_credentials.cfg
+
+# Outils téléchargés (réinstallables avec dev/installer_outils.ps1)
+tools/
+
+# Exports
+build/
+
+# Divers
+*.tmp
+Thumbs.db
+desktop.ini
+
+# Réglages locaux de l'assistant et captures d'écran (elles montrent des écrans de développement)
+.claude/
+docs/captures/
