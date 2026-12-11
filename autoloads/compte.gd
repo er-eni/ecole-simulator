@@ -17,6 +17,10 @@ signal sauvegarde_confirmee
 signal parcelles_changees
 ## Positions des autres joueurs (voir Protocole.lire_joueurs).
 signal joueurs_recus(liste: Array)
+## Administrateur : tableau des joueurs reçu, ordre à appliquer tout de suite, confirmation d'une action.
+signal admin_joueurs_recus(liste: Array)
+signal ordre_recu(ordre: Dictionary)
+signal admin_ok(action: String, nom: String, livre: bool)
 
 var etat: int = Etat.DECONNECTE
 var nom: String = ""
@@ -27,6 +31,10 @@ var inactivite_jours: int = 14
 ## Numéro de ma parcelle (-1 : pas de parcelle) et panneaux de toutes les parcelles occupées.
 var parcelle: int = -1
 var parcelles: Array[Dictionary] = []
+## Ce compte est l'administrateur (décidé par le serveur, qui vérifie chaque action).
+var est_admin: bool = false
+## Ordres de l'administrateur reçus hors partie (joueur absent) : appliqués dès que la partie démarre.
+var ordres_en_attente: Array[Dictionary] = []
 ## Message à montrer sur le menu principal après une déconnexion forcée.
 var message_menu: String = ""
 
@@ -128,6 +136,32 @@ func deconnecter() -> void:
 func _oublier_monde() -> void:
 	parcelle = -1
 	parcelles = []
+	est_admin = false
+	ordres_en_attente = []
+
+
+## Prend (et vide) les ordres de l'administrateur arrivés pendant mon absence.
+func prendre_ordres() -> Array[Dictionary]:
+	var ordres := ordres_en_attente
+	ordres_en_attente = []
+	return ordres
+
+
+## --- Actions de l'administrateur (le serveur les refuse à tout autre compte) ---
+
+func demander_joueurs() -> void:
+	if est_admin:
+		Reseau.envoyer(Protocole.message_admin_joueurs())
+
+
+func donner_ordre(p_nom: String, ordre: Dictionary) -> void:
+	if est_admin:
+		Reseau.envoyer(Protocole.message_admin_ordre(p_nom, ordre))
+
+
+func supprimer_joueur(p_nom: String) -> void:
+	if est_admin:
+		Reseau.envoyer(Protocole.message_admin_supprimer(p_nom))
 
 
 func _sur_etat_reseau(nouvel_etat: int) -> void:
@@ -162,6 +196,14 @@ func _sur_message(m: Dictionary) -> void:
 			parcelles_changees.emit()
 		"joueurs":
 			joueurs_recus.emit(Protocole.lire_joueurs(m))
+		"ordre":
+			var ordre := Protocole.lire_ordre(m.get("ordre"))
+			if not ordre.is_empty():
+				ordre_recu.emit(ordre)
+		"admin_joueurs":
+			admin_joueurs_recus.emit(Protocole.lire_joueurs_admin(m))
+		"admin_ok":
+			admin_ok.emit(str(m.get("action", "")), str(m.get("nom", "")), bool(m.get("livre", false)))
 
 
 func _sur_bienvenue(m: Dictionary) -> void:
@@ -170,6 +212,8 @@ func _sur_bienvenue(m: Dictionary) -> void:
 	jeton = str(m.get("jeton", ""))
 	inactivite_jours = int(m.get("inactivite_jours", 14))
 	parcelle = int(m.get("parcelle", -1))
+	est_admin = bool(m.get("admin", false))
+	ordres_en_attente.append_array(Protocole.lire_ordres(m.get("ordres")))
 	var s: Variant = m.get("sauvegarde")
 	sauvegarde_serveur = s if s is Dictionary else {}
 	_ecrire_session()
@@ -186,6 +230,9 @@ func _sur_bienvenue(m: Dictionary) -> void:
 func _sur_erreur(m: Dictionary) -> void:
 	var code := str(m.get("code", "inconnue"))
 	var pour := str(m.get("pour", ""))
+	if pour.begins_with("admin_"):
+		admin_ok.emit("erreur", Protocole.texte_erreur(code), false)
+		return
 	if pour == "sauvegarde":
 		if code == "non_connecte":
 			_deconnexion_forcee("session_expiree")

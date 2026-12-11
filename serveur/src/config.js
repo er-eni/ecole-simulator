@@ -9,6 +9,8 @@ export function lireConfig(env = process.env) {
     urlBase: env.DATABASE_URL ?? "",
     // Code à donner aux joueurs pour créer un compte. Vide = inscriptions fermées.
     codeInvitation: env.CODE_INVITATION ?? "",
+    // Nom du compte administrateur (un compte normal, créé comme les autres). Vide = pas d'admin.
+    adminNom: env.ADMIN_NOM ?? "",
     maxComptes: Number(env.MAX_COMPTES ?? 10),
     inactiviteMs: Number(env.INACTIVITE_JOURS ?? 14) * JOUR_MS,
     // Taille maximale d'une sauvegarde (octets) et d'un message WebSocket.

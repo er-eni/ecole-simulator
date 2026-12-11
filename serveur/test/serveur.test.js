@@ -8,8 +8,8 @@ import { StockageMemoire } from "../src/stockage_memoire.js";
 import { Service } from "../src/service.js";
 import { demarrerServeur } from "../src/serveur.js";
 
-async function lancer() {
-  const config = lireConfig({ PORT: "0", CODE_INVITATION: "sesame", MAX_COMPTES: "5" });
+async function lancer(env = {}) {
+  const config = lireConfig({ PORT: "0", CODE_INVITATION: "sesame", MAX_COMPTES: "5", ...env });
   const service = new Service(new StockageMemoire(), config);
   const serveur = await demarrerServeur({ config, service, journal: { error() {} } });
   return { serveur, url: `ws://127.0.0.1:${serveur.port}` };
@@ -166,6 +166,67 @@ test("présence : parcelles annoncées, positions diffusées à tous, départ si
     const depart = await a.suivantType("parcelles");
     assert.equal(depart.liste.find((l) => l.nom === "Bob").en_ligne, false);
     a.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("administrateur : liste, ordre livré en direct ou gardé, suppression qui déconnecte", async () => {
+  const { serveur, url } = await lancer({ ADMIN_NOM: "Chef" });
+  try {
+    const chef = client(url);
+    await chef.ouvert;
+    chef.envoyer({ t: "inscription", nom: "Chef", mdp: "motdepasse", code: "sesame" });
+    const bienvenueChef = await chef.suivant();
+    assert.equal(bienvenueChef.admin, true);
+    assert.deepEqual(bienvenueChef.ordres, []);
+
+    const marie = client(url);
+    await marie.ouvert;
+    marie.envoyer({ t: "inscription", nom: "Marie", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await marie.suivant()).admin, false);
+
+    // Un joueur ordinaire n'a aucun pouvoir.
+    marie.envoyer({ t: "admin_joueurs" });
+    assert.equal((await marie.suivant()).code, "interdit");
+    marie.envoyer({ t: "admin_ordre", nom: "Chef", ordre: { type: "argent", montant: 5 } });
+    assert.equal((await marie.suivant()).code, "interdit");
+    marie.envoyer({ t: "admin_supprimer", nom: "Chef" });
+    assert.equal((await marie.suivant()).code, "interdit");
+
+    chef.envoyer({ t: "admin_joueurs" });
+    const liste = (await chef.suivantType("admin_joueurs")).liste;
+    assert.deepEqual(liste.map((l) => [l.nom, l.admin, l.en_ligne]), [["Chef", true, true], ["Marie", false, true]]);
+
+    // Marie est en ligne : l'ordre lui arrive tout de suite.
+    chef.envoyer({ t: "admin_ordre", nom: "Marie", ordre: { type: "argent", montant: 5000 } });
+    const ok = await chef.suivantType("admin_ok");
+    assert.deepEqual([ok.action, ok.nom, ok.livre], ["ordre", "Marie", true]);
+    assert.deepEqual((await marie.suivantType("ordre")).ordre, { type: "argent", montant: 5000 });
+
+    // Marie part : l'ordre suivant attend sa prochaine connexion.
+    marie.ws.close();
+    await marie.ferme;
+    chef.envoyer({ t: "admin_ordre", nom: "Marie", ordre: { type: "ecole", ecole: "rennes" } });
+    assert.equal((await chef.suivantType("admin_ok")).livre, false);
+    const marie2 = client(url);
+    await marie2.ouvert;
+    marie2.envoyer({ t: "connexion", nom: "Marie", mdp: "motdepasse" });
+    assert.deepEqual((await marie2.suivant()).ordres, [{ type: "ecole", ecole: "rennes" }]);
+
+    // Suppression : Marie est déconnectée, sa parcelle disparaît de la liste.
+    chef.envoyer({ t: "admin_supprimer", nom: "Marie" });
+    assert.equal((await chef.suivantType("admin_ok")).action, "supprimer");
+    const coupure = await marie2.suivantType("deconnecte");
+    assert.equal(coupure.raison, "supprime");
+    // Les anciennes listes (avec Marie) sont encore dans la file : on lit jusqu'à la dernière.
+    let apres = [];
+    for (let i = 0; i < 12; i++) {
+      apres = (await chef.suivantType("parcelles")).liste;
+      if (!apres.some((l) => l.nom === "Marie")) break;
+    }
+    assert.deepEqual(apres.map((l) => l.nom), ["Chef"]);
+    chef.ws.close();
   } finally {
     await serveur.arreter();
   }

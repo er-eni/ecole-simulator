@@ -39,6 +39,7 @@ export class StockagePg {
       );
       ALTER TABLE comptes ADD COLUMN IF NOT EXISTS parcelle INTEGER;
       ALTER TABLE comptes ADD COLUMN IF NOT EXISTS ecole TEXT;
+      ALTER TABLE comptes ADD COLUMN IF NOT EXISTS ordres TEXT NOT NULL DEFAULT '[]';
       CREATE UNIQUE INDEX IF NOT EXISTS comptes_parcelle ON comptes (parcelle) WHERE parcelle IS NOT NULL;
       CREATE INDEX IF NOT EXISTS comptes_jeton ON comptes (jeton_hash);
       CREATE TABLE IF NOT EXISTS sauvegardes (
@@ -84,6 +85,33 @@ export class StockagePg {
 
   async majEcole(id, ecole) {
     await this.pool.query("UPDATE comptes SET ecole = $2 WHERE id = $1", [id, ecole]);
+  }
+
+  async majAdmin(id, estAdmin) {
+    await this.pool.query("UPDATE comptes SET est_admin = $2 WHERE id = $1", [id, !!estAdmin]);
+  }
+
+  // Ordres de l'administrateur (argent, école) en attente de livraison à un joueur absent.
+  async ajouterOrdre(id, ordre) {
+    await this.pool.query(
+      "UPDATE comptes SET ordres = (ordres::jsonb || $2::jsonb)::text WHERE id = $1",
+      [id, JSON.stringify([ordre])],
+    );
+  }
+
+  // Renvoie les ordres en attente et les efface (ils ne sont livrés qu'une fois).
+  async prendreOrdres(id) {
+    const r = await this.pool.query(
+      `WITH ancien AS (SELECT ordres FROM comptes WHERE id = $1 FOR UPDATE)
+       UPDATE comptes SET ordres = '[]' FROM ancien WHERE comptes.id = $1 RETURNING ancien.ordres AS ordres`,
+      [id],
+    );
+    try {
+      const ordres = JSON.parse(r.rows[0]?.ordres ?? "[]");
+      return Array.isArray(ordres) ? ordres : [];
+    } catch {
+      return [];
+    }
   }
 
   async majJeton(id, jetonHash) {

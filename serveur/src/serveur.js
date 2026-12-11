@@ -4,8 +4,13 @@
 //   {t:"inscription", nom, mdp, code}   {t:"connexion", nom, mdp}   {t:"reprise", jeton}
 //   {t:"sauvegarde", donnees}           {t:"ping"}
 //   {t:"position", x, y, z, r, v}       (position dans le monde, voir presence.js)
+//   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
+//   {t:"admin_joueurs"}   {t:"admin_ordre", nom, ordre:{type:"argent",montant}|{type:"ecole",ecole}}
+//   {t:"admin_supprimer", nom}
 // Serveur -> client :
-//   {t:"bienvenue", nom, jeton, sauvegarde, maj, inactivite_jours, parcelle}   {t:"sauvegarde_ok", maj}
+//   {t:"bienvenue", nom, jeton, sauvegarde, maj, inactivite_jours, parcelle, admin, ordres}   {t:"sauvegarde_ok", maj}
+//   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
+//   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
 //   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v], ...]}   10 fois par seconde tant que quelqu'un bouge
@@ -66,7 +71,19 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
   }
 
-  function ouvrirSession(ws, { compte, jeton, sauvegarde }) {
+  // Coupe la session d'un compte (suppression par l'administrateur) et libère sa place dans le monde.
+  function couperSession(idCompte, raison) {
+    const ws = sessions.get(idCompte);
+    if (!ws) return;
+    envoyer(ws, { t: "deconnecte", raison });
+    sessions.delete(idCompte);
+    presence.retirer(idCompte);
+    ws.compte = null;
+    // Un court délai laisse au message « deconnecte » le temps d'arriver avant la fermeture.
+    setTimeout(() => ws.close(), 150).unref();
+  }
+
+  function ouvrirSession(ws, { compte, jeton, sauvegarde, ordres = [] }) {
     const ancienne = sessions.get(compte.id);
     if (ancienne && ancienne !== ws) {
       envoyer(ancienne, { t: "deconnecte", raison: "autre_session" });
@@ -83,6 +100,8 @@ export function demarrerServeur({ config, service, journal = console }) {
       maj: sauvegarde?.maj ?? 0,
       inactivite_jours: Math.round(config.inactiviteMs / 86_400_000),
       parcelle: compte.parcelle ?? -1,
+      admin: !!compte.estAdmin,
+      ordres,
     });
     diffuserParcelles();
   }
@@ -112,6 +131,31 @@ export function demarrerServeur({ config, service, journal = console }) {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         presence.placer(ws.compte, message);
         return;
+      case "admin_joueurs": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const liste = await service.adminJoueurs(ws.compte);
+        const enLigne = new Set([...sessions.values()].map((w) => w.compte.nom));
+        return envoyer(ws, { t: "admin_joueurs", liste: liste.map((l) => ({ ...l, en_ligne: enLigne.has(l.nom) })) });
+      }
+      case "admin_ordre": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const { cible, ordre } = await service.adminOrdre(ws.compte, message.nom, message.ordre);
+        // Présent : l'ordre part tout de suite. Absent : il attend sa prochaine connexion.
+        const sessionCible = sessions.get(cible.id);
+        const livre = !!sessionCible && sessionCible.readyState === sessionCible.OPEN;
+        if (livre) envoyer(sessionCible, { t: "ordre", ordre });
+        else await service.garderOrdre(cible, ordre);
+        journal.info?.(`[admin] ${ws.compte.nom} -> ${cible.nom} : ${JSON.stringify(ordre)} (${livre ? "livré" : "en attente"})`);
+        return envoyer(ws, { t: "admin_ok", action: "ordre", nom: cible.nom, livre });
+      }
+      case "admin_supprimer": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const cible = await service.adminSupprimer(ws.compte, message.nom);
+        couperSession(cible.id, "supprime");
+        journal.info?.(`[admin] ${ws.compte.nom} a supprimé le compte de ${cible.nom}`);
+        diffuserParcelles();
+        return envoyer(ws, { t: "admin_ok", action: "supprimer", nom: cible.nom });
+      }
       default:
         throw new ErreurJeu("format");
     }

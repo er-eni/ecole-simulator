@@ -9,7 +9,7 @@ if (-not (Test-Path (Join-Path $serveur "node_modules"))) {
     $env:PATH = (Join-Path $Racine "tools/node") + ";" + $env:PATH
     Push-Location $serveur; npm install --no-audit --no-fund | Out-Null; Pop-Location
 }
-$env:PORT = "8799"; $env:CODE_INVITATION = "essai"; $env:DATABASE_URL = ""
+$env:PORT = "8799"; $env:CODE_INVITATION = "essai"; $env:DATABASE_URL = ""; $env:ADMIN_NOM = "Testeur"
 $processus = Start-Process -FilePath $node -ArgumentList "src/index.js" -WorkingDirectory $serveur -PassThru -WindowStyle Hidden
 try {
     for ($i = 0; $i -lt 50; $i++) {
@@ -17,7 +17,7 @@ try {
     }
     $sortie = & $Godot --headless --path $Racine "res://outils/essai_serveur.tscn" -- --serveur=ws://127.0.0.1:8799 2>&1 | Out-String
     $code = $LASTEXITCODE
-    $sortie -split "`n" | Where-Object { $_ -match "ÉCHEC|ESSAI|SCRIPT ERROR|^ERROR" } | ForEach-Object { Write-Host $_.TrimEnd() }
+    $sortie -split "`n" | Where-Object { $_ -match "CHEC|ESSAI|SCRIPT ERROR|^ERROR" } | ForEach-Object { Write-Host $_.TrimEnd() }
     if ($sortie -match "SCRIPT ERROR") { $code = 1 }
     exit $code
 } finally {

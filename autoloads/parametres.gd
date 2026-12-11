@@ -42,6 +42,7 @@ const TOUCHES_DEFAUT: Dictionary = {
 	"parcelle": [{"touche": KEY_H}],
 	"pause": [{"touche": KEY_ESCAPE}],
 	"debug": [{"touche": KEY_F1}],
+	"admin": [{"touche": KEY_F2}],
 }
 
 

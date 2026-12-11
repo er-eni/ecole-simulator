@@ -31,7 +31,7 @@ func test_messages() -> void:
 
 func test_textes_d_erreur() -> void:
 	for code: String in ["identifiants", "nom_invalide", "mdp_invalide", "code_invitation", "complet", "nom_pris",
-			"trop_de_tentatives", "session_expiree", "injoignable", "format", "interne", "non_connecte", "trop_gros", "trop_rapide"]:
+			"trop_de_tentatives", "session_expiree", "injoignable", "format", "interne", "non_connecte", "trop_gros", "trop_rapide", "interdit", "inconnu", "supprime"]:
 		verifier(Textes.TEXTES.has("reseau.erreur.%s" % code), "texte pour %s" % code)
 		verifier(not Protocole.texte_erreur(code).begins_with("["), "texte lisible pour %s" % code)
 	verifier(Protocole.texte_erreur("zzz").contains("zzz"), "code inconnu : le code est cité")

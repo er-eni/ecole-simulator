@@ -49,6 +49,11 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Carte partagée (en ligne) : `MondeJeu` (core/) garde ma parcelle à x = 0 et décale les autres de
   `DonneesReseau.PAS_PARCELLE` ; `MondePartage` (jeu/monde/) affiche les autres parcelles et joueurs et envoie
   ma position. Positions réseau en coordonnées « monde » (`MondeJeu.vers_monde`). Solo : `MondeJeu.regler_solo()`.
+- Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
+  action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
+  direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion
+  (`OrdresAdmin` l'applique via `EtatJeu.appliquer_ordre`). Panneau F2 : `PanneauAdmin` ; menu debug F1 réservé
+  à l'admin en ligne. `Protocole.lire_ordre` ne fait confiance à aucun message du serveur.
 - Interaction : `Interactif` (Area3D, couche 3) + `verificateur` (Callable → raison du refus).
 - Couches physiques : 1 monde, 2 joueur, 3 interaction, 4 personnages.
 - Une école = un `ModeleEcole` (core/, logique pure + signaux) observé par sa scène 3D

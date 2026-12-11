@@ -43,13 +43,19 @@ func _ready() -> void:
 	guide = Guide.new()
 	guide.joueur = joueur
 	add_child(guide)
-	if OS.is_debug_build():
+	# Menu debug : en solo dans les builds de développement ; en ligne, réservé à l'administrateur.
+	if (MondeJeu.en_ligne and Compte.est_admin) or (not MondeJeu.en_ligne and OS.is_debug_build()):
 		add_child(MenuDebug.new())
 	if MondeJeu.en_ligne:
 		var monde := MondePartage.new()
 		monde.joueur = joueur
 		monde.ecole = ecole
 		add_child(monde)
+		if Compte.est_admin:
+			add_child(PanneauAdmin.new())
+		var ordres := OrdresAdmin.new()
+		ordres.joueur = joueur
+		add_child(ordres)
 		var conseillere := PnjNiveau.new()
 		conseillere.joueur = joueur
 		conseillere.ecole = ecole

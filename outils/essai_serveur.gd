@@ -97,6 +97,9 @@ func _lancer() -> void:
 	# 6. Présence : un second joueur arrive, prend la parcelle suivante et se déplace
 	await _essai_presence()
 
+	# 7. Administrateur : « Testeur » est le compte ADMIN_NOM du serveur de l'essai
+	await _essai_admin()
+
 	Compte.deconnecter()
 	print("ESSAI SERVEUR OK" if _echecs == 0 else "ESSAI SERVEUR : %d échec(s)" % _echecs)
 	get_tree().quit(0 if _echecs == 0 else 1)
@@ -106,8 +109,7 @@ func _lancer() -> void:
 func _essai_presence() -> void:
 	var autre := WebSocketPeer.new()
 	autre.connect_to_url(Reseau.url)
-	var bienvenue := await _lire_jusqu(autre, "bienvenue", true)
-	# (le premier message envoyé est l'inscription ; _lire_jusqu l'envoie dès que la connexion est ouverte)
+	var bienvenue := await _lire_jusqu(autre, "bienvenue", Protocole.message_inscription("Compagnon", MDP, CODE))
 	_verifier(not bienvenue.is_empty() and int(bienvenue.get("parcelle", -1)) == 1, "le second joueur reçoit la parcelle 1")
 
 	var vus := {"liste": []}
@@ -150,14 +152,15 @@ func _essai_presence() -> void:
 	_verifier(hors_ligne, "son panneau passe hors ligne")
 
 
-## Lit les messages d'un client brut jusqu'à en trouver un du type voulu (le premier appel s'inscrit).
-func _lire_jusqu(ws: WebSocketPeer, type: String, inscrire: bool = false) -> Dictionary:
+## Lit les messages d'un client brut jusqu'à en trouver un du type voulu.
+## `premier` : message à envoyer dès que la connexion est ouverte (inscription ou connexion).
+func _lire_jusqu(ws: WebSocketPeer, type: String, premier: Dictionary = {}) -> Dictionary:
 	var ecoule := 0.0
-	var envoye := not inscrire
+	var envoye := premier.is_empty()
 	while ecoule < 20.0:
 		ws.poll()
 		if not envoye and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-			ws.send_text(JSON.stringify(Protocole.message_inscription("Compagnon", MDP, CODE)))
+			ws.send_text(JSON.stringify(premier))
 			envoye = true
 		while ws.get_available_packet_count() > 0:
 			var m: Variant = JSON.parse_string(ws.get_packet().get_string_from_utf8())
@@ -166,3 +169,88 @@ func _lire_jusqu(ws: WebSocketPeer, type: String, inscrire: bool = false) -> Dic
 		await get_tree().process_frame
 		ecoule += get_process_delta_time()
 	return {}
+
+## Attend la confirmation d'une action de l'administrateur : {action, nom, livre}.
+func _attendre_confirmation() -> Dictionary:
+	var recu := {"ok": false, "action": "", "nom": "", "livre": false}
+	var cb := func(action: String, nom: String, livre: bool) -> void:
+		recu["ok"] = true
+		recu["action"] = action
+		recu["nom"] = nom
+		recu["livre"] = livre
+	Compte.admin_ok.connect(cb)
+	var ecoule := 0.0
+	while not recu["ok"] and ecoule < 10.0:
+		await get_tree().process_frame
+		ecoule += get_process_delta_time()
+	Compte.admin_ok.disconnect(cb)
+	return recu
+
+
+## Ferme un client brut et attend que le serveur l'ait remarqué (le panneau de sa parcelle passe hors ligne).
+func _fermer_brut(ws: WebSocketPeer) -> void:
+	var change := {"ok": false}
+	var cb := func() -> void: change["ok"] = true
+	Compte.parcelles_changees.connect(cb)
+	ws.close()
+	var ecoule := 0.0
+	while not change["ok"] and ecoule < 10.0:
+		ws.poll()
+		await get_tree().process_frame
+		ecoule += get_process_delta_time()
+	Compte.parcelles_changees.disconnect(cb)
+
+
+func _essai_admin() -> void:
+	_verifier(Compte.est_admin, "le compte Testeur est administrateur")
+	var autre := WebSocketPeer.new()
+	autre.connect_to_url(Reseau.url)
+	var b := await _lire_jusqu(autre, "bienvenue", Protocole.message_connexion("Compagnon", MDP))
+	_verifier(b.get("admin", true) == false, "un compte ordinaire n'est pas administrateur")
+
+	# Un compte ordinaire est refusé
+	autre.send_text(JSON.stringify(Protocole.message_admin_joueurs()))
+	var refus := await _lire_jusqu(autre, "erreur")
+	_verifier(refus.get("code", "") == "interdit", "l'action d'administrateur est refusée à un joueur ordinaire")
+
+	# Le tableau des joueurs
+	var tableau := {"liste": []}
+	var cb := func(liste: Array) -> void: tableau["liste"] = liste
+	Compte.admin_joueurs_recus.connect(cb)
+	Compte.demander_joueurs()
+	await _attendre(Compte.admin_joueurs_recus, 8.0)
+	Compte.admin_joueurs_recus.disconnect(cb)
+	var noms: Array[String] = []
+	for j: Dictionary in tableau["liste"]:
+		noms.append(str(j["nom"]))
+	_verifier(noms.has(NOM) and noms.has("Compagnon"), "le tableau liste les deux comptes (%s)" % [noms])
+
+	# Don d'argent à un joueur présent : il reçoit l'ordre tout de suite
+	Compte.donner_ordre("Compagnon", Protocole.ordre_argent(777.0))
+	var conf := await _attendre_confirmation()
+	_verifier(conf["action"] == "ordre" and conf["livre"], "ordre livré au joueur présent (%s)" % [conf])
+	var ordre := await _lire_jusqu(autre, "ordre")
+	var contenu: Dictionary = ordre.get("ordre", {})
+	_verifier(contenu.get("type", "") == "argent" and is_equal_approx(float(contenu.get("montant", 0)), 777.0), "le joueur reçoit l'ordre (%s)" % [ordre])
+
+	# Joueur absent : l'ordre l'attend, puis lui est remis une seule fois à sa connexion
+	await _fermer_brut(autre)
+	Compte.donner_ordre("Compagnon", Protocole.ordre_ecole("rennes"))
+	conf = await _attendre_confirmation()
+	_verifier(conf["action"] == "ordre" and not conf["livre"], "ordre gardé pour le joueur absent (%s)" % [conf])
+	var retour := WebSocketPeer.new()
+	retour.connect_to_url(Reseau.url)
+	b = await _lire_jusqu(retour, "bienvenue", Protocole.message_connexion("Compagnon", MDP))
+	_verifier(b.get("ordres", []) == [{"type": "ecole", "ecole": "rennes"}], "l'ordre est remis à la connexion (%s)" % [b.get("ordres")])
+
+	# Suppression : le joueur est déconnecté et son compte disparaît
+	Compte.supprimer_joueur("Compagnon")
+	conf = await _attendre_confirmation()
+	_verifier(conf["action"] == "supprimer", "suppression confirmée (%s)" % [conf])
+	var coupure := await _lire_jusqu(retour, "deconnecte")
+	_verifier(coupure.get("raison", "") == "supprime", "le joueur supprimé est déconnecté (%s)" % [coupure])
+	var inconnu := WebSocketPeer.new()
+	inconnu.connect_to_url(Reseau.url)
+	var refus2 := await _lire_jusqu(inconnu, "erreur", Protocole.message_connexion("Compagnon", MDP))
+	_verifier(refus2.get("code", "") == "identifiants", "le compte supprimé n'existe plus")
+	inconnu.close()

@@ -92,6 +92,27 @@ func ecole() -> ModeleEcole:
 	return ecoles.get(ecole_actuelle, ecoles.values()[0])
 
 
+## Applique un ordre de l'administrateur (déjà nettoyé par Protocole.lire_ordre).
+## Renvoie "argent" ou "ecole" (la scène doit alors être rechargée), ou "" si rien n'a changé.
+func appliquer_ordre(ordre: Dictionary) -> String:
+	match str(ordre.get("type", "")):
+		"argent":
+			var montant := float(ordre.get("montant", 0.0))
+			if montant >= 0.0:
+				ajouter_argent(montant)
+			else:
+				portefeuille.argent = maxf(portefeuille.argent + montant, 0.0)
+				argent_change.emit(portefeuille.argent, montant)
+			return "argent"
+		"ecole":
+			var id_ecole := str(ordre.get("ecole", ""))
+			if ecoles.has(id_ecole) and id_ecole != ecole_actuelle:
+				ecole_actuelle = id_ecole
+				arrivee_en_voiture = 0
+				return "ecole"
+	return ""
+
+
 ## Passe à l'école du niveau suivant si la conseillère l'a proposée et que le joueur peut payer.
 ## Renvoie l'id de la nouvelle école, ou "" si rien n'a changé. La scène de jeu doit ensuite être rechargée.
 func monter_de_niveau() -> String:

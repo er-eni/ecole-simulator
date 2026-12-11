@@ -2,6 +2,7 @@
 # Les deux secrets sont à saisir dans le tableau de bord Render, jamais dans le dépôt :
 #   - DATABASE_URL : l'adresse de connexion de la base Neon (commence par postgresql://)
 #   - CODE_INVITATION : le code à donner aux joueurs pour créer un compte
+#   - ADMIN_NOM : le nom du compte administrateur (facultatif ; ce n'est pas un secret, mais à l'abri des curieux)
 services:
   - type: web
     name: ecole-business-serveur
@@ -17,4 +18,6 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: CODE_INVITATION
+        sync: false
+      - key: ADMIN_NOM
         sync: false

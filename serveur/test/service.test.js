@@ -197,3 +197,75 @@ test("l'école actuelle est lue dans la sauvegarde et refusée si elle est bizar
   await service.sauvegarder(compte, { version: 11, etat: { ecole_actuelle: "<script>" } });
   assert.equal((await service.listerParcelles())[0].ecole, "rennes");
 });
+
+test("administrateur : le compte nommé ADMIN_NOM l'est, jamais purgé, les autres sont refusés", async () => {
+  const { service, stockage, horloge } = creer({ ADMIN_NOM: "Chef", MAX_COMPTES: "5" });
+  const chef = (await service.inscription({ nom: "chef", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
+  const marie = (await service.inscription({ nom: "Marie", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
+  assert.equal(chef.estAdmin, true);
+  assert.equal(marie.estAdmin, false);
+  assert.equal(chef.parcelle, 0, "l'admin joue aussi : il a une parcelle");
+
+  await attendCode(service.adminJoueurs(marie), "interdit");
+  await attendCode(service.adminOrdre(marie, "Marie", { type: "argent", montant: 5 }), "interdit");
+  await attendCode(service.adminSupprimer(marie, "chef"), "interdit");
+
+  const liste = await service.adminJoueurs(chef);
+  assert.deepEqual(liste.map((l) => [l.nom, l.admin]), [["chef", true], ["Marie", false]]);
+
+  // Après 30 jours sans connexion, Marie est purgée mais pas l'administrateur.
+  horloge.t += 30 * JOUR;
+  await service.purger();
+  assert.equal(await stockage.trouverParCle("marie"), null);
+  assert.notEqual(await stockage.trouverParCle("chef"), null);
+});
+
+test("administrateur : un compte existant est promu à la connexion, retiré si la variable change", async () => {
+  const { stockage, config } = creer({ MAX_COMPTES: "5" });
+  const sans = new Service(stockage, config);
+  await sans.inscription({ nom: "Chef", mdp: "motdepasse", code: "sesame", ip: "1" });
+  assert.equal((await sans.connexion({ nom: "Chef", mdp: "motdepasse", ip: "1" })).compte.estAdmin, false);
+  const avec = new Service(stockage, { ...config, adminNom: "chef" });
+  assert.equal((await avec.connexion({ nom: "Chef", mdp: "motdepasse", ip: "1" })).compte.estAdmin, true);
+  const retire = new Service(stockage, { ...config, adminNom: "" });
+  assert.equal((await retire.connexion({ nom: "Chef", mdp: "motdepasse", ip: "1" })).compte.estAdmin, false);
+});
+
+test("administrateur : ordres validés, gardés pour les absents, livrés une seule fois", async () => {
+  const { service } = creer({ ADMIN_NOM: "Chef", MAX_COMPTES: "5" });
+  const chef = (await service.inscription({ nom: "Chef", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
+  await service.inscription({ nom: "Marie", mdp: "motdepasse", code: "sesame", ip: "1" });
+
+  for (const mauvais of [null, {}, { type: "argent", montant: "10" }, { type: "argent", montant: 0 },
+    { type: "argent", montant: Infinity }, { type: "argent", montant: 1e13 }, { type: "ecole", ecole: "Paris!" },
+    { type: "ecole" }, { type: "autre" }]) {
+    await attendCode(service.adminOrdre(chef, "Marie", mauvais), "format");
+  }
+  await attendCode(service.adminOrdre(chef, "Inconnu", { type: "argent", montant: 5 }), "inconnu");
+  await attendCode(service.adminOrdre(chef, "pas valide!", { type: "argent", montant: 5 }), "format");
+
+  const r1 = await service.adminOrdre(chef, "marie", { type: "argent", montant: 1234.6 });
+  assert.deepEqual(r1.ordre, { type: "argent", montant: 1235 });
+  await service.garderOrdre(r1.cible, r1.ordre);
+  const r2 = await service.adminOrdre(chef, "Marie", { type: "ecole", ecole: "rennes" });
+  await service.garderOrdre(r2.cible, r2.ordre);
+
+  const connexion = await service.connexion({ nom: "Marie", mdp: "motdepasse", ip: "2" });
+  assert.deepEqual(connexion.ordres, [{ type: "argent", montant: 1235 }, { type: "ecole", ecole: "rennes" }]);
+  const encore = await service.connexion({ nom: "Marie", mdp: "motdepasse", ip: "2" });
+  assert.deepEqual(encore.ordres, [], "livrés une seule fois");
+});
+
+test("administrateur : suppression d'un joueur, jamais de soi-même", async () => {
+  const { service, stockage } = creer({ ADMIN_NOM: "Chef", MAX_COMPTES: "5" });
+  const chef = (await service.inscription({ nom: "Chef", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
+  await service.inscription({ nom: "Marie", mdp: "motdepasse", code: "sesame", ip: "1" });
+  await attendCode(service.adminSupprimer(chef, "Chef"), "interdit");
+  await attendCode(service.adminSupprimer(chef, "Personne"), "inconnu");
+  const supprime = await service.adminSupprimer(chef, "marie");
+  assert.equal(supprime.nom, "Marie");
+  assert.equal(await stockage.trouverParCle("marie"), null);
+  // La parcelle de Marie est de nouveau libre pour le prochain inscrit.
+  const luc = (await service.inscription({ nom: "Luc", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
+  assert.equal(luc.parcelle, 1);
+});

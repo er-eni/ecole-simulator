@@ -3,6 +3,7 @@ extends Node
 ## godot --path . res://outils/capture.tscn -- --scene=res://jeu/jeu.tscn --sortie=docs/captures/x.png
 ##   [--attente=90] [--eleves=3] [--argent=1234] [--regard=-12,0] (tangage,lacet en degrés)
 ##   [--montee] : fenêtre de la conseillère (avec --salle2, en Nantes)
+##   [--admin] : avec --monde, panneau de l'administrateur ouvert (joueurs fictifs)
 ##   [--monde=3] : simule une partie en ligne sur la parcelle 3 (panneaux et joueurs fictifs, sans serveur)
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
@@ -82,6 +83,7 @@ func _ready() -> void:
 
 	if args.has("monde") and chemin_scene == "res://jeu/jeu.tscn":
 		_simuler_monde(int(args["monde"]))
+		Compte.est_admin = args.has("admin")
 
 	var scene: Node = (load(chemin_scene) as PackedScene).instantiate()
 	add_child(scene)
@@ -98,6 +100,18 @@ func _ready() -> void:
 			(fenetre as FicheNouveau).id = str(args["fiche"])
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		scene.add_child(fenetre)
+	if args.has("admin") and args.has("monde"):
+		await get_tree().process_frame
+		Compte.admin_joueurs_recus.emit([
+			{"nom": "Alice", "parcelle": 0, "ecole": "paris", "admin": false, "activite": Time.get_unix_time_from_system() * 1000.0 - 3.0 * 86400000.0, "en_ligne": false},
+			{"nom": "Moi", "parcelle": 3, "ecole": "nantes", "admin": true, "activite": Time.get_unix_time_from_system() * 1000.0, "en_ligne": true},
+			{"nom": "Chloe", "parcelle": 4, "ecole": "quimper", "admin": false, "activite": Time.get_unix_time_from_system() * 1000.0, "en_ligne": true},
+		])
+		for n in scene.get_children():
+			if n is PanneauAdmin:
+				(n as PanneauAdmin).visible = true
+				(n as PanneauAdmin)._choisi = "Chloe"
+				(n as PanneauAdmin)._reconstruire()
 	if args.has("montee"):
 		await get_tree().process_frame
 		var fm := FenetreMontee.new()

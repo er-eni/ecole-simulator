@@ -22,6 +22,7 @@ l'inscription, et le serveur relaie à tous les positions des joueurs connectés
 |---|---|
 | `DATABASE_URL` | Base Postgres (Neon). Absente : tout reste en mémoire. |
 | `CODE_INVITATION` | Code demandé à l'inscription. Absent : inscriptions fermées. |
+| `ADMIN_NOM` | Nom du compte administrateur (touche F2 en jeu). Le compte de ce nom devient admin à sa connexion ; il est exempté de la purge. **Crée-le toi-même en premier**, avant de donner le code d'invitation. Absent : pas d'admin. |
 | `PORT` | Port d'écoute (fourni par l'hébergeur). |
 | `MAX_COMPTES` | 10 par défaut. |
 | `INACTIVITE_JOURS` | 14 par défaut : au-delà, le compte et sa partie sont supprimés. |

@@ -14,6 +14,21 @@ export class ErreurJeu extends Error {
   }
 }
 
+// Ordre de l'administrateur à un joueur : { type: "argent", montant } ou { type: "ecole", ecole }.
+// Renvoie l'ordre nettoyé, ou null s'il est invalide (le client ne se fie jamais à autre chose).
+export function normaliserOrdre(ordre) {
+  if (ordre === null || typeof ordre !== "object") return null;
+  if (ordre.type === "argent") {
+    const m = ordre.montant;
+    if (typeof m !== "number" || !Number.isFinite(m) || Math.round(m) === 0 || Math.abs(m) > 1e12) return null;
+    return { type: "argent", montant: Math.round(m) };
+  }
+  if (ordre.type === "ecole" && typeof ordre.ecole === "string" && /^[a-z]{1,20}$/.test(ordre.ecole)) {
+    return { type: "ecole", ecole: ordre.ecole };
+  }
+  return null;
+}
+
 function memeTexte(a, b) {
   const ha = createHash("sha256").update(String(a)).digest();
   const hb = createHash("sha256").update(String(b)).digest();
@@ -63,14 +78,29 @@ export class Service {
       let compte;
       try {
         compte = await this.stockage.creer({
-          cle: cleNom(nom), nom, mdpHash, jetonHash: empreinteJeton(jeton), estAdmin: false, maintenant: this.horloge(), parcelle,
+          cle: cleNom(nom), nom, mdpHash, jetonHash: empreinteJeton(jeton), estAdmin: this._nomAdmin(cleNom(nom)),
+          maintenant: this.horloge(), parcelle,
         });
       } catch (erreur) {
         if (erreur?.code === "23505") throw new ErreurJeu("nom_pris"); // doublon détecté par Postgres
         throw erreur;
       }
-      return { compte, jeton, sauvegarde: null };
+      return { compte, jeton, sauvegarde: null, ordres: [] };
     });
+  }
+
+  // Le compte dont le nom est ADMIN_NOM est l'administrateur : c'est le seul moyen de l'être.
+  _nomAdmin(cle) {
+    return this.config.adminNom !== "" && cle === cleNom(this.config.adminNom);
+  }
+
+  // Aligne le rôle enregistré sur ADMIN_NOM (promotion ou retrait si la variable a changé).
+  async _synchroniserAdmin(compte) {
+    const doitEtre = this._nomAdmin(compte.cle);
+    if (!!compte.estAdmin !== doitEtre) {
+      await this.stockage.majAdmin(compte.id, doitEtre);
+      compte.estAdmin = doitEtre;
+    }
   }
 
   async connexion({ nom, mdp, ip }) {
@@ -100,8 +130,9 @@ export class Service {
     const maintenant = this.horloge();
     await this.stockage.majActivite(compte.id, maintenant);
     compte.activite = maintenant;
+    await this._synchroniserAdmin(compte);
     await this.assurerParcelle(compte);
-    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
+    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id), ordres: await this.stockage.prendreOrdres(compte.id) };
   }
 
   async reprise({ jeton, ip }) {
@@ -115,8 +146,9 @@ export class Service {
     const maintenant = this.horloge();
     await this.stockage.majActivite(compte.id, maintenant);
     compte.activite = maintenant;
+    await this._synchroniserAdmin(compte);
     await this.assurerParcelle(compte);
-    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
+    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id), ordres: await this.stockage.prendreOrdres(compte.id) };
   }
 
   // Première parcelle libre (0 à maxComptes - 1), ou null s'il n'en reste pas. À appeler sous verrou.
@@ -130,7 +162,7 @@ export class Service {
 
   // Les comptes créés avant les parcelles (v0.14) en reçoivent une à leur prochaine connexion.
   async assurerParcelle(compte) {
-    if (compte.parcelle != null || compte.estAdmin) return;
+    if (compte.parcelle != null) return;
     await this._exclusif(async () => {
       const parcelle = await this._parcelleLibre();
       if (parcelle === null) return;
@@ -181,5 +213,48 @@ export class Service {
 
   async supprimerCompte(compte) {
     await this.stockage.supprimer(compte.id);
+  }
+
+  // --- Actions de l'administrateur : toutes vérifiées ici, jamais côté client ---
+
+  _exigerAdmin(admin) {
+    if (!admin?.estAdmin) throw new ErreurJeu("interdit");
+  }
+
+  async _cible(nom) {
+    if (!nomValide(nom)) throw new ErreurJeu("format");
+    const cible = await this.stockage.trouverParCle(cleNom(nom));
+    if (!cible) throw new ErreurJeu("inconnu");
+    return cible;
+  }
+
+  // Tous les comptes : [{ nom, parcelle, ecole, admin, cree, activite }].
+  async adminJoueurs(admin) {
+    this._exigerAdmin(admin);
+    return (await this.stockage.lister())
+      .sort((a, b) => a.id - b.id)
+      .map((c) => ({ nom: c.nom, parcelle: c.parcelle, ecole: c.ecole, admin: !!c.estAdmin, cree: c.cree, activite: c.activite }));
+  }
+
+  // Valide un ordre (argent, école) pour un joueur ; renvoie { cible, ordre }. La livraison est à la charge de l'appelant.
+  async adminOrdre(admin, nom, ordre) {
+    this._exigerAdmin(admin);
+    const propre = normaliserOrdre(ordre);
+    if (propre === null) throw new ErreurJeu("format");
+    return { cible: await this._cible(nom), ordre: propre };
+  }
+
+  // Garde un ordre pour un joueur absent : il le recevra à sa prochaine connexion.
+  async garderOrdre(cible, ordre) {
+    await this.stockage.ajouterOrdre(cible.id, ordre);
+  }
+
+  // Supprime le compte d'un joueur (jamais le sien, jamais un autre administrateur).
+  async adminSupprimer(admin, nom) {
+    this._exigerAdmin(admin);
+    const cible = await this._cible(nom);
+    if (cible.id === admin.id || cible.estAdmin) throw new ErreurJeu("interdit");
+    await this.stockage.supprimer(cible.id);
+    return cible;
   }
 }

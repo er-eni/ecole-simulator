@@ -77,6 +77,76 @@ static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 	return resultat
 
 
+## --- Administrateur (le serveur refuse tout à un compte ordinaire) ---
+
+static func message_admin_joueurs() -> Dictionary:
+	return {"t": "admin_joueurs"}
+
+
+static func message_admin_ordre(nom: String, ordre: Dictionary) -> Dictionary:
+	return {"t": "admin_ordre", "nom": nom, "ordre": ordre}
+
+
+static func message_admin_supprimer(nom: String) -> Dictionary:
+	return {"t": "admin_supprimer", "nom": nom}
+
+
+## Ordre « donner de l'argent » (montant entier, positif ou négatif).
+static func ordre_argent(montant: float) -> Dictionary:
+	return {"type": "argent", "montant": roundf(montant)}
+
+
+## Ordre « passer ce joueur à l'école X ».
+static func ordre_ecole(ecole: String) -> Dictionary:
+	return {"type": "ecole", "ecole": ecole}
+
+
+## Un ordre reçu est-il utilisable ? Renvoie l'ordre nettoyé, ou {} (le client ne fait confiance à rien).
+static func lire_ordre(brut: Variant) -> Dictionary:
+	if not (brut is Dictionary):
+		return {}
+	var o: Dictionary = brut
+	match str(o.get("type", "")):
+		"argent":
+			var m: Variant = o.get("montant")
+			if _nombre(m) and is_finite(float(m)) and absf(float(m)) <= 1.0e12 and roundf(float(m)) != 0.0:
+				return ordre_argent(float(m))
+		"ecole":
+			var e: Variant = o.get("ecole")
+			if e is String and DonneesEcoles.ECOLES.has(e):
+				return ordre_ecole(e)
+	return {}
+
+
+## Liste d'ordres (bienvenue) : seuls les ordres valides sont gardés.
+static func lire_ordres(brut: Variant) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	if brut is Array:
+		for o: Variant in brut:
+			var propre := lire_ordre(o)
+			if not propre.is_empty():
+				resultat.append(propre)
+	return resultat
+
+
+## Tableau de l'administrateur : message « admin_joueurs » -> [{nom, parcelle, ecole, admin, activite, en_ligne}].
+static func lire_joueurs_admin(message: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = message.get("liste")
+	if not (liste is Array):
+		return resultat
+	for e: Variant in liste:
+		if not (e is Dictionary) or not (e.get("nom") is String):
+			continue
+		var parcelle: Variant = e.get("parcelle")
+		var ecole: Variant = e.get("ecole")
+		resultat.append({"nom": e["nom"], "parcelle": int(parcelle) if _nombre(parcelle) else -1,
+			"ecole": ecole if ecole is String else "", "admin": bool(e.get("admin", false)),
+			"activite": float(e["activite"]) if _nombre(e.get("activite")) else 0.0,
+			"en_ligne": bool(e.get("en_ligne", false))})
+	return resultat
+
+
 static func _nombre(v: Variant) -> bool:
 	return v is float or v is int
 

@@ -25,7 +25,7 @@ export class StockageMemoire {
   async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant, parcelle = null }) {
     const compte = {
       id: this.prochainId++, cle, nom, mdpHash, jetonHash, estAdmin: !!estAdmin, cree: maintenant, activite: maintenant,
-      parcelle, ecole: null,
+      parcelle, ecole: null, ordres: [],
     };
     this.comptes.set(compte.id, compte);
     return { ...compte };
@@ -44,6 +44,26 @@ export class StockageMemoire {
   async majEcole(id, ecole) {
     const c = this.comptes.get(id);
     if (c) c.ecole = ecole;
+  }
+
+  async majAdmin(id, estAdmin) {
+    const c = this.comptes.get(id);
+    if (c) c.estAdmin = !!estAdmin;
+  }
+
+  // Ordres de l'administrateur (argent, école) en attente de livraison à un joueur absent.
+  async ajouterOrdre(id, ordre) {
+    const c = this.comptes.get(id);
+    if (c) c.ordres.push(ordre);
+  }
+
+  // Renvoie les ordres en attente et les efface (ils ne sont livrés qu'une fois).
+  async prendreOrdres(id) {
+    const c = this.comptes.get(id);
+    if (!c) return [];
+    const ordres = c.ordres;
+    c.ordres = [];
+    return ordres;
   }
 
   async majJeton(id, jetonHash) {
