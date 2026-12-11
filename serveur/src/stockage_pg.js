@@ -1,0 +1,104 @@
+// Stockage Postgres (Neon). Même interface que stockage_memoire.js.
+// Les dates sont des millisecondes depuis 1970 (bigint, renvoyé en texte par pg : on convertit).
+
+import pg from "pg";
+
+function versCompte(ligne) {
+  if (!ligne) return null;
+  return {
+    id: Number(ligne.id),
+    cle: ligne.cle,
+    nom: ligne.nom,
+    mdpHash: ligne.mdp_hash,
+    jetonHash: ligne.jeton_hash,
+    estAdmin: ligne.est_admin,
+    cree: Number(ligne.cree),
+    activite: Number(ligne.activite),
+  };
+}
+
+export class StockagePg {
+  constructor(urlBase) {
+    // Neon impose TLS ; l'URL fournie contient déjà sslmode=require.
+    this.pool = new pg.Pool({ connectionString: urlBase, max: 4 });
+  }
+
+  async initialiser() {
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS comptes (
+        id          SERIAL PRIMARY KEY,
+        cle         TEXT NOT NULL UNIQUE,
+        nom         TEXT NOT NULL,
+        mdp_hash    TEXT NOT NULL,
+        jeton_hash  TEXT,
+        est_admin   BOOLEAN NOT NULL DEFAULT FALSE,
+        cree        BIGINT NOT NULL,
+        activite    BIGINT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS comptes_jeton ON comptes (jeton_hash);
+      CREATE TABLE IF NOT EXISTS sauvegardes (
+        compte_id   INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE,
+        donnees     TEXT NOT NULL,
+        maj         BIGINT NOT NULL
+      );
+    `);
+  }
+
+  async compter() {
+    const r = await this.pool.query("SELECT COUNT(*) AS n FROM comptes WHERE NOT est_admin");
+    return Number(r.rows[0].n);
+  }
+
+  async trouverParCle(cle) {
+    const r = await this.pool.query("SELECT * FROM comptes WHERE cle = $1", [cle]);
+    return versCompte(r.rows[0]);
+  }
+
+  async trouverParJeton(empreinte) {
+    const r = await this.pool.query("SELECT * FROM comptes WHERE jeton_hash = $1", [empreinte]);
+    return versCompte(r.rows[0]);
+  }
+
+  async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant }) {
+    const r = await this.pool.query(
+      `INSERT INTO comptes (cle, nom, mdp_hash, jeton_hash, est_admin, cree, activite)
+       VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
+      [cle, nom, mdpHash, jetonHash, !!estAdmin, maintenant],
+    );
+    return versCompte(r.rows[0]);
+  }
+
+  async majJeton(id, jetonHash) {
+    await this.pool.query("UPDATE comptes SET jeton_hash = $2 WHERE id = $1", [id, jetonHash]);
+  }
+
+  async majActivite(id, t) {
+    await this.pool.query("UPDATE comptes SET activite = $2 WHERE id = $1", [id, t]);
+  }
+
+  async lireSauvegarde(id) {
+    const r = await this.pool.query("SELECT donnees, maj FROM sauvegardes WHERE compte_id = $1", [id]);
+    return r.rows[0] ? { donnees: r.rows[0].donnees, maj: Number(r.rows[0].maj) } : null;
+  }
+
+  async ecrireSauvegarde(id, donnees, t) {
+    await this.pool.query(
+      `INSERT INTO sauvegardes (compte_id, donnees, maj) VALUES ($1, $2, $3)
+       ON CONFLICT (compte_id) DO UPDATE SET donnees = EXCLUDED.donnees, maj = EXCLUDED.maj`,
+      [id, donnees, t],
+    );
+  }
+
+  async supprimerInactifs(avantT) {
+    const r = await this.pool.query("DELETE FROM comptes WHERE NOT est_admin AND activite < $1 RETURNING nom", [avantT]);
+    return r.rows.map((l) => l.nom);
+  }
+
+  async supprimer(id) {
+    await this.pool.query("DELETE FROM comptes WHERE id = $1", [id]);
+  }
+
+  async fermer() {
+    await this.pool.end();
+  }
+}

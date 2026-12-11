@@ -1,0 +1,17 @@
+{
+  "name": "ecole-business-serveur",
+  "version": "0.14.0",
+  "private": true,
+  "description": "Serveur en ligne d'ECOLE-BUSINESS Simulator : comptes, sauvegardes, (plus tard) multijoueur.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.0",
+    "ws": "^8.18.0"
+  }
+}

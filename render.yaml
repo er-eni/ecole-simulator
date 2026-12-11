@@ -1,0 +1,20 @@
+# Déploiement du serveur en ligne sur Render (offre gratuite) : « New > Blueprint » sur ce dépôt.
+# Les deux secrets sont à saisir dans le tableau de bord Render, jamais dans le dépôt :
+#   - DATABASE_URL : l'adresse de connexion de la base Neon (commence par postgresql://)
+#   - CODE_INVITATION : le code à donner aux joueurs pour créer un compte
+services:
+  - type: web
+    name: ecole-business-serveur
+    runtime: node
+    plan: free
+    rootDir: serveur
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /sante
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        sync: false
+      - key: CODE_INVITATION
+        sync: false

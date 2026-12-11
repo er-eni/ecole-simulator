@@ -128,3 +128,5 @@ Ensuite : v0.8 Rennes (chasse aux bugs) et Niort (jury quitte ou double), v0.9 Q
   essais (petit circuit chronométré ou rond-point d'Armor sans enjeu).
 - v0.12 : armurerie et stand de tir retirés (achats remboursés, sauvegarde v11).
 - v0.12.1 : avertissement -18 retiré de l'accueil (plus d'armes).
+- v0.13 : prêt à publier (ECOLE-BUSINESS, fiches de cours inventées, export web, dépôt GitHub).
+- v0.14 : comptes en ligne. Serveur Node (`serveur/` : inscription par code d'invitation, connexion, sauvegarde en ligne, purge à 14 jours, 10 comptes max), client (`Reseau`, `Compte`, écran de connexion). Sans `URL_PRODUCTION` dans `data/reseau.gd`, le jeu reste en solo local. Pas de changement du format de sauvegarde.

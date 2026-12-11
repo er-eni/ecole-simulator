@@ -1,0 +1,222 @@
+extends Node
+## Le compte du joueur en ligne : inscription, connexion, reprise automatique de session,
+## envoi de la sauvegarde au serveur. Le mot de passe n'est jamais gardé : seul un jeton de session
+## (inutilisable ailleurs, remplacé à chaque connexion) est mémorisé dans user://compte.cfg.
+
+enum Etat { DECONNECTE, IDENTIFICATION, CONNECTE }
+
+signal etat_change(nouvel_etat: int)
+## Réponse positive du serveur (inscription, connexion ou reprise) lors d'une identification.
+signal identifie
+## Refus du serveur ou connexion impossible : code d'erreur (voir Protocole.texte_erreur).
+signal erreur(code: String)
+## Le compte a été déconnecté de force (autre session, compte supprimé…).
+signal deconnecte(raison: String)
+signal sauvegarde_confirmee
+
+var etat: int = Etat.DECONNECTE
+var nom: String = ""
+var jeton: String = ""
+## Sauvegarde reçue du serveur à la dernière identification ({} si le compte n'en a pas).
+var sauvegarde_serveur: Dictionary = {}
+var inactivite_jours: int = 14
+## Message à montrer sur le menu principal après une déconnexion forcée.
+var message_menu: String = ""
+
+var _en_attente: Dictionary = {}
+var _derniere_donnees: Dictionary = {}
+var _a_envoyer: bool = false
+var _depuis_envoi: float = 1000.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Reseau.etat_change.connect(_sur_etat_reseau)
+	Reseau.message_recu.connect(_sur_message)
+	Reseau.echec_connexion.connect(_sur_echec_connexion)
+	jeton = _lire_session()["jeton"]
+
+
+func _process(delta: float) -> void:
+	_depuis_envoi += delta / maxf(Engine.time_scale, 0.001)
+	# Sauvegarde mise de côté par la limite de fréquence : elle part dès que possible.
+	if _a_envoyer and etat == Etat.CONNECTE and Reseau.etat == Reseau.Etat.CONNECTE \
+			and _depuis_envoi >= DonneesReseau.ENVOI_SAUVEGARDE_MIN_S:
+		envoyer_sauvegarde(_derniere_donnees, true)
+
+
+## Nom et jeton mémorisés pour la connexion automatique ({"nom": "", "jeton": ""} si aucun).
+func _lire_session() -> Dictionary:
+	var c := ConfigFile.new()
+	if c.load(DonneesReseau.FICHIER_SESSION) != OK:
+		return {"nom": "", "jeton": ""}
+	return {"nom": str(c.get_value("compte", "nom", "")), "jeton": str(c.get_value("compte", "jeton", ""))}
+
+
+func _ecrire_session() -> void:
+	var c := ConfigFile.new()
+	if jeton != "":
+		c.set_value("compte", "nom", nom)
+		c.set_value("compte", "jeton", jeton)
+	c.save(DonneesReseau.FICHIER_SESSION)
+
+
+func nom_memorise() -> String:
+	return str(_lire_session()["nom"])
+
+
+func session_memorisee() -> bool:
+	return Reseau.configure() and jeton != ""
+
+
+func inscrire(p_nom: String, mdp: String, code: String) -> void:
+	_identifier(Protocole.message_inscription(p_nom, mdp, code))
+
+
+func connecter_compte(p_nom: String, mdp: String) -> void:
+	_identifier(Protocole.message_connexion(p_nom, mdp))
+
+
+## Connexion avec le jeton mémorisé (sans mot de passe).
+func reprendre() -> void:
+	_identifier(Protocole.message_reprise(jeton))
+
+
+func _identifier(message: Dictionary) -> void:
+	_en_attente = message
+	_changer_etat(Etat.IDENTIFICATION)
+	if Reseau.etat == Reseau.Etat.CONNECTE:
+		_envoyer_en_attente()
+	else:
+		Reseau.demarrer()
+
+
+func _envoyer_en_attente() -> void:
+	if _en_attente.is_empty():
+		return
+	var message := _en_attente
+	_en_attente = {}
+	Reseau.envoyer(message)
+
+
+## Déconnexion voulue par le joueur : le jeton mémorisé est oublié.
+func deconnecter() -> void:
+	nom = ""
+	jeton = ""
+	sauvegarde_serveur = {}
+	_en_attente = {}
+	_a_envoyer = false
+	_ecrire_session()
+	Reseau.arreter()
+	Sauvegarde.utiliser_compte("")
+	_changer_etat(Etat.DECONNECTE)
+
+
+func _sur_etat_reseau(nouvel_etat: int) -> void:
+	if nouvel_etat == Reseau.Etat.CONNECTE:
+		if not _en_attente.is_empty():
+			_envoyer_en_attente()
+		elif etat == Etat.CONNECTE and jeton != "":
+			# Connexion coupée puis rétablie pendant la partie : on reprend la session.
+			Reseau.envoyer(Protocole.message_reprise(jeton))
+
+
+func _sur_echec_connexion() -> void:
+	if etat == Etat.IDENTIFICATION:
+		_en_attente = {}
+		_changer_etat(Etat.DECONNECTE)
+		Reseau.arreter()
+		erreur.emit("injoignable")
+
+
+func _sur_message(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"bienvenue":
+			_sur_bienvenue(m)
+		"erreur":
+			_sur_erreur(m)
+		"sauvegarde_confirmee", "sauvegarde_ok":
+			sauvegarde_confirmee.emit()
+		"deconnecte":
+			_deconnexion_forcee(str(m.get("raison", "")))
+
+
+func _sur_bienvenue(m: Dictionary) -> void:
+	var etait_connecte := etat == Etat.CONNECTE
+	nom = str(m.get("nom", ""))
+	jeton = str(m.get("jeton", ""))
+	inactivite_jours = int(m.get("inactivite_jours", 14))
+	var s: Variant = m.get("sauvegarde")
+	sauvegarde_serveur = s if s is Dictionary else {}
+	_ecrire_session()
+	Sauvegarde.utiliser_compte(nom)
+	_changer_etat(Etat.CONNECTE)
+	if etait_connecte:
+		# Simple reprise après une coupure : on renvoie ce qui n'est pas parti.
+		if _a_envoyer:
+			envoyer_sauvegarde(_derniere_donnees, true)
+	else:
+		identifie.emit()
+
+
+func _sur_erreur(m: Dictionary) -> void:
+	var code := str(m.get("code", "inconnue"))
+	var pour := str(m.get("pour", ""))
+	if pour == "sauvegarde":
+		if code == "non_connecte":
+			_deconnexion_forcee("session_expiree")
+		return   # « trop_rapide », « trop_gros »… : on réessaiera à la prochaine sauvegarde
+	if pour == "reprise" and (code == "session_expiree" or code == "trop_de_tentatives"):
+		if code == "session_expiree":
+			jeton = ""
+			_ecrire_session()
+		if etat == Etat.CONNECTE:
+			_deconnexion_forcee(code)
+			return
+	if etat == Etat.IDENTIFICATION:
+		_changer_etat(Etat.DECONNECTE)
+	erreur.emit(code)
+
+
+## Déconnexion imposée par le serveur : retour au menu, sans réécrire la sauvegarde en ligne.
+func _deconnexion_forcee(raison: String) -> void:
+	var etait_en_jeu := EtatJeu.partie_en_cours
+	nom = ""
+	jeton = ""
+	sauvegarde_serveur = {}
+	_a_envoyer = false
+	_ecrire_session()
+	Reseau.arreter()
+	Sauvegarde.utiliser_compte("")
+	_changer_etat(Etat.DECONNECTE)
+	message_menu = Protocole.texte_erreur(raison) if raison != "autre_session" else Textes.t("reseau.autre_session")
+	deconnecte.emit(raison)
+	if etait_en_jeu:
+		EtatJeu.partie_en_cours = false
+		EtatJeu.emplacement = 0
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://ui/menu_principal/menu_principal.tscn")
+
+
+## Envoie la sauvegarde au serveur (au plus une fois toutes les quelques secondes, sauf `forcer`).
+func envoyer_sauvegarde(donnees: Dictionary, forcer: bool = false) -> void:
+	if etat != Etat.CONNECTE:
+		return
+	_derniere_donnees = donnees
+	if Reseau.etat != Reseau.Etat.CONNECTE:
+		_a_envoyer = true
+		return
+	if not forcer and _depuis_envoi < DonneesReseau.ENVOI_SAUVEGARDE_MIN_S:
+		_a_envoyer = true
+		return
+	var copie := donnees.duplicate()
+	copie["version"] = MigrationsSauvegarde.VERSION_ACTUELLE
+	if Reseau.envoyer(Protocole.message_sauvegarde(copie)):
+		_depuis_envoi = 0.0
+		_a_envoyer = false
+
+
+func _changer_etat(nouvel_etat: int) -> void:
+	if etat != nouvel_etat:
+		etat = nouvel_etat
+		etat_change.emit(etat)

@@ -6,6 +6,10 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 
 ## Règles impératives
 - Exe final unique, portable, **sans droits admin** ; sauvegardes dans `%APPDATA%\ECOLE-BUSINESS Simulator\`.
+- Le jeu est aussi publié en **version web** (Vercel) et se connecte à un **serveur en ligne** (`serveur/`,
+  Node.js, Render + Neon) : comptes, sauvegardes en ligne, puis multijoueur. Plan : voir la mémoire du projet.
+- **Jamais de secret dans le dépôt** (mots de passe, jetons, `DATABASE_URL`, code d'invitation) : variables
+  d'environnement de l'hébergeur. Le dépôt GitHub est **public** : pas de captures ni de contenu de tiers.
 - Aucune licence payante ; assets **CC0 uniquement** (Kenney, Quaternius), tout pack listé dans `CREDITS.md`.
 - **Tous les textes** dans `data/textes_fr.gd` (`Textes.t("cle")`) — jamais de texte en dur.
 - **Toutes les valeurs d'équilibrage** dans `data/equilibrage.gd` — jamais de valeur en dur.
@@ -24,15 +28,24 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `%APPDATA%\ECOLE-BUSINESS Simulator\verification\resultat.txt`
 - Zip de version : à chaque grosse mise à jour, augmenter `config/version` (project.godot et
   export_presets.cfg), exporter, puis `dev/empaqueter.ps1` → « ECOLE-BUSINESS Simulator vX.Y.zip » sur le Bureau.
-- Git : `tools/git/cmd/git.exe` (MinGit portable, pas de git système)
+- Version web : `dev/exporter_web.ps1` → `build/web`, essai local `dev/servir_web.ps1` (http://localhost:8060/),
+  publication `dev/publier_web.ps1` (branche `web` du dépôt, servie par Vercel).
+- Serveur en ligne : `dev/essai_serveur.ps1` (serveur local + vrai client Godot), tests Node dans `serveur/test`
+  (tout est lancé par `dev/tests.ps1`). Guide de déploiement : `serveur/LISEZMOI.md`.
+- Git : `tools/git/cmd/git.exe` (MinGit portable, sans gestionnaire d'identifiants). Pour pousser sur GitHub,
+  utiliser le Git du système (`C:\Program Files\Git\cmd\git.exe`) : l'utilisateur se connecte lui-même.
 
 ## Architecture
 - `data/` données pures · `core/` logique pure testable (class_name) · `autoloads/` singletons
-  (Parametres, StyleJeu, EtatJeu, Economie, Sauvegarde) · `jeu/` 3D · `ui/` interfaces ·
+  (Parametres, StyleJeu, EtatJeu, Economie, Sauvegarde, Reseau, Compte) · `jeu/` 3D · `ui/` interfaces ·
   `tests/` (test_*.gd, base `cas_de_test.gd`) · `outils/` · `dev/` scripts.
 - Scènes « minces » : un .tscn racine + script qui construit ses enfants en code.
 - Format de sauvegarde : changer `MigrationsSauvegarde.VERSION_ACTUELLE` + ajouter une migration
   et un test ; ne jamais modifier une migration existante.
+- En ligne : `DonneesReseau` (data/reseau.gd, `URL_PRODUCTION` vide = solo local avec 3 emplacements),
+  `Protocole` (core/, messages et règles purs), `Reseau` (WebSocket), `Compte` (identification, jeton de
+  session, envoi de la sauvegarde), `ui/compte/ecran_compte.gd`. Les règles de `serveur/src/validation.js`
+  et de `DonneesReseau` doivent rester identiques (un test le vérifie).
 - Interaction : `Interactif` (Area3D, couche 3) + `verificateur` (Callable → raison du refus).
 - Couches physiques : 1 monde, 2 joueur, 3 interaction, 4 personnages.
 - Une école = un `ModeleEcole` (core/, logique pure + signaux) observé par sa scène 3D

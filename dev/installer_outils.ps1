@@ -2,6 +2,7 @@
 #   - Godot (édition standard, portable) dans tools/godot/
 #   - Export templates de la même version dans %APPDATA%\Godot\export_templates\<version>\
 #   - MinGit portable dans tools/git/ (si git n'est pas déjà installé)
+#   - Node.js portable dans tools/node/ (pour le serveur en ligne, dossier serveur/)
 # Chaque téléchargement est vérifié avec les sommes SHA-512 officielles de Godot.
 # Usage : powershell -ExecutionPolicy Bypass -File dev/installer_outils.ps1 [-Version 4.7.2]
 
@@ -74,5 +75,23 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue) -and -not (Test-Path (J
     Expand-Archive $ZipGit -DestinationPath (Join-Path $Racine "tools/git") -Force
 }
 
+# --- 4. Node.js portable (serveur en ligne), somme SHA-256 officielle vérifiée ---
+$VersionNode = "v22.24.0"
+$NomNode = "node-$VersionNode-win-x64"
+$DossierNode = Join-Path $Racine "tools/node"
+if (-not (Test-Path (Join-Path $DossierNode "node.exe"))) {
+    $ZipNode = Join-Path $Dl "node.zip"
+    Get-Fichier "https://nodejs.org/dist/$VersionNode/$NomNode.zip" $ZipNode
+    $sommesNode = (curl.exe -L -s "https://nodejs.org/dist/$VersionNode/SHASUMS256.txt") -split "`n"
+    $ligne = $sommesNode | Where-Object { $_ -match "\s$([regex]::Escape("$NomNode.zip"))$" } | Select-Object -First 1
+    if (-not $ligne) { throw "Somme SHA-256 introuvable pour $NomNode.zip" }
+    if ((Get-FileHash $ZipNode -Algorithm SHA256).Hash.ToLower() -ne ($ligne -split "\s+")[0].ToLower()) { throw "Somme SHA-256 incorrecte pour $NomNode.zip" }
+    Write-Host "SHA-256 OK : $NomNode.zip"
+    Expand-Archive $ZipNode -DestinationPath (Join-Path $Racine "tools/_node_tmp") -Force
+    New-Item -ItemType Directory -Force $DossierNode | Out-Null
+    Copy-Item (Join-Path $Racine "tools/_node_tmp/$NomNode/*") $DossierNode -Recurse -Force
+    Remove-Item (Join-Path $Racine "tools/_node_tmp") -Recurse -Force
+}
+& (Join-Path $DossierNode "node.exe") --version
 & $Exe --version
 Write-Host "Outils prêts."

@@ -12,6 +12,7 @@ const ANCIEN_DOSSIER := "ENI Simulator"
 
 var fichier: FichierSauvegarde
 var _minuteur: float = 0.0
+var _dernieres: Dictionary = {}   # dernière sauvegarde écrite (pour l'envoi forcé en quittant)
 
 
 func _ready() -> void:
@@ -105,9 +106,12 @@ func sauvegarder() -> bool:
 		},
 		"etat": EtatJeu.vers_dictionnaire(),
 	}
+	_dernieres = donnees
 	var erreur := fichier.ecrire(EtatJeu.emplacement, donnees)
 	if erreur != OK:
 		push_error("Échec de la sauvegarde (emplacement %d) : %s" % [EtatJeu.emplacement, error_string(erreur)])
+	else:
+		Compte.envoyer_sauvegarde(donnees)   # copie en ligne si le joueur est connecté à son compte
 	sauvegarde_effectuee.emit(EtatJeu.emplacement, erreur == OK)
 	return erreur == OK
 
@@ -136,10 +140,61 @@ func charger(emplacement: int) -> bool:
 	return true
 
 
+## Dossier des sauvegardes : celui du compte en ligne connecté, sinon le dossier du mode solo.
+func utiliser_compte(nom: String) -> void:
+	var dossier := DOSSIER if nom == "" else DonneesReseau.DOSSIER_COMPTES.path_join(nom.to_lower())
+	if fichier == null or fichier.dossier != ProjectSettings.globalize_path(dossier):
+		fichier = FichierSauvegarde.new(dossier)
+
+
+## À la connexion au compte : garde la plus récente des deux sauvegardes (locale du compte, ou celle
+## du serveur), la charge et renvoie « locale », « serveur » ou « aucune » (compte sans partie).
+func charger_compte() -> String:
+	var lue := fichier.lire(1)
+	var locale: Dictionary = lue["donnees"] if lue["ok"] else {}
+	var serveur: Dictionary = {}
+	if not Compte.sauvegarde_serveur.is_empty():
+		serveur = MigrationsSauvegarde.migrer(Compte.sauvegarde_serveur)
+	var choix := Protocole.choisir_sauvegarde(locale, serveur)
+	match choix:
+		"serveur":
+			if fichier.ecrire(1, serveur) != OK:
+				return "aucune"
+			charger(1)
+		"locale":
+			charger(1)
+			sauvegarder()   # la copie en ligne est en retard : on la met à jour
+	return choix
+
+
+## Aperçus des parties du mode solo (3 emplacements), pour les importer dans un compte.
+func apercus_solo() -> Array[Dictionary]:
+	var solo := FichierSauvegarde.new(DOSSIER)
+	var liste: Array[Dictionary] = []
+	for i in range(1, NB_EMPLACEMENTS + 1):
+		var a := solo.apercu(i)
+		if a.get("valide", false):
+			a["emplacement"] = i
+			liste.append(a)
+	return liste
+
+
+## Recopie une partie du mode solo dans le compte connecté (qui ne doit pas déjà en avoir une).
+func importer_solo(emplacement: int) -> bool:
+	var lue := FichierSauvegarde.new(DOSSIER).lire(emplacement)
+	if not lue["ok"] or fichier.ecrire(1, lue["donnees"]) != OK:
+		return false
+	if not charger(1):
+		return false
+	sauvegarder()
+	return true
+
+
 ## Quitte la partie en cours (retour au menu) après une dernière sauvegarde.
 func quitter_partie() -> void:
 	if EtatJeu.partie_en_cours:
 		sauvegarder()
+		Compte.envoyer_sauvegarde(_dernieres, true)
 	EtatJeu.partie_en_cours = false
 	EtatJeu.emplacement = 0
 

@@ -1,0 +1,146 @@
+// Règles des comptes : inscription, connexion, reprise de session, sauvegarde, purge.
+// Aucune connaissance du réseau ici : le service est testé directement (voir test/service.test.js).
+
+import { createHash, timingSafeEqual } from "node:crypto";
+import { hacher, verifier, nouveauJeton, empreinteJeton } from "./mots_de_passe.js";
+import { nomValide, mdpValide, cleNom } from "./validation.js";
+import { Limiteur } from "./limiteur.js";
+
+// Erreur « normale » du jeu : le code est envoyé au client, qui affiche le texte en français.
+export class ErreurJeu extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+
+function memeTexte(a, b) {
+  const ha = createHash("sha256").update(String(a)).digest();
+  const hb = createHash("sha256").update(String(b)).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+export class Service {
+  constructor(stockage, config, horloge = () => Date.now()) {
+    this.stockage = stockage;
+    this.config = config;
+    this.horloge = horloge;
+    this.limiteurIp = new Limiteur(config.tentativesMax, config.fenetreTentativesMs, horloge);
+    this.limiteurNom = new Limiteur(config.tentativesMax, config.fenetreTentativesMs, horloge);
+    this._verrou = Promise.resolve();
+    this._fauxHash = null;
+  }
+
+  // Un seul créateur de compte à la fois, pour que la limite de comptes soit exacte.
+  _exclusif(travail) {
+    const suite = this._verrou.then(travail, travail);
+    this._verrou = suite.catch(() => {});
+    return suite;
+  }
+
+  // Supprime les comptes inactifs depuis trop longtemps (aussi appelée avant chaque connexion :
+  // un serveur endormi n'a pas pu faire sa purge horaire).
+  async purger() {
+    return this.stockage.supprimerInactifs(this.horloge() - this.config.inactiviteMs);
+  }
+
+  async inscription({ nom, mdp, code, ip }) {
+    if (this.limiteurIp.bloque(ip)) throw new ErreurJeu("trop_de_tentatives");
+    if (!nomValide(nom)) throw new ErreurJeu("nom_invalide");
+    if (!mdpValide(mdp)) throw new ErreurJeu("mdp_invalide");
+    if (!this.config.codeInvitation || typeof code !== "string" || !memeTexte(code, this.config.codeInvitation)) {
+      this.limiteurIp.echec(ip);
+      throw new ErreurJeu("code_invitation");
+    }
+    await this.purger();
+    const mdpHash = await hacher(mdp);
+    const jeton = nouveauJeton();
+    return this._exclusif(async () => {
+      if ((await this.stockage.compter()) >= this.config.maxComptes) throw new ErreurJeu("complet");
+      if (await this.stockage.trouverParCle(cleNom(nom))) throw new ErreurJeu("nom_pris");
+      let compte;
+      try {
+        compte = await this.stockage.creer({
+          cle: cleNom(nom), nom, mdpHash, jetonHash: empreinteJeton(jeton), estAdmin: false, maintenant: this.horloge(),
+        });
+      } catch (erreur) {
+        if (erreur?.code === "23505") throw new ErreurJeu("nom_pris"); // doublon détecté par Postgres
+        throw erreur;
+      }
+      return { compte, jeton, sauvegarde: null };
+    });
+  }
+
+  async connexion({ nom, mdp, ip }) {
+    const cle = typeof nom === "string" ? cleNom(nom) : "";
+    if (this.limiteurIp.bloque(ip) || this.limiteurNom.bloque(cle)) throw new ErreurJeu("trop_de_tentatives");
+    await this.purger();
+    const compte = nomValide(nom) ? await this.stockage.trouverParCle(cle) : null;
+    let ok = false;
+    if (typeof mdp === "string" && mdp.length <= 256) {
+      if (compte) {
+        ok = await verifier(mdp, compte.mdpHash);
+      } else {
+        // Même durée de calcul qu'un vrai compte, pour ne pas révéler quels noms existent.
+        this._fauxHash ??= await hacher("faux-mot-de-passe");
+        await verifier(mdp, this._fauxHash);
+      }
+    }
+    if (!ok) {
+      this.limiteurIp.echec(ip);
+      this.limiteurNom.echec(cle);
+      throw new ErreurJeu("identifiants");
+    }
+    this.limiteurIp.succes(ip);
+    this.limiteurNom.succes(cle);
+    const jeton = nouveauJeton(); // un nouveau jeton coupe les autres sessions de ce compte
+    await this.stockage.majJeton(compte.id, empreinteJeton(jeton));
+    const maintenant = this.horloge();
+    await this.stockage.majActivite(compte.id, maintenant);
+    compte.activite = maintenant;
+    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
+  }
+
+  async reprise({ jeton, ip }) {
+    if (this.limiteurIp.bloque(ip)) throw new ErreurJeu("trop_de_tentatives");
+    await this.purger();
+    const compte = typeof jeton === "string" && jeton.length <= 128 ? await this.stockage.trouverParJeton(empreinteJeton(jeton)) : null;
+    if (!compte) {
+      this.limiteurIp.echec(ip);
+      throw new ErreurJeu("session_expiree");
+    }
+    const maintenant = this.horloge();
+    await this.stockage.majActivite(compte.id, maintenant);
+    compte.activite = maintenant;
+    return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
+  }
+
+  async lireSauvegarde(idCompte) {
+    const s = await this.stockage.lireSauvegarde(idCompte);
+    if (!s) return null;
+    try {
+      return { donnees: JSON.parse(s.donnees), maj: s.maj };
+    } catch {
+      return null;
+    }
+  }
+
+  // Enregistre la sauvegarde envoyée par le client. Renvoie la date serveur de l'écriture.
+  async sauvegarder(compte, donnees) {
+    if (donnees === null || typeof donnees !== "object" || Array.isArray(donnees)) throw new ErreurJeu("format");
+    if (donnees.etat === null || typeof donnees.etat !== "object" || typeof donnees.version !== "number") throw new ErreurJeu("format");
+    const texte = JSON.stringify(donnees);
+    if (Buffer.byteLength(texte) > this.config.tailleMaxSauvegarde) throw new ErreurJeu("trop_gros");
+    const maintenant = this.horloge();
+    await this.stockage.ecrireSauvegarde(compte.id, texte, maintenant);
+    if (maintenant - compte.activite >= this.config.activiteMinMs) {
+      await this.stockage.majActivite(compte.id, maintenant);
+      compte.activite = maintenant;
+    }
+    return maintenant;
+  }
+
+  async supprimerCompte(compte) {
+    await this.stockage.supprimer(compte.id);
+  }
+}

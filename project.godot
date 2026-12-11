@@ -7,7 +7,7 @@ config_version=5
 
 config/name="ECOLE-BUSINESS Simulator"
 config/description="Dirige ton école d'informatique, de la petite école de quartier au réseau national."
-config/version="0.13.0"
+config/version="0.14.0"
 run/main_scene="res://ui/menu_principal/menu_principal.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="ECOLE-BUSINESS Simulator"
@@ -24,6 +24,8 @@ StyleJeu="*res://autoloads/style_jeu.gd"
 EtatJeu="*res://autoloads/etat_jeu.gd"
 Economie="*res://autoloads/economie.gd"
 Sauvegarde="*res://autoloads/sauvegarde.gd"
+Reseau="*res://autoloads/reseau.gd"
+Compte="*res://autoloads/compte.gd"
 
 [display]
 

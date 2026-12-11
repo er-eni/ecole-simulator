@@ -13,7 +13,13 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
 	_construire()
-	_rafraichir()
+	if Reseau.configure():
+		_construire_compte()
+	else:
+		_rafraichir()   # pas de serveur : mode solo, 3 emplacements locaux
+	if Compte.message_menu != "":
+		_lbl_erreur.text = Compte.message_menu
+		Compte.message_menu = ""
 
 
 func _construire() -> void:
@@ -36,7 +42,7 @@ func _construire() -> void:
 	vb.add_theme_constant_override("separation", 28)
 	add_child(vb)
 
-	var titre := StyleJeu.label(Textes.t("jeu.titre"), 128, Palette.ACCENT)
+	var titre := StyleJeu.label(Textes.t("jeu.titre"), 96, Palette.ACCENT)
 	titre.add_theme_font_override("font", StyleJeu.police_noire)
 	titre.add_theme_constant_override("outline_size", 18)
 	titre.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))
@@ -66,6 +72,13 @@ func _construire() -> void:
 	version.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	version.position = Vector2(-220, -48)
 	add_child(version)
+
+
+## Mode en ligne : l'écran de compte remplace les 3 emplacements.
+func _construire_compte() -> void:
+	var ecran := EcranCompte.new()
+	ecran.partie_prete.connect(func() -> void: get_tree().change_scene_to_file(SCENE_JEU))
+	_cartes.add_child(ecran)
 
 
 func _rafraichir() -> void:

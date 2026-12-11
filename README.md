@@ -137,3 +137,8 @@ powershell -ExecutionPolicy Bypass -File dev/exporter.ps1           # -> build/E
 ## Crédits
 
 Voir [CREDITS.md](CREDITS.md).
+
+## Mode en ligne (v0.14)
+Le jeu peut se connecter à un serveur (comptes, sauvegarde en ligne) : voir `serveur/LISEZMOI.md`.
+Tant qu'aucune adresse de serveur n'est renseignée dans `data/reseau.gd`, le jeu fonctionne en solo avec ses
+3 emplacements de sauvegarde. Pour essayer en local : `--serveur=ws://localhost:8787`.
