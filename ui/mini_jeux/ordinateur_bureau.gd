@@ -11,7 +11,6 @@ const ENCRE := Color(0.1, 0.1, 0.14)
 var modele: ModeleEcole
 var champ: LineEdit
 var bouton_publier: Button
-var site: CasinoSite
 
 var _zone: Control
 var _defilement: ScrollContainer
@@ -59,7 +58,6 @@ func afficher_bureau() -> void:
 	_icone(grille, "×", Textes.t("pc.icone_corbeille"), Color(0.45, 0.47, 0.52), _dire.bind("pc.corbeille"))
 	_icone(grille, "?", Textes.t("pc.icone_demineur"), Color(0.75, 0.25, 0.25), _dire.bind("pc.demineur"))
 	_icone(grille, "W", Textes.t("pc.icone_cv"), Color(0.15, 0.3, 0.6), _dire.bind("pc.cv"))
-	_icone(grille, "€", Textes.t("pc.icone_casino"), Color(0.45, 0.2, 0.6), afficher_casino)
 	_message = StyleJeu.label("", 26, Color.WHITE)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone.add_child(_message)
@@ -88,42 +86,6 @@ func _icone(parent: Control, symbole: String, nom: String, couleur: Color, actio
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(l)
-
-
-## L'icône un peu louche : le casino. Sa fiche s'affiche dans la fenêtre à la première visite.
-func afficher_casino() -> void:
-	_vider()
-	var fenetre := PanelContainer.new()
-	fenetre.add_theme_stylebox_override("panel", StyleJeu.boite(CasinoSite.FOND, 8, 14))
-	fenetre.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_zone.add_child(fenetre)
-	if EtatJeu.aides.actives and not EtatJeu.aides.vues.has("casino"):
-		var vb := VBoxContainer.new()
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override("separation", 20)
-		fenetre.add_child(vb)
-		for l: Array in [["fiche.nouveau", 28, Palette.ACCENT_2], ["fiche.casino.titre", 44, Palette.ACCENT],
-				["fiche.casino.texte", 26, Color.WHITE]]:
-			var lbl := StyleJeu.label(Textes.t(l[0]), l[1], l[2], true)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			vb.add_child(lbl)
-		var compris := Button.new()
-		compris.text = Textes.t("fiche.compris")
-		compris.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		compris.pressed.connect(func() -> void:
-			EtatJeu.aides.marquer("casino")
-			afficher_casino())
-		vb.add_child(compris)
-		return
-	EtatJeu.aides.marquer("casino")
-	site = CasinoSite.new()
-	site.casino = EtatJeu.casino
-	fenetre.add_child(site)
-	var quitter := Button.new()
-	quitter.text = Textes.t("pc.retour")
-	quitter.pressed.connect(afficher_bureau)
-	_zone.add_child(quitter)
 
 
 ## La messagerie LinkedIn : le fil des messages de tous les directeurs (les anciens en haut, les nouveaux en bas),

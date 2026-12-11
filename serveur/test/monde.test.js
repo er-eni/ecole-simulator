@@ -8,7 +8,7 @@ import { StockageMemoire } from "../src/stockage_memoire.js";
 import { Service } from "../src/service.js";
 import { demarrerServeur } from "../src/serveur.js";
 import { PnjMonde } from "../src/pnj.js";
-import { Pvp, ASSOMME_MS, GRACE_MS, RAYON_LIBRE_M } from "../src/pvp.js";
+import { Pvp, ASSOMME_MS, PROTECTION_MS, REPRISE_MS, RAYON_LIBRE_M } from "../src/pvp.js";
 import { CIRCUITS, tempsCredible, circuitValide } from "../src/circuits.js";
 
 test("passants : un passant renversé reste à terre le temps voulu, un seul joueur l'a", () => {
@@ -31,10 +31,10 @@ test("pvp : coup valide, trop loin, dans une école, déjà assommé", () => {
   assert.equal(r.finMs, 10_000 + ASSOMME_MS);
   assert.equal(v.assomme(2, 11_000), true);
   assert.equal(v.assomme(2, 10_000 + ASSOMME_MS), false);
-  // Un autre coup pendant l'assommage ou juste après est refusé
+  // Un autre coup pendant l'assommage, puis pendant les 10 s de protection du réveil, est refusé
   assert.equal(v.toucher({ ...base, attaquant: 3, maintenant: 12_000 }).raison, "deja");
-  assert.equal(v.toucher({ ...base, attaquant: 4, maintenant: 10_000 + ASSOMME_MS + GRACE_MS - 1 }).raison, "deja");
-  assert.equal(v.toucher({ ...base, attaquant: 5, maintenant: 10_000 + ASSOMME_MS + GRACE_MS }).ok, true);
+  assert.equal(v.toucher({ ...base, attaquant: 4, maintenant: 10_000 + ASSOMME_MS + PROTECTION_MS - 1 }).raison, "protege");
+  assert.equal(v.toucher({ ...base, attaquant: 5, maintenant: 10_000 + ASSOMME_MS + PROTECTION_MS }).ok, true);
   // Trop loin pour une voiture, mais pas pour une balle
   const w = new Pvp();
   const loin = { ...base, posC: { x: 60, z: 0 } };
@@ -51,6 +51,25 @@ test("pvp : coup valide, trop loin, dans une école, déjà assommé", () => {
   const y = new Pvp();
   assert.equal(y.toucher({ ...base, maintenant: 1000 }).ok, true);
   assert.equal(y.toucher({ ...base, cible: 9, maintenant: 1100 }).raison, "trop_rapide");
+});
+
+test("pvp : protection à l'arrivée, perdue en attaquant, pas renouvelable en revenant", () => {
+  const v = new Pvp();
+  const base = { cible: 2, mode: "balle", posA: { x: 0, z: 0 }, posC: { x: 5, z: 0 } };
+  assert.equal(v.arrivee(2, 0), true, "protégé à l'arrivée");
+  assert.equal(v.protege(2, PROTECTION_MS - 1), true);
+  assert.equal(v.protege(2, PROTECTION_MS), false);
+  assert.equal(v.toucher({ ...base, attaquant: 1, maintenant: 1000 }).raison, "protege");
+  // Un joueur protégé qui attaque perd sa protection
+  v.arrivee(1, 0);
+  assert.equal(v.protege(1, 2000), true);
+  const w = { ...base, cible: 3, posC: { x: 5, z: 0 } };
+  assert.equal(v.toucher({ ...w, attaquant: 1, maintenant: 2000 }).ok, true);
+  assert.equal(v.protege(1, 2100), false, "la protection de l'attaquant s'arrête");
+  // Partir et revenir tout de suite ne renouvelle rien ; revenir bien plus tard, si
+  v.oublier(1, 3000);
+  assert.equal(v.arrivee(1, 4000), false, "reprise après une coupure : pas de nouvelle protection");
+  assert.equal(v.arrivee(1, 3000 + REPRISE_MS + 1), true, "retour longtemps après : protégé");
 });
 
 test("circuits : identifiants et temps crédibles", () => {
@@ -83,9 +102,10 @@ test("records : seul le meilleur tour de chaque joueur compte, 4 premiers", asyn
 
 // ----- De bout en bout -----
 
-async function lancer(course = {}) {
+async function lancer(course = {}, protectionMs = 0) {
   const config = lireConfig({ PORT: "0", CODE_INVITATION: "sesame", MAX_COMPTES: "5" });
   config.course = course;
+  config.pvpProtectionMs = protectionMs;
   const service = new Service(new StockageMemoire(), config);
   const serveur = await demarrerServeur({ config, service, journal: { error() {}, info() {} } });
   return { serveur, url: `ws://127.0.0.1:${serveur.port}` };
@@ -224,6 +244,26 @@ test("course : une salle par circuit, deux circuits en même temps sans se méla
     c.envoyer({ t: "course_rejoindre", circuit: "circuit_invalide" });
     assert.equal((await c.type("erreur")).code, "format");
     for (const x of [a, b, c]) x.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+test("pvp : à l'arrivée le joueur reçoit sa protection et ne peut pas être assommé", async () => {
+  const { serveur, url } = await lancer({}, 10_000);
+  try {
+    const a = await inscrit(url, "Alice");
+    const protegeA = await a.type("pvp_protege");
+    assert.ok(protegeA.duree_ms > 9000 && protegeA.duree_ms <= 10_000);
+    const b = await inscrit(url, "Bob");
+    await b.type("pvp_protege");
+    a.envoyer({ t: "position", x: 10, y: 0, z: 10, r: 0, v: "" });
+    b.envoyer({ t: "position", x: 12, y: 0, z: 10, r: 0, v: "" });
+    const liste = await a.type("joueurs");
+    assert.ok(liste.j.every((e) => e.length === 8 && (e[7] & 2) === 2), "les deux sont protégés dans la liste des joueurs");
+    a.envoyer({ t: "pvp_touche", cible: "Bob", mode: "voiture" });
+    await new Promise((r) => setTimeout(r, 300));
+    a.ws.close();
+    b.ws.close();
   } finally {
     await serveur.arreter();
   }

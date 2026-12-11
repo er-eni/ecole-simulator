@@ -1,7 +1,7 @@
 class_name CasinoSite
 extends VBoxContainer
-## Faux site de casino affiché dans l'ordinateur du bureau : Crash, Mines, Plinko, machine à
-## sous et roulette. Toutes les règles et tous les gains viennent de core/casino.gd.
+## Les jeux du casino : Crash, Mines, Plinko, machine à sous et roulette. Chaque table du casino (jeu/quartier/casino_ville.gd)
+## ouvre un seul jeu (« jeu_unique ») dans une FenetreCasino. Toutes les règles et tous les gains viennent de core/casino.gd.
 
 signal ferme
 
@@ -9,12 +9,17 @@ const FOND := Color(0.07, 0.06, 0.13)
 const OR := Color(1.0, 0.82, 0.25)
 const JEUX: Array[String] = ["crash", "mines", "plinko", "sous", "roulette"]
 const CHOIX_MINES: Array[int] = [3, 5, 10]
+## Couleur de chaque symbole de la machine à sous.
+const COULEURS_SYMBOLES: Array[Color] = [Color(1.0, 0.35, 0.35), Color(0.85, 0.6, 0.35), Color(0.4, 0.75, 1.0),
+	Color(0.7, 0.85, 0.7), Color(1.0, 0.75, 0.3), Color(1.0, 0.82, 0.25)]
 
 var casino: Casino
 var mise: float = 10.0
 ## Vrai tant qu'une partie est en cours (on ne change ni de jeu ni de mise).
 var en_cours: bool = false
 var jeu: String = ""
+## Si renseigné, ce site n'ouvre que ce jeu (la table où se tient le joueur) ; sinon il propose les cinq.
+var jeu_unique: String = ""
 var nb_mines: int = 3
 
 var _lbl_solde: Label
@@ -32,7 +37,8 @@ var _temps: float = 0.0
 var _point_crash: float = 0.0
 var _facteur: float = 1.0
 var _lbl_crash: Label
-var _courbe: Line2D
+var _cadre_crash: Control
+var _points_crash: PackedVector2Array = PackedVector2Array()
 # Mines
 var _mines: Array[int] = []
 var _ouvertes: Array[int] = []
@@ -46,6 +52,8 @@ var _lbl_rouleaux: Array[Label] = []
 var _case_roulette: int = 0
 var _pari: String = ""
 var _lbl_roulette: Label
+var _vue_roulette: RouletteVue
+var _historique_roulette: Array[int] = []
 
 
 func _ready() -> void:
@@ -80,7 +88,10 @@ func _ready() -> void:
 	_lbl_resultat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_lbl_resultat)
 	definir_mise(mise)
-	accueil()
+	if jeu_unique != "":
+		ouvrir(jeu_unique)
+	else:
+		accueil()
 
 
 func _exit_tree() -> void:
@@ -116,6 +127,7 @@ func _vider() -> void:
 		enfant.queue_free()
 	_cases.clear()
 	_lbl_rouleaux.clear()
+	_vue_roulette = null
 
 
 func _centre(texte: String, taille: int, couleur: Color) -> Label:
@@ -144,13 +156,28 @@ func accueil() -> void:
 	for id in JEUX:
 		var b := _bouton(grille, Textes.t("casino." + id), ouvrir.bind(id), Color(0.45, 0.2, 0.6))
 		b.custom_minimum_size = Vector2(180, 150)
-	if not casino.bonus_pris:
-		var bonus := _bouton(_rangee(), Textes.t("casino.bonus", {"montant": FormatNombres.argent(Equilibrage.CASINO_BONUS)}),
-			Callable(), OR.darkened(0.35))
-		bonus.pressed.connect(func() -> void:
-			if casino.prendre_bonus():
-				bonus.visible = false
-				definir_mise(casino.portefeuille.argent))   # « pour profiter du bonus » : tapis
+	_ajouter_bonus()
+
+
+## Le « bonus de bienvenue », une seule fois.
+func _ajouter_bonus() -> void:
+	if casino.bonus_pris:
+		return
+	var bonus := _bouton(_rangee(), Textes.t("casino.bonus", {"montant": FormatNombres.argent(Equilibrage.CASINO_BONUS)}),
+		Callable(), OR.darkened(0.35))
+	bonus.pressed.connect(func() -> void:
+		if casino.prendre_bonus():
+			bonus.visible = false
+			definir_mise(casino.portefeuille.argent))   # « pour profiter du bonus » : tapis
+
+
+## Le bouton du haut : retour à la liste des jeux, ou (à une table) on quitte la table.
+func _retour() -> void:
+	if jeu_unique != "":
+		if not en_cours:
+			ferme.emit()
+	else:
+		accueil()
 
 
 func ouvrir(id: String) -> void:
@@ -160,18 +187,18 @@ func ouvrir(id: String) -> void:
 	_vider()
 	_lbl_resultat.text = " "
 	var haut := _rangee()
-	_bouton(haut, Textes.t("casino.retour"), accueil)
+	_bouton(haut, Textes.t("casino.quitter" if jeu_unique != "" else "casino.retour"), _retour)
 	haut.add_child(StyleJeu.label(Textes.t("casino." + id), 28, OR, true))
+	if jeu_unique != "":
+		_ajouter_bonus()
 	match id:
 		"crash":
 			_lbl_crash = _centre("x1.00", 64, Color.WHITE)
-			var cadre := Control.new()
-			cadre.custom_minimum_size = Vector2(900, 150)
-			_zone.add_child(cadre)
-			_courbe = Line2D.new()
-			_courbe.width = 6.0
-			_courbe.default_color = OR
-			cadre.add_child(_courbe)
+			_cadre_crash = Control.new()
+			_cadre_crash.custom_minimum_size = Vector2(900, 150)
+			_cadre_crash.draw.connect(_dessiner_crash)
+			_zone.add_child(_cadre_crash)
+			_points_crash = PackedVector2Array()
 			_bouton_jouer = _bouton(_rangee(), Textes.t("casino.jouer"), _clic_crash, Palette.ARGENT.darkened(0.4))
 		"mines":
 			var reglage := _bouton(_rangee(), Textes.t("casino.mines_nombre", {"nombre": nb_mines}), Callable())
@@ -209,12 +236,16 @@ func ouvrir(id: String) -> void:
 			_centre(Textes.t("casino.regle_sous"), 20, Palette.TEXTE_DOUX)
 			_bouton_jouer = _bouton(_rangee(), Textes.t("casino.jouer"), lancer_sous, Palette.ARGENT.darkened(0.4))
 		"roulette":
-			_lbl_roulette = _centre("?", 110, Color.WHITE)
+			_vue_roulette = RouletteVue.new()
+			_vue_roulette.historique = _historique_roulette
+			_zone.add_child(_vue_roulette)
+			_lbl_roulette = _centre(" ", 44, Color.WHITE)
+			_centre(Textes.t("casino.table_roulette"), 20, Palette.TEXTE_DOUX)
 			var hb := _rangee()
 			var couleurs := {"rouge": Color(0.7, 0.12, 0.15), "noir": Color(0.12, 0.12, 0.14), "vert": Color(0.1, 0.5, 0.25)}
 			for pari: String in couleurs:
 				var b := _bouton(hb, Textes.t("casino." + pari), parier_roulette.bind(pari), couleurs[pari])
-				b.custom_minimum_size = Vector2(220, 70)
+				b.custom_minimum_size = Vector2(240, 70)
 			_bouton_jouer = null
 
 
@@ -252,6 +283,9 @@ func _conclure(gain: float, avant: String = "") -> void:
 	if is_instance_valid(_bouton_jouer):
 		_bouton_jouer.text = Textes.t("casino.jouer")
 		_bouton_jouer.disabled = false
+	if jeu == "sous":
+		for l in _lbl_rouleaux:   # les rouleaux qui gagnent s'encadrent de vert
+			l.add_theme_stylebox_override("normal", StyleJeu.boite(Color(0.15, 0.13, 0.25), 18, 10, Palette.ARGENT if gain > _mise_jouee else OR))
 
 
 # ----- Crash -----
@@ -268,7 +302,7 @@ func lancer_crash() -> void:
 		return
 	_point_crash = casino.tirer_crash()
 	_facteur = 1.0
-	_courbe.clear_points()
+	_points_crash = PackedVector2Array()
 
 
 func encaisser_crash() -> void:
@@ -282,13 +316,34 @@ func _avancer_crash() -> void:
 		_lbl_crash.text = Textes.t("casino.crash_boum", {"facteur": "%.2f" % _point_crash})
 		_lbl_crash.add_theme_color_override("font_color", Palette.DANGER)
 		_conclure(0.0)
+		_cadre_crash.queue_redraw()
 		return
 	_facteur = f
 	_lbl_crash.text = "x%.2f" % f
 	_lbl_crash.add_theme_color_override("font_color", Color.WHITE)
 	_bouton_jouer.text = Textes.t("casino.encaisser", {"facteur": "%.2f" % f})
-	var n := _courbe.get_point_count()
-	_courbe.add_point(Vector2(minf(_temps * 60.0, 900.0), 150.0 - minf((f - 1.0) * 30.0, 145.0)) if n < 2000 else _courbe.get_point_position(n - 1))
+	if _points_crash.size() < 2000:
+		_points_crash.append(Vector2(minf(_temps * 60.0, 880.0), 140.0 - minf((f - 1.0) * 30.0, 135.0)))
+	_cadre_crash.queue_redraw()
+
+
+## Le cadre du Crash : un quadrillage, la courbe qui monte et la fusée au bout.
+func _dessiner_crash() -> void:
+	_cadre_crash.draw_rect(Rect2(Vector2.ZERO, _cadre_crash.size), Color(0.09, 0.08, 0.18))
+	for k in 3:
+		var y := 37.0 * (k + 1)
+		_cadre_crash.draw_line(Vector2(0.0, y), Vector2(_cadre_crash.size.x, y), Color(1, 1, 1, 0.07), 1.0)
+	if _points_crash.size() < 2:
+		return
+	var pas := maxi(_points_crash.size() / 300, 1)
+	var allegee := PackedVector2Array()
+	for i in range(0, _points_crash.size(), pas):
+		allegee.append(_points_crash[i])
+	allegee.append(_points_crash[_points_crash.size() - 1])
+	_cadre_crash.draw_polyline(allegee, OR, 5.0, true)
+	var bout := _points_crash[_points_crash.size() - 1]
+	_cadre_crash.draw_circle(bout, 9.0, Color(1.0, 0.5, 0.2, 0.35))
+	_cadre_crash.draw_circle(bout, 5.0, Color.WHITE)
 
 
 # ----- Mines -----
@@ -310,6 +365,7 @@ func lancer_mines() -> void:
 	for b in _cases:
 		b.text = " "
 		b.disabled = false
+		_teinter_case(b, Color(0.3, 0.25, 0.55))
 	_bouton_jouer.text = Textes.t("casino.encaisser", {"facteur": "1.00"})
 
 
@@ -318,11 +374,13 @@ func ouvrir_case(i: int) -> void:
 		return
 	if _mines.has(i):
 		_reveler()
+		_teinter_case(_cases[i], Color(0.85, 0.12, 0.12))
 		_conclure(0.0)
 		return
 	_ouvertes.append(i)
 	_cases[i].text = "€"
 	_cases[i].disabled = true
+	_teinter_case(_cases[i], Color(0.1, 0.5, 0.3))
 	var m := Casino.multiplicateur_mines(nb_mines, _ouvertes.size())
 	_bouton_jouer.text = Textes.t("casino.encaisser", {"facteur": "%.2f" % m})
 	# Au plafond, plus rien à gagner : encaissement d'office.
@@ -335,6 +393,13 @@ func _reveler() -> void:
 		_cases[i].disabled = true
 		if _mines.has(i):
 			_cases[i].text = Textes.t("casino.mine")
+			_teinter_case(_cases[i], Color(0.55, 0.12, 0.15))
+
+
+func _teinter_case(b: Button, couleur: Color) -> void:
+	for etat: String in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(etat, StyleJeu.boite(couleur.lightened(0.2) if etat == "hover" else couleur, 10, 10))
+	b.add_theme_stylebox_override("disabled", StyleJeu.boite(couleur.darkened(0.2), 10, 10))
 
 
 # ----- Plinko -----
@@ -347,7 +412,7 @@ func lancer_plinko() -> void:
 	_bouton_jouer.disabled = true
 
 
-## Plateau : les clous en triangle, la bille à son étape, les cases et leurs multiplicateurs.
+## Plateau : les clous en triangle, la bille qui descend (avec sa traînée), les cases et leurs multiplicateurs.
 func _dessiner_plinko() -> void:
 	var rangees := Equilibrage.PLINKO_POIDS.size() - 1
 	var pas_x := 80.0
@@ -365,9 +430,20 @@ func _dessiner_plinko() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, 68.0, 20, Color.WHITE)
 	if _chemin.is_empty():
 		return
-	var etape := mini(int(_temps / 0.12), rangees)
+	var avance := minf(_temps / 0.12, float(rangees))
+	var etape := int(avance)
+	var reste := avance - etape
+	var depart := _position_plinko(etape, pas_x, pas_y, milieu)
+	var arrivee := _position_plinko(mini(etape + 1, rangees), pas_x, pas_y, milieu)
+	for k in 4:   # la traînée
+		var avant := maxi(etape - k - 1, 0)
+		_plateau.draw_circle(_position_plinko(avant, pas_x, pas_y, milieu), 7.0 - k, Color(OR, 0.3 - k * 0.06))
+	_plateau.draw_circle(depart.lerp(arrivee, reste), 10.0, OR)
+
+
+func _position_plinko(etape: int, pas_x: float, pas_y: float, milieu: float) -> Vector2:
 	var droites := _chemin.slice(0, etape).count(true)
-	_plateau.draw_circle(Vector2(milieu + (droites - etape * 0.5) * pas_x, 4.0 + etape * pas_y), 10.0, OR)
+	return Vector2(milieu + (droites - etape * 0.5) * pas_x, 4.0 + etape * pas_y)
 
 
 # ----- Machine à sous -----
@@ -378,6 +454,8 @@ func lancer_sous() -> void:
 	_rouleaux = casino.tirer_rouleaux()
 	_gain_du = _mise_jouee * Casino.multiplicateur_rouleaux(_rouleaux)
 	_bouton_jouer.disabled = true
+	for l in _lbl_rouleaux:
+		l.add_theme_stylebox_override("normal", StyleJeu.boite(Color(0.15, 0.13, 0.25), 18, 10, OR))
 
 
 # ----- Roulette -----
@@ -388,11 +466,15 @@ func parier_roulette(pari: String) -> void:
 	_pari = pari
 	_case_roulette = casino.tirer_roulette()
 	_gain_du = _mise_jouee * Casino.multiplicateur_roulette(pari, _case_roulette)
+	_lbl_roulette.text = "…"
+	_lbl_roulette.add_theme_color_override("font_color", Palette.TEXTE_DOUX)
+	if _vue_roulette != null:
+		_vue_roulette.lancer(_case_roulette, Equilibrage.CASINO_ROULETTE_DUREE_S)
 
 
 func _montrer_roulette(couleur: String) -> void:
-	_lbl_roulette.text = Textes.t("casino.sortie_" + couleur)
-	var teintes := {"rouge": Color(1.0, 0.3, 0.3), "noir": Color(0.65, 0.65, 0.75), "vert": Color(0.3, 0.95, 0.5)}
+	_lbl_roulette.text = Textes.t("casino.numero", {"numero": _case_roulette, "couleur": Textes.t("casino.sortie_" + couleur)})
+	var teintes := {"rouge": Color(1.0, 0.3, 0.3), "noir": Color(0.75, 0.75, 0.85), "vert": Color(0.3, 0.95, 0.5)}
 	_lbl_roulette.add_theme_color_override("font_color", teintes[couleur])
 
 
@@ -402,6 +484,8 @@ func _process(delta: float) -> void:
 	_lbl_solde.text = Textes.t("casino.solde", {"montant": FormatNombres.argent(casino.portefeuille.argent)})
 	var perte := casino.perte_nette()
 	_lbl_pertes.text = Textes.t("casino.pertes" if perte >= 0.0 else "casino.gains", {"montant": FormatNombres.argent(absf(perte))})
+	if _vue_roulette != null:
+		_vue_roulette.avancer(delta)   # la roue tourne toujours, même entre deux parties
 	if not en_cours:
 		return
 	_temps += delta
@@ -417,11 +501,11 @@ func _process(delta: float) -> void:
 				var arret := 0.7 + 0.5 * i
 				var s := _rouleaux[i] if _temps >= arret else randi() % Equilibrage.SOUS_FREQUENCES.size()
 				_lbl_rouleaux[i].text = Textes.t("casino.symbole_%d" % s)
+				_lbl_rouleaux[i].add_theme_color_override("font_color", COULEURS_SYMBOLES[s % COULEURS_SYMBOLES.size()])
 			if _temps >= 1.9:
 				_conclure(_gain_du)
 		"roulette":
-			if _temps >= 1.6:
+			# La bille se pose à la fin du lancer (RouletteVue) ; on laisse un instant pour voir le résultat.
+			if _temps >= Equilibrage.CASINO_ROULETTE_DUREE_S + 0.4:
 				_montrer_roulette(Casino.couleur_roulette(_case_roulette))
 				_conclure(_gain_du)
-			else:
-				_montrer_roulette(Casino.couleur_roulette(randi() % Casino.CASES_ROULETTE))

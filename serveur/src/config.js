@@ -20,6 +20,8 @@ export function lireConfig(env = process.env) {
     adminNom: env.ADMIN_NOM ?? "",
     // Réglages de la course (délais, tours) : ceux de courses.js, sauf dans les essais qui les raccourcissent.
     course: reglagesCourse(env),
+    // Durée de la protection d'arrivée (ms) : 10 s, sauf dans les essais qui la suppriment pour tester les coups.
+    pvpProtectionMs: env.PVP_PROTECTION_MS !== undefined ? Math.max(Number(env.PVP_PROTECTION_MS) || 0, 0) : undefined,
     maxComptes: Number(env.MAX_COMPTES ?? 10),
     inactiviteMs: Number(env.INACTIVITE_JOURS ?? 14) * JOUR_MS,
     // Taille maximale d'une sauvegarde (octets) et d'un message WebSocket.

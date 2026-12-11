@@ -53,8 +53,12 @@ export class Presence {
   }
 
   // Message prêt à envoyer à tous ; tableaux courts pour économiser la bande passante.
-  instantane() {
+  // « drapeaux » : (id du compte) -> entier (1 : assommé, 2 : protégé), ajouté en dernière colonne.
+  instantane(drapeaux = () => 0) {
     this.sale = false;
-    return { t: "joueurs", j: [...this.joueurs.values()].map((j) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v]) };
+    return {
+      t: "joueurs",
+      j: [...this.joueurs.entries()].map(([id, j]) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v, drapeaux(id)]),
+    };
   }
 }

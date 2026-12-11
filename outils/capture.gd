@@ -184,11 +184,9 @@ func _ready() -> void:
 		await get_tree().process_frame
 		var ec: Node = scene.get("ecole")
 		EtatJeu.aides.marquer("casino")
-		ec.call("_ouvrir_ordinateur", null)
-		var ordi: OrdinateurBureau = ec.get("_mini_jeu")
-		ordi.afficher_casino()
-		if str(args["casino"]) != "1":
-			ordi.site.ouvrir(str(args["casino"]))
+		var table := FenetreCasino.new()
+		table.jeu = "roulette" if str(args["casino"]) == "1" else str(args["casino"])
+		ec.call("ouvrir_mini_jeu", table)
 	if args.has("position") and scene.get("joueur") is Joueur:
 		var c := str(args["position"]).split(",")
 		(scene.get("joueur") as Joueur).global_position = Vector3(float(c[0]), float(c[1]), float(c[2]))

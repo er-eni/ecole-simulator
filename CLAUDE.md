@@ -71,7 +71,14 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   envoie pvp_assomme à la victime (EcranAssomme, 5 s, contrôles coupés). **Circuits** : DonneesCircuits (data/, piste et grand, ce dernier en
   ligne seulement), Circuit.id_circuit, une salle de course par circuit côté serveur (course_rejoindre porte circuit), tableau des 4 meilleurs temps
   (ecord_envoi -> ecords, table ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js doivent rester ceux de DonneesCircuits.
-  **Détail** : Personnage baisse le niveau de détail selon la distance à la caméra (Equilibrage.PNJ_LOD_*).- Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
+  **Détail** : Personnage baisse le niveau de détail selon la distance à la caméra (Equilibrage.PNJ_LOD_*).- Centre en ligne (v0.22) : **deux routes qui se croisent** au centre du monde (`DecorCentre`, `DonneesCentre` : position + lacet de chaque lieu,
+  façades vers la route). Chaque lieu est un nœud posé par `Quartier._poser_lieu(id, pos, lacet)` (tout y est en coordonnées du lieu, personnages
+  créés avec ce nœud comme repère) ; `Quartier.terrain_de(id)` donne position et lacet (pétanque, basket). Le solo garde les positions historiques.
+  **Casino** (`CasinoVille`, quartier sud-ouest) : cinq tables, chacune ouvre `FenetreCasino` (`CasinoSite.jeu_unique`) ; la roulette se dessine dans
+  `RouletteVue`. Le casino du PC n'existe plus (`EtatJeu.casino` et la clé « casino » de la sauvegarde restent). Assommé : drapeaux de présence
+  (`joueurs` : 8e colonne, 1 assommé / 2 protégé) lus par `VisuelJoueur` ; **protection de 10 s** à l'arrivée et au réveil (`pvp.js`, `PROTECTION_MS`,
+  message `pvp_protege`), elle s'arrête quand le joueur attaque.
+- Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion
   (`OrdresAdmin` l'applique via `EtatJeu.appliquer_ordre`). Panneau F2 : `PanneauAdmin` ; menu debug F1 réservé

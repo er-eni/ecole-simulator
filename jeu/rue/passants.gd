@@ -137,6 +137,7 @@ func renverser(p: Personnage, par_moi: bool = true, reste: float = Equilibrage.E
 	p.global_position.y = 0.05
 	p.animation_repos = "die"
 	p.set_process(false)
+	p.animation_automatique()
 	if p.animations != null and p.animations.has_animation("die"):
 		p.animations.play("die")
 	else:

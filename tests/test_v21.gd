@@ -61,10 +61,24 @@ func test_lecture_de_l_assommage() -> void:
 	verifier_egal(Protocole.message_pvp_touche("Bob", "balle"), {"t": "pvp_touche", "cible": "Bob", "mode": "balle"}, "message")
 
 
+func test_protection_et_drapeaux_des_joueurs() -> void:
+	var liste := Protocole.lire_joueurs({"j": [["Bob", 1, 1.0, 0.0, 2.0, 0.5, "", 3], ["Eve", 2, 0.0, 0.0, 0.0, 0.0, ""]]})
+	verifier_egal(liste.size(), 2, "les deux formats (avec et sans drapeaux) sont lus")
+	verifier_egal(int(liste[0]["e"]), 3, "assommé et protégé")
+	verifier((int(liste[0]["e"]) & Protocole.ETAT_ASSOMME) != 0 and (int(liste[0]["e"]) & Protocole.ETAT_PROTEGE) != 0, "drapeaux")
+	verifier_egal(int(liste[1]["e"]), 0, "sans drapeaux : rien")
+	verifier_proche(Protocole.lire_pvp_protege({"duree_ms": 9500}), 9.5, 0.001, "protection à l'arrivée")
+	verifier_proche(Protocole.lire_pvp_protege({"duree_ms": 999999}), DonneesReseau.PVP_PROTECTION_S, 0.001, "bornée")
+	verifier_proche(Protocole.lire_pvp_protege({"duree_ms": "x"}), 0.0, 0.001, "invalide")
+	var coup := Protocole.lire_pvp_assomme({"par": "Bob", "mode": "balle", "duree_ms": 5000, "protege_ms": 15000})
+	verifier_proche(float(coup["protege_s"]), 15.0, 0.001, "protégé aussi pendant le réveil")
+
+
 func test_regles_pvp_identiques_au_serveur() -> void:
 	var source := FileAccess.get_file_as_string("res://serveur/src/pvp.js")
 	verifier(source.contains("ASSOMME_MS = %d_000;" % int(DonneesReseau.PVP_ASSOMME_S)), "durée de l'assommage")
 	verifier(source.contains("PORTEE_VOITURE_M = %d;" % int(DonneesReseau.PVP_PORTEE_VOITURE_M)), "portée de la voiture")
+	verifier(source.contains("PROTECTION_MS = %d_000;" % int(DonneesReseau.PVP_PROTECTION_S)), "durée de la protection")
 	verifier(source.contains("RAYON_LIBRE_M = %d;" % int(Balistique.rayon_libre())), "zone libre : la route et ses trottoirs")
 	verifier(DonneesReseau.PVP_PORTEE_VOITURE_M > Equilibrage.ECRASE_DEMI_LONGUEUR * 2.0, "la portée couvre la voiture")
 

@@ -309,11 +309,12 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	EtatJeu.ajouter_argent(10000.0)
-	_ecole._ouvrir_ordinateur(null)
-	var ordi: OrdinateurBureau = _ecole._mini_jeu
+	# Une table du casino (le casino 3D n'existe qu'en ligne : ici on ouvre directement la fenêtre d'une table)
 	EtatJeu.aides.marquer("casino")
-	ordi.afficher_casino()
-	var site: CasinoSite = ordi.site
+	var table := FenetreCasino.new()
+	table.jeu = "crash"
+	_ecole.ouvrir_mini_jeu(table)
+	var site: CasinoSite = table.site
 	var paris := int(EtatJeu.statistiques.get("paris_casino", 0.0))
 	site.definir_mise(100.0)
 	site.ouvrir("crash")
@@ -332,9 +333,9 @@ func _ready() -> void:
 	await _attendre(5.0)
 	site.ouvrir("roulette")
 	site.parier_roulette("rouge")
-	await _attendre(5.0)
+	await _attendre(7.0)
 	_verifier(not site.en_cours and int(EtatJeu.statistiques["paris_casino"]) == paris + 5, "les cinq jeux joués")
-	ordi.annuler()
+	table.annuler()
 	await _attendre(3.0)
 
 	# --- Menu debug : raccourcis v0.3 ---

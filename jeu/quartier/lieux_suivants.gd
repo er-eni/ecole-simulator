@@ -9,10 +9,8 @@ const SALON := Vector3(44.0, 0.0, 37.0)
 const BORNE_ESSAIS := Vector3(33.0, 0.0, 25.0)
 
 
-static func burger_bazar(q: Quartier) -> void:
-	var b := Node3D.new()
-	b.position = BURGER_BAZAR
-	q.add_child(b)
+static func burger_bazar(q: Quartier, pos: Vector3 = BURGER_BAZAR, lacet: float = 0.0) -> void:
+	var b := q._poser_lieu("fastfood", pos, lacet)
 	var rouge := Color(0.8, 0.07, 0.1)
 	Construction.boite_solide(b, Vector3(9.0, 3.4, 0.2), Vector3(0, 1.7, 2.6), Color.WHITE)
 	for x: float in [-4.4, 4.4]:
@@ -38,7 +36,7 @@ static func burger_bazar(q: Quartier) -> void:
 	Construction.cylindre(b, 0.5, 0.9, Vector3(3.2, 0.45, -2.0), Palette.BOIS)
 	for i in 30:
 		Construction.sphere(b, 0.06, Vector3(3.2 + randf_range(-0.4, 0.4), 0.93, -2.0 + randf_range(-0.4, 0.4)), Color(0.85, 0.68, 0.42))
-	var cuisinier := Personnage.creer(b, BURGER_BAZAR + Vector3(0.6, 0, -0.4), "character-male-d", q)
+	var cuisinier := Personnage.creer(b, Vector3(0.6, 0, -0.4), "character-male-d", b)
 	cuisinier.rotation.y = PI
 	var zone := Construction.zone_interaction(comptoir, Vector3(5.1, 1.5, 1.0), Vector3(0, 0.75, 0),
 		Textes.t("action.burger"), 0.0, comptoir)
@@ -48,10 +46,8 @@ static func burger_bazar(q: Quartier) -> void:
 	q.zones["fastfood"] = zone
 
 
-static func basket(q: Quartier) -> void:
-	var t := Node3D.new()
-	t.position = PANIER
-	q.add_child(t)
+static func basket(q: Quartier, pos: Vector3 = PANIER, lacet: float = 0.0) -> void:
+	var t := q._poser_lieu("basket", pos, lacet)
 	Construction.boite(t, Vector3(8.0, 0.03, 10.0), Vector3(0, 0.015, -4.0), Color(0.25, 0.45, 0.65))
 	Construction.boite(t, Vector3(3.0, 0.035, 4.6), Vector3(0, 0.018, -2.0), Color(0.75, 0.35, 0.2))
 	var poteau := Node3D.new()
@@ -79,10 +75,8 @@ static func basket(q: Quartier) -> void:
 
 ## Le grand hangar : les voitures tournent sur leurs plateaux, et se choisissent comme à la
 ## concession. Devant, la borne des essais.
-static func salon(q: Quartier) -> void:
-	var h := Node3D.new()
-	h.position = SALON
-	q.add_child(h)
+static func salon(q: Quartier, pos: Vector3 = SALON, lacet: float = 0.0) -> void:
+	var h := q._poser_lieu("salon", pos, lacet)
 	var tole := Color(0.62, 0.66, 0.72)
 	Construction.boite(h, Vector3(30.0, 0.03, 22.0), Vector3(0, 0.015, 0), Color(0.22, 0.23, 0.27))
 	for x: float in [-15.0, 15.0]:
@@ -99,21 +93,18 @@ static func salon(q: Quartier) -> void:
 			continue
 		var colonne := i % 5
 		var rangee := i / 5
-		var place := SALON + Vector3(-11.2 + colonne * 5.6, 0.0, -5.0 + rangee * 9.0)
-		Construction.cylindre(q, 2.2, 0.12, place + Vector3(0, 0.06, 0), Color(0.82, 0.84, 0.9))
-		var expo := route.modele_expose(id, place + Vector3(0, 0.12, 0), q)
+		var place := Vector3(-11.2 + colonne * 5.6, 0.0, -5.0 + rangee * 9.0)
+		Construction.cylindre(h, 2.2, 0.12, place + Vector3(0, 0.06, 0), Color(0.82, 0.84, 0.9))
+		var expo := route.modele_expose(id, place + Vector3(0, 0.12, 0), h)
 		var visuel: Node3D = expo["visuel"]
 		visuel.create_tween().set_loops().tween_property(visuel, "rotation:y", TAU, 14.0).from(0.0)
 		q.zones["voiture_" + id] = expo["zone"]
 		i += 1
-	_borne_essais(q)
 
 
 ## Le petit poteau à damier : de là on part rouler (piste d'essai ou rond-point d'Armor).
-static func _borne_essais(q: Quartier) -> void:
-	var b := Node3D.new()
-	b.position = BORNE_ESSAIS
-	q.add_child(b)
+static func borne_essais(q: Quartier, pos: Vector3 = BORNE_ESSAIS, lacet: float = 0.0) -> void:
+	var b := q._poser_lieu("essais", pos, lacet)
 	var visuel := Node3D.new()
 	b.add_child(visuel)
 	for x: float in [-0.9, 0.9]:

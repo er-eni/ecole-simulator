@@ -35,7 +35,7 @@ function client(url) {
       if (i >= 0) resolve(recus.splice(i, 1)[0]);
       else attentes.push({ filtre, resolve });
     });
-  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records"].includes(m.t);
+  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records", "pvp_protege"].includes(m.t);
   return {
     ws,
     ouvert,
@@ -153,7 +153,8 @@ test("présence : parcelles annoncées, positions diffusées à tous, départ si
     // Bob se déplace : Alice reçoit sa position, arrondie, avec sa parcelle.
     b.envoyer({ t: "position", x: 101.234, y: 0.05, z: 12, r: 1.5, v: "" });
     const joueurs = await a.suivantType("joueurs");
-    assert.deepEqual(joueurs.j[0], ["Bob", 1, 101.23, 0.1, 12, 1.5, ""]);
+    assert.deepEqual(joueurs.j[0].slice(0, 7), ["Bob", 1, 101.23, 0.1, 12, 1.5, ""]);
+    assert.equal(joueurs.j[0][7] & 2, 2, "protégé à l'arrivée (drapeau 2)");
 
     // Une position hors du monde ou truquée est ignorée ; une voiture au nom bizarre est effacée.
     b.envoyer({ t: "position", x: 99999, y: 0, z: 0, r: 0 });

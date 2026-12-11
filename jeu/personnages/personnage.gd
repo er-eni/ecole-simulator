@@ -22,6 +22,9 @@ var point_de_regard: Variant = null
 var _niveau: int = 0
 var _prochain_lod: float = 0.0
 var _meshes: Array[GeometryInstance3D] = []
+var _en_vue: bool = true
+var _anim_acc: float = 0.0
+var _progression_affichee: float = -1.0
 var _chemin: Array[Vector3] = []
 var _bulle: Label3D
 var _barre: MeshInstance3D
@@ -51,6 +54,8 @@ func _ready() -> void:
 		_meshes.append(n as GeometryInstance3D)
 	_prochain_lod = randf() * Equilibrage.PNJ_LOD_INTERVALLE_S   # les personnages ne se recalculent pas tous au même moment
 	if animations != null:
+		# L'animation est avancée à la main (voir _avancer_animation) : moins souvent quand on est loin ou hors de vue.
+		animations.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		# Les animations importées ne bouclent pas : on règle celles qui doivent tourner en continu.
 		for nom in ANIMATIONS_EN_BOUCLE:
 			if animations.has_animation(nom):
@@ -60,6 +65,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_avancer_animation(delta)
 	_prochain_lod -= delta
 	if _prochain_lod <= 0.0:
 		_prochain_lod = Equilibrage.PNJ_LOD_INTERVALLE_S
@@ -91,12 +97,34 @@ func _process(delta: float) -> void:
 	jouer("sprint" if vitesse > Equilibrage.PNJ_VITESSE_MARCHE * 1.4 else "walk")
 
 
+## Avance l'animation : jamais hors du champ de la caméra ou trop loin, par petits pas régulièrement sinon.
+func _avancer_animation(delta: float) -> void:
+	if animations == null or animations.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		return
+	if _niveau >= 2 or not _en_vue:
+		_anim_acc = 0.0
+		return
+	_anim_acc += delta
+	var pas := Equilibrage.PNJ_ANIM_PAS_PROCHE_S if _niveau == 0 else Equilibrage.PNJ_ANIM_PAS_MOYEN_S
+	if _anim_acc >= pas:
+		animations.advance(_anim_acc)
+		_anim_acc = 0.0
+
+
+## Pour un corps à terre : l'animation de chute doit se jouer toute seule, sans passer par la boucle du personnage.
+func animation_automatique() -> void:
+	if animations != null:
+		animations.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+
 ## Moins de détail quand le personnage est loin de la caméra : c'est lui qui coûte le plus (modèle animé + ombre),
 ## et beaucoup d'élèves et de PNJ font ramer le navigateur.
 func _regler_detail() -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var niveau := 0
 	if camera != null:
+		_en_vue = camera.is_position_in_frustum(global_position + Vector3(0.0, HAUTEUR * 0.5, 0.0)) \
+			or camera.global_position.distance_to(global_position) < 2.5
 		var d := camera.global_position.distance_to(global_position)
 		if d > Equilibrage.PNJ_LOD_MASQUE_M:
 			niveau = 3
@@ -108,8 +136,6 @@ func _regler_detail() -> void:
 		return
 	_niveau = niveau
 	modele.visible = niveau < 3
-	if animations != null:
-		animations.active = niveau < 2
 	var ombre := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if niveau == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for m in _meshes:
 		m.cast_shadow = ombre
@@ -197,7 +223,8 @@ func afficher_barre(visible_barre: bool, hauteur: float = HAUTEUR + 0.25) -> voi
 
 
 func definir_progression(valeur: float) -> void:
-	if _barre != null:
+	if _barre != null and not is_equal_approx(valeur, _progression_affichee):
+		_progression_affichee = valeur
 		_barre.set_instance_shader_parameter("progression", clampf(valeur, 0.0, 1.0))
 
 

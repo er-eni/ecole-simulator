@@ -16,6 +16,8 @@ var joueur: Joueur
 var marius: Personnage
 var kevin: Personnage
 var zones: Dictionary = {}      # lieu -> Interactif
+## Lieu -> nœud posé à sa place (avec son lacet) : le terrain de pétanque, le panier de basket…
+var ancres: Dictionary = {}
 
 var _monuments: Dictionary = {}
 var _racine_monuments: Node3D
@@ -35,26 +37,48 @@ func place_de(p: Vector3) -> Vector3:
 	return to_global(p)
 
 
+## Place d'un lieu : en ligne celle du centre (deux routes qui se croisent, voir DonneesCentre), sinon sa place
+## historique en face de l'école. Renvoie {pos, lacet}.
+func emplacement(lieu: String, solo: Vector3) -> Dictionary:
+	if MondeJeu.en_ligne and DonneesCentre.LIEUX.has(lieu):
+		return DonneesCentre.emplacement(lieu)
+	return {"pos": solo, "lacet": 0.0}
+
+
 func _ready() -> void:
-	_trottoir()
-	# En ligne, tout le monde a la concession au centre de la carte (en solo, elle est devant l'école : voir RouteEcole).
 	if MondeJeu.en_ligne:
-		(ecole.get("route") as RouteEcole).construire_concession(self)
+		DecorCentre.construire(self)
+		# Tout le monde a la concession et le casino au centre de la carte (en solo, la concession est devant l'école).
+		var e := emplacement("concession", RouteEcole.CONCESSION)
+		(ecole.get("route") as RouteEcole).construire_concession(self, e["pos"], e["lacet"])
+		var c := emplacement("casino", Vector3.ZERO)
+		CasinoVille.construire(self, c["pos"], c["lacet"])
+	else:
+		_trottoir()
 	var ville := EtatJeu.ecole_actuelle
 	if DonneesQuartier.present("armurerie", ville):
-		Armurerie.construire(self)
+		var e := emplacement("armurerie", Armurerie.POSITION)
+		Armurerie.construire(self, e["pos"], e["lacet"])
 	if DonneesQuartier.present("boulangerie", ville):
-		_boulangerie()
+		var e := emplacement("boulangerie", BOULANGERIE)
+		_boulangerie(e["pos"], e["lacet"])
 	if DonneesQuartier.present("kevin", ville):
-		_stand_kevin()
+		var e := emplacement("kevin", KEVIN)
+		_stand_kevin(e["pos"], e["lacet"])
 	if DonneesQuartier.present("petanque", ville):
-		_boulodrome()
+		var e := emplacement("petanque", BOULODROME)
+		_boulodrome(e["pos"], e["lacet"])
 	if DonneesQuartier.present("fastfood", ville):
-		LieuxSuivants.burger_bazar(self)
+		var e := emplacement("fastfood", LieuxSuivants.BURGER_BAZAR)
+		LieuxSuivants.burger_bazar(self, e["pos"], e["lacet"])
 	if DonneesQuartier.present("basket", ville):
-		LieuxSuivants.basket(self)
+		var e := emplacement("basket", LieuxSuivants.PANIER)
+		LieuxSuivants.basket(self, e["pos"], e["lacet"])
 	if DonneesQuartier.present("salon", ville):
-		LieuxSuivants.salon(self)
+		var e := emplacement("salon", LieuxSuivants.SALON)
+		LieuxSuivants.salon(self, e["pos"], e["lacet"])
+		var borne := emplacement("essais", LieuxSuivants.BORNE_ESSAIS)
+		LieuxSuivants.borne_essais(self, borne["pos"], borne["lacet"])
 	# Les monuments restent là où se trouve Kévin.
 	if DonneesQuartier.present("kevin", ville):
 		actualiser_monuments(false)
@@ -62,18 +86,30 @@ func _ready() -> void:
 
 func _trottoir() -> void:
 	Construction.boite(self, Vector3(100.0, 0.02, 4.0), Vector3(0, 0.01, 23.8), Color(0.78, 0.76, 0.72))
-	if MondeJeu.en_ligne:
-		return   # pas de route droite devant le quartier : la route est le cercle de la carte
 	for i in 5:   # passage piéton
 		Construction.boite(self, Vector3(2.6, 0.03, 0.5), Vector3(0, 0.01, PlanNantes.ROUTE_Z - 1.6 + i * 0.8), Color.WHITE)
 
 
+## Un lieu : un nœud posé à sa place et tourné de son lacet ; tout ce qu'on y met est en coordonnées du lieu.
+func _poser_lieu(id: String, pos: Vector3, lacet: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation.y = lacet
+	add_child(n)
+	ancres[id] = n
+	return n
+
+
+## Position dans la scène et lacet d'un lieu posé avec _poser_lieu.
+func terrain_de(id: String) -> Dictionary:
+	var n: Node3D = ancres[id]
+	return {"pos": n.global_position, "lacet": rotation.y + n.rotation.y}
+
+
 # ----- Maison Beurre-Salé -----
 
-func _boulangerie() -> void:
-	var b := Node3D.new()
-	b.position = BOULANGERIE
-	add_child(b)
+func _boulangerie(pos: Vector3, lacet: float) -> void:
+	var b := _poser_lieu("boulangerie", pos, lacet)
 	var creme := Color(0.97, 0.91, 0.78)
 	var bordeaux := Color(0.45, 0.13, 0.17)
 	Construction.boite(b, Vector3(9.0, 0.04, 5.0), Vector3(0, 0.02, 0.2), Color(0.72, 0.55, 0.4))
@@ -99,7 +135,7 @@ func _boulangerie() -> void:
 	Construction.boite(vitrine, Vector3(5.1, 0.06, 0.9), Vector3(0, 0.93, 0), Palette.BOIS_CLAIR)
 	_patisseries(vitrine)
 	Construction.collision_boite(vitrine, Vector3(5.1, 1.2, 0.9), Vector3(0, 0.6, 0))
-	var vendeuse := Personnage.creer(b, BOULANGERIE + Vector3(0.8, 0, -0.4), "character-female-c", self)
+	var vendeuse := Personnage.creer(b, Vector3(0.8, 0, -0.4), "character-female-c", b)
 	vendeuse.rotation.y = PI
 	var zone := Construction.zone_interaction(vitrine, Vector3(5.1, 1.5, 1.0), Vector3(0, 0.75, 0),
 		Textes.t("action.boulangerie"), 0.0, vitrine)
@@ -140,10 +176,8 @@ func ouvrir_vitrine() -> void:
 
 # ----- Kévin -----
 
-func _stand_kevin() -> void:
-	var s := Node3D.new()
-	s.position = KEVIN
-	add_child(s)
+func _stand_kevin(pos: Vector3, lacet: float) -> void:
+	var s := _poser_lieu("kevin", pos, lacet)
 	var visuel := Node3D.new()
 	s.add_child(visuel)
 	Construction.boite(visuel, Vector3(1.8, 0.07, 0.8), Vector3(0, 0.8, 0), Color.WHITE)
@@ -156,7 +190,7 @@ func _stand_kevin() -> void:
 	Construction.boite(s, Vector3(2.6, 0.7, 0.05), Vector3(0, 2.5, 0.9), Color(0.35, 0.2, 0.85))
 	texte_3d(s, Textes.t("kevin.enseigne"), Vector3(0, 2.5, 0.86), 70, Color(0.5, 1.0, 0.8), PI)
 	Construction.collision_boite(s, Vector3(1.8, 1.0, 0.8), Vector3(0, 0.5, 0))
-	kevin = Personnage.creer(s, KEVIN + Vector3(0, 0, 0.65), "character-male-a", self)
+	kevin = Personnage.creer(s, Vector3(0, 0, 0.65), "character-male-a", s)
 	kevin.rotation.y = PI
 	kevin.afficher_bulle(Textes.t("kevin.bulle"), Color(0.5, 1.0, 0.8))
 	var zone := Construction.zone_interaction(s, Vector3(2.0, 1.6, 1.0), Vector3(0, 0.9, -0.1),
@@ -175,10 +209,8 @@ func ouvrir_kevin() -> void:
 
 # ----- Boulodrome -----
 
-func _boulodrome() -> void:
-	var t := Node3D.new()
-	t.position = BOULODROME
-	add_child(t)
+func _boulodrome(pos: Vector3, lacet: float) -> void:
+	var t := _poser_lieu("petanque", pos, lacet)
 	var demi := Equilibrage.PETANQUE_DEMI_LARGEUR + 0.15
 	var long := Equilibrage.PETANQUE_LONGUEUR + 0.4
 	Construction.boite(t, Vector3(demi * 2.0, 0.03, long), Vector3(0, 0.015, long * 0.5 - 0.4), Color(0.84, 0.72, 0.52))
@@ -192,7 +224,7 @@ func _boulodrome() -> void:
 		Construction.cylindre(t, 0.08, 2.9, Vector3(x, 1.45, -0.9), Palette.BOIS)
 	Construction.boite(t, Vector3(demi * 2.0 + 1.1, 0.7, 0.08), Vector3(0, 3.1, -0.9), Color(0.1, 0.35, 0.65))
 	texte_3d(t, Textes.t("petanque.enseigne"), Vector3(0, 3.1, -0.96), 80, Color(1.0, 0.9, 0.4), PI)
-	marius = Personnage.creer(t, BOULODROME + Vector3(-2.2, 0, -0.1), "character-male-f", self)
+	marius = Personnage.creer(t, Vector3(-2.2, 0, -0.1), "character-male-f", t)
 	marius.rotation.y = PI
 	marius.afficher_bulle(Textes.t("petanque.bulle"), Palette.ACCENT)
 	var zone := Construction.zone_interaction(marius, Vector3(1.1, 1.7, 1.1), Vector3(0, 0.8, 0),
@@ -203,8 +235,9 @@ func _boulodrome() -> void:
 
 func ouvrir_petanque() -> void:
 	var partie := PartiePetanque.new()
-	partie.terrain = place_de(BOULODROME)
-	partie.lacet = rotation.y
+	var terrain := terrain_de("petanque")
+	partie.terrain = terrain["pos"]
+	partie.lacet = terrain["lacet"]
 	partie.marius = marius
 	partie.modele = ecole.get("modele")
 	ecole.call("ouvrir_mini_jeu", partie)
@@ -213,8 +246,9 @@ func ouvrir_petanque() -> void:
 ## Partie à deux contre un autre joueur (voir DefisPetanque). Renvoie false si une fenêtre est déjà ouverte.
 func ouvrir_petanque_duo(adversaire: String, equipe: int, graine: int, mise: float) -> bool:
 	var partie := PartiePetanque.new()
-	partie.terrain = place_de(BOULODROME)
-	partie.lacet = rotation.y
+	var terrain := terrain_de("petanque")
+	partie.terrain = terrain["pos"]
+	partie.lacet = terrain["lacet"]
 	partie.modele = ecole.get("modele")
 	partie.duo = true
 	partie.adversaire = adversaire
@@ -236,10 +270,18 @@ func ouvrir_burger() -> void:
 
 func ouvrir_basket() -> void:
 	var partie := PartieBasket.new()
-	partie.terrain = place_de(LieuxSuivants.PANIER)
-	partie.lacet = rotation.y
+	var terrain := terrain_de("basket")
+	partie.terrain = terrain["pos"]
+	partie.lacet = terrain["lacet"]
 	partie.modele = ecole.get("modele")
 	ecole.call("ouvrir_mini_jeu", partie)
+
+
+## Une table du casino (crash, mines, plinko, sous, roulette).
+func ouvrir_casino(jeu: String) -> void:
+	var f := FenetreCasino.new()
+	f.jeu = jeu
+	ecole.call("ouvrir_mini_jeu", f)
 
 
 ## La borne devant le salon de l'auto.

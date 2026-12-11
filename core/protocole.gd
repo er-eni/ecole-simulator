@@ -47,7 +47,11 @@ static func message_position(x: float, y: float, z: float, r: float, v: String) 
 	return {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v}
 
 
-## Les autres joueurs : message « joueurs » du serveur -> [{nom, parcelle, x, y, z, r, v}], entrées invalides ignorées.
+## Drapeaux d'un joueur (colonne « e » de la liste) : assommé, protégé.
+const ETAT_ASSOMME := 1
+const ETAT_PROTEGE := 2
+
+## Les autres joueurs : message « joueurs » du serveur -> [{nom, parcelle, x, y, z, r, v, e}], entrées invalides ignorées.
 static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
 	var resultat: Array[Dictionary] = []
 	var liste: Variant = message.get("j")
@@ -61,7 +65,7 @@ static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
 				or not _nombre(e[5]) or not (e[6] is String):
 			continue
 		resultat.append({"nom": e[0], "parcelle": int(e[1]), "x": float(e[2]), "y": float(e[3]), "z": float(e[4]),
-			"r": float(e[5]), "v": e[6]})
+			"r": float(e[5]), "v": e[6], "e": int(e[7]) if e.size() > 7 and _nombre(e[7]) else 0})
 	return resultat
 
 
@@ -176,7 +180,17 @@ static func lire_pvp_assomme(message: Dictionary) -> Dictionary:
 	var duree := DonneesReseau.PVP_ASSOMME_S
 	if _nombre(message.get("duree_ms")):
 		duree = clampf(float(message["duree_ms"]) / 1000.0, 0.5, DonneesReseau.PVP_ASSOMME_S)
-	return {"par": str(message["par"]).left(DonneesReseau.NOM_MAX), "mode": mode, "duree_s": duree}
+	var protege := DonneesReseau.PVP_PROTECTION_S
+	if _nombre(message.get("protege_ms")):
+		protege = clampf(float(message["protege_ms"]) / 1000.0, 0.0, DonneesReseau.PVP_ASSOMME_S + DonneesReseau.PVP_PROTECTION_S)
+	return {"par": str(message["par"]).left(DonneesReseau.NOM_MAX), "mode": mode, "duree_s": duree, "protege_s": protege}
+
+
+## « pvp_protege » : durée de protection en secondes (0 si invalide), bornée.
+static func lire_pvp_protege(message: Dictionary) -> float:
+	if not _nombre(message.get("duree_ms")):
+		return 0.0
+	return clampf(float(message["duree_ms"]) / 1000.0, 0.0, DonneesReseau.PVP_PROTECTION_S)
 
 
 static func message_record(circuit: String, temps: float) -> Dictionary:

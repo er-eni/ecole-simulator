@@ -24,7 +24,9 @@
 //   {t:"course_arrivee_ok", nom, rang, temps}   {t:"course_fin", classement:[{nom, rang, temps}]}   (coordonnées du circuit)
 //   {t:"linkedin_historique", messages:[{nom, texte, ts}]}   à la connexion   {t:"linkedin_message", message:{nom, texte, ts}}   à tous
 //   {t:"pnj_etat", heure, morts:[[id, ts]]}   à la connexion (heure du serveur en ms, passants à terre)   {t:"pnj_mort", id, ts, par}   à tous
-//   {t:"pvp_assomme", par, mode, duree_ms}   à la victime : assommée pour duree_ms
+//   {t:"pvp_assomme", par, mode, duree_ms, protege_ms}   à la victime : assommée pour duree_ms, protégée pour protege_ms (réveil compris)
+//   {t:"pvp_protege", duree_ms}   à l'arrivée dans le monde : 10 s d'invincibilité (elle s'arrête si on attaque)
+//   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v, drapeaux]]}   drapeaux : 1 = assommé, 2 = protégé
 //   {t:"records", circuit, liste:[{nom, temps}]}   les 4 meilleurs tours (à la connexion, puis à chaque amélioration)
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
@@ -80,7 +82,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const duels = new Duels();
   const linkedin = new FilLinkedin();
   const pnj = new PnjMonde();
-  const pvp = new Pvp();
+  const pvp = new Pvp(config.pvpProtectionMs);
   const dernierPnj = new Map(); // id du compte -> date de son dernier passant renversé
   const dernierRecord = new Map(); // id du compte -> date de son dernier record envoyé
   // Une salle de course par circuit : { salle, positions (id du pilote -> [nom, x, z, cap, voiture]), sale }.
@@ -235,6 +237,11 @@ export function demarrerServeur({ config, service, journal = console }) {
     });
     envoyer(ws, { t: "linkedin_historique", messages: linkedin.historique() });
     envoyer(ws, { t: "pnj_etat", heure: Date.now(), morts: pnj.etat() });
+    // Protection de l'arrivée (pas à chaque reprise de connexion : on ne s'en sert pas pour fuir un combat).
+    const maintenantSession = Date.now();
+    if (pvp.arrivee(compte.id, maintenantSession) && pvp.protectionMs > 0) {
+      envoyer(ws, { t: "pvp_protege", duree_ms: Math.max(pvp.finProtege.get(compte.id) - maintenantSession, 0) });
+    }
     envoyerRecords(ws);
     diffuserParcelles();
   }
@@ -346,7 +353,8 @@ export function demarrerServeur({ config, service, journal = console }) {
           if (r.raison === "format") throw new ErreurJeu("format");
           return; // coup refusé (trop loin, école, déjà assommé…) : sans effet, sans erreur
         }
-        envoyer(cible, { t: "pvp_assomme", par: ws.compte.nom, mode: message.mode, duree_ms: r.finMs - Date.now() });
+        envoyer(cible, { t: "pvp_assomme", par: ws.compte.nom, mode: message.mode, duree_ms: r.finMs - Date.now(), protege_ms: r.protegeMs });
+        presence.sale = true;
         journal.info?.(`[pvp] ${ws.compte.nom} -> ${cible.compte.nom} (${message.mode})`);
         return;
       }
@@ -487,9 +495,18 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
   }, PING_MS);
 
+  let derniereSignature = "";
   // Positions des joueurs : envoyées à tous, seulement quand quelque chose a changé.
   const diffusion = setInterval(() => {
-    if (presence.sale) diffuser(presence.instantane());
+    // Les drapeaux (assommé, protégé) changent avec le temps : on rediffuse quand ils changent.
+    const maintenant = Date.now();
+    const drapeaux = (id) => (pvp.assomme(id, maintenant) ? 1 : 0) | (pvp.protege(id, maintenant) ? 2 : 0);
+    const signature = [...presence.joueurs.keys()].map((id) => `${id}:${drapeaux(id)}`).join(",");
+    if (signature !== derniereSignature) {
+      derniereSignature = signature;
+      presence.sale = true;
+    }
+    if (presence.sale) diffuser(presence.instantane(drapeaux));
     for (const s of salles.values()) {
       if (s.sale && s.salle.pilotes.length > 0) {
         s.sale = false;

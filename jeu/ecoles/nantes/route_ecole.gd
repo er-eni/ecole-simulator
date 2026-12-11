@@ -186,19 +186,24 @@ func _panneaux() -> void:
 
 
 ## La concession et l'auto-école, construites dans hote (l'école en solo, le quartier en ligne).
-func construire_concession(hote: Node3D) -> void:
-	Construction.boite(hote, Vector3(18.0, 0.03, 6.4), CONCESSION + Vector3(1.0, 0.0, 0), Color(0.36, 0.37, 0.41))
-	var enseigne := CONCESSION + Vector3(1.0, 0, 3.4)
+func construire_concession(hote: Node3D, pos: Vector3 = CONCESSION, lacet: float = 0.0) -> void:
+	# Tout est en coordonnées de la concession (posée en « pos », tournée de « lacet »).
+	var h := Node3D.new()
+	h.position = pos
+	h.rotation.y = lacet
+	hote.add_child(h)
+	Construction.boite(h, Vector3(18.0, 0.03, 6.4), Vector3(1.0, 0.0, 0), Color(0.36, 0.37, 0.41))
+	var enseigne := Vector3(1.0, 0, 3.4)
 	for x: float in [-4.5, 4.5]:
-		Construction.cylindre(hote, 0.1, 3.4, enseigne + Vector3(x, 1.7, 0), Palette.METAL)
-	Construction.boite(hote, Vector3(10.0, 1.1, 0.12), enseigne + Vector3(0, 3.4, 0), Palette.FOND_SOMBRE)
-	var titre := _texte(hote, Textes.t("concession.enseigne"), enseigne + Vector3(0, 3.4, -0.09), 96, Palette.ACCENT)
+		Construction.cylindre(h, 0.1, 3.4, enseigne + Vector3(x, 1.7, 0), Palette.METAL)
+	Construction.boite(h, Vector3(10.0, 1.1, 0.12), enseigne + Vector3(0, 3.4, 0), Palette.FOND_SOMBRE)
+	var titre := _texte(h, Textes.t("concession.enseigne"), enseigne + Vector3(0, 3.4, -0.09), 96, Palette.ACCENT)
 	titre.rotation.y = PI
 
 	# Guichet de l'auto-école
 	var guichet := Node3D.new()
-	guichet.position = CONCESSION + Vector3(-6.6, 0, 0)
-	hote.add_child(guichet)
+	guichet.position = Vector3(-6.6, 0, 0)
+	h.add_child(guichet)
 	var visuel := Node3D.new()
 	guichet.add_child(visuel)
 	Construction.boite(visuel, Vector3(1.6, 1.1, 0.8), Vector3(0, 0.55, 0), Palette.ACCENT_2)
@@ -216,7 +221,7 @@ func construire_concession(hote: Node3D) -> void:
 	for id: String in Equilibrage.VOITURES:
 		if Equilibrage.VOITURES[id].has("salon"):
 			continue
-		modele_expose(id, CONCESSION + Vector3(-3.2 + i * ECART_VOITURES, 0.02, 0), hote)
+		modele_expose(id, Vector3(-3.2 + i * ECART_VOITURES, 0.02, 0), h)
 		i += 1
 
 

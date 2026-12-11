@@ -1,6 +1,6 @@
 {
   "name": "ecole-business-serveur",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "description": "Serveur en ligne d'ECOLE-BUSINESS Simulator : comptes, sauvegardes, (plus tard) multijoueur.",
   "type": "module",

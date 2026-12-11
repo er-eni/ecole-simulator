@@ -207,10 +207,14 @@ const PNJ_VITESSE_COURSE: float = 4.5
 ## Niveaux de détail des personnages (élèves, PNJ, joueurs) selon la distance à la caméra, en mètres :
 ## au-delà de LOD_OMBRE_M plus d'ombre portée, au-delà de LOD_ANIMATION_M plus d'animation,
 ## au-delà de LOD_MASQUE_M le personnage n'est plus dessiné. Recalculé toutes les LOD_INTERVALLE_S secondes.
-const PNJ_LOD_OMBRE_M: float = 14.0
+const PNJ_LOD_OMBRE_M: float = 9.0
 const PNJ_LOD_ANIMATION_M: float = 28.0
 const PNJ_LOD_MASQUE_M: float = 60.0
-const PNJ_LOD_INTERVALLE_S: float = 0.3
+const PNJ_LOD_INTERVALLE_S: float = 0.25
+## Les personnages hors du champ de la caméra ne sont pas animés (l'animation des squelettes est ce qui coûte le plus
+## avec beaucoup d'élèves). Visibles, ils sont animés toutes les PNJ_ANIM_PAS_*_S secondes seulement (proche, puis moyen).
+const PNJ_ANIM_PAS_PROCHE_S: float = 0.04
+const PNJ_ANIM_PAS_MOYEN_S: float = 0.11
 
 # --- Combo « Rush » : actions du joueur enchaînées ---
 ## Temps pour enchaîner l'action suivante.
@@ -251,6 +255,8 @@ const CAFE_RECHARGE_S: float = 120.0
 ## Part des mises rendue en moyenne : la maison garde le reste.
 const CASINO_RETOUR: float = 0.85
 const CASINO_BONUS: float = 100.0
+## Durée du lancer de la roulette (la roue tourne, la bille ralentit puis se pose).
+const CASINO_ROULETTE_DUREE_S: float = 4.5
 ## Les Mines sont plus dures que le reste : moins rendu, et gain plafonné.
 const CASINO_MINES_RETOUR: float = 0.7
 const CASINO_MINES_MAX: float = 20.0

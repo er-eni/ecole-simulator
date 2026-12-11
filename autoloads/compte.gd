@@ -30,6 +30,8 @@ signal course_message(message: Dictionary)
 signal pnj_mort(numero: int, ts: float, par: String)
 ## Un autre joueur m'a écrasé ou touché : je suis assommé (voir Protocole.lire_pvp_assomme).
 signal pvp_assomme(par: String, mode: String, duree_s: float)
+## Fin de ma protection (heure du serveur, en secondes) : invincible à l'arrivée et après un réveil, jusqu'à ce que j'attaque.
+var protege_fin_s: float = 0.0
 ## Le tableau des meilleurs temps d'un circuit a changé.
 signal records_changes(circuit: String)
 ## Passants à terre : numéro -> date de la mort (ms de l'horloge du serveur).
@@ -180,6 +182,11 @@ func envoyer_course(message: Dictionary) -> void:
 		Reseau.envoyer(message)
 
 
+## Secondes de protection qui me restent.
+func protege_reste() -> float:
+	return maxf(protege_fin_s - heure_serveur_s(), 0.0)
+
+
 ## L'heure du serveur en secondes (les passants partagés s'en servent pour marcher tous au même endroit).
 func heure_serveur_s() -> float:
 	return Time.get_unix_time_from_system() + decalage_horloge_s
@@ -192,6 +199,7 @@ func envoyer_pnj_ecrase(numero: int) -> void:
 
 ## J'ai écrasé (« voiture ») ou touché d'une balle (« balle ») le joueur « cible ».
 func envoyer_pvp(cible: String, mode: String) -> void:
+	protege_fin_s = 0.0   # qui attaque n'est plus protégé (le serveur fait de même)
 	if etat == Etat.CONNECTE:
 		Reseau.envoyer(Protocole.message_pvp_touche(cible, mode))
 
@@ -292,7 +300,10 @@ func _sur_message(m: Dictionary) -> void:
 		"pvp_assomme":
 			var coup := Protocole.lire_pvp_assomme(m)
 			if not coup.is_empty():
+				protege_fin_s = heure_serveur_s() + float(coup["protege_s"])
 				pvp_assomme.emit(str(coup["par"]), str(coup["mode"]), float(coup["duree_s"]))
+		"pvp_protege":
+			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
 		"records":
 			var tableau := Protocole.lire_records(m)
 			if not tableau.is_empty():

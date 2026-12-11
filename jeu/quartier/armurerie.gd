@@ -10,10 +10,8 @@ const HAUTEUR_CIBLE := 1.5
 const CIBLES_X: Array[float] = [-2.6, 0.0, 2.6]
 
 
-static func construire(q: Quartier) -> void:
-	var b := Node3D.new()
-	b.position = POSITION
-	q.add_child(b)
+static func construire(q: Quartier, pos: Vector3 = POSITION, lacet: float = 0.0) -> void:
+	var b := q._poser_lieu("armurerie", pos, lacet)
 	var kaki := Color(0.36, 0.4, 0.27)
 	var sombre := Color(0.14, 0.15, 0.17)
 	# La boutique, ouverte côté route ; au fond à droite, la porte du stand
@@ -32,7 +30,7 @@ static func construire(q: Quartier) -> void:
 	Construction.boite(comptoir, Vector3(5.0, 1.0, 0.8), Vector3(0, 0.5, 0), sombre)
 	Construction.boite(comptoir, Vector3(5.1, 0.08, 0.9), Vector3(0, 1.04, 0), Palette.METAL)
 	Construction.collision_boite(comptoir, Vector3(5.1, 1.2, 0.9), Vector3(0, 0.6, 0))
-	var armurier := Personnage.creer(b, POSITION + Vector3(0.8, 0, -0.4), "character-male-f", q)
+	var armurier := Personnage.creer(b, Vector3(0.8, 0, -0.4), "character-male-f", b)
 	armurier.rotation.y = PI
 	var x := -1.65
 	for id: String in Equilibrage.ARMES:

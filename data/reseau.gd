@@ -37,6 +37,8 @@ const PNJ_BALANCEMENT_M := 4.2
 ## Joueur contre joueur : durée de l'assommage et distance maximale d'un coup de voiture (identiques à serveur/src/pvp.js).
 const PVP_ASSOMME_S := 5.0
 const PVP_PORTEE_VOITURE_M := 9.0
+## Protection d'arrivée et de réveil : invincible pendant ce temps (identique à serveur/src/pvp.js), elle s'arrête si on attaque.
+const PVP_PROTECTION_S := 10.0
 ## Temps minimal d'un tour (secondes) pour entrer au tableau des meilleurs temps, par circuit (serveur/src/circuits.js).
 const RECORDS_AFFICHES := 4
 const NB_PARCELLES := 10

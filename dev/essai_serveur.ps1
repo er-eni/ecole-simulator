@@ -1,4 +1,4 @@
-﻿# Essai de bout en bout du mode en ligne : démarre un serveur local (stockage en mémoire, port 8799,
+# Essai de bout en bout du mode en ligne : démarre un serveur local (stockage en mémoire, port 8799,
 # code d'invitation « essai »), lance outils/essai_serveur.tscn dans Godot, puis arrête le serveur.
 # Code de sortie 0 = tout passe. Nécessite tools/node (dev/installer_outils.ps1).
 . (Join-Path $PSScriptRoot "commun.ps1")
@@ -11,7 +11,7 @@ if (-not (Test-Path (Join-Path $serveur "node_modules"))) {
 }
 $env:PORT = "8799"; $env:CODE_INVITATION = "essai"; $env:DATABASE_URL = ""; $env:ADMIN_NOM = "Testeur"
 # Course à plusieurs : délais raccourcis pour l'essai
-$env:COURSE_ATTENTE_S = "2"; $env:COURSE_FEUX_S = "2"; $env:COURSE_TOUR_MIN_S = "0"; $env:COURSE_FIN_S = "8"
+$env:PVP_PROTECTION_MS = "0"; $env:COURSE_ATTENTE_S = "2"; $env:COURSE_FEUX_S = "2"; $env:COURSE_TOUR_MIN_S = "0"; $env:COURSE_FIN_S = "8"
 $processus = Start-Process -FilePath $node -ArgumentList "src/index.js" -WorkingDirectory $serveur -PassThru -WindowStyle Hidden
 try {
     for ($i = 0; $i -lt 50; $i++) {

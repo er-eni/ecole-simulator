@@ -17,6 +17,7 @@ var _derniere_position: Vector3 = Vector3.INF
 var _dernier_cap: float = 0.0
 var _derniere_voiture: String = ""
 var _liste: Label
+var _protection: Label
 ## Joueur contre joueur : temps d'assommage restant (0 : debout), écran affiché, date du dernier coup par joueur.
 var _assomme_reste: float = 0.0
 var _ecran_assomme: EcranAssomme
@@ -65,6 +66,15 @@ func _construire_interface() -> void:
 	_liste.add_theme_constant_override("outline_size", 5)
 	_liste.add_theme_color_override("font_color", Color.WHITE)
 	couche.add_child(_liste)
+	_protection = StyleJeu.label("", 28, Color(0.55, 0.9, 1.0), true)
+	_protection.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_protection.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_protection.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_protection.offset_top = 84.0
+	_protection.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_protection.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.2, 0.95))
+	_protection.add_theme_constant_override("outline_size", 6)
+	couche.add_child(_protection)
 
 
 # ----- Parcelles -----
@@ -164,6 +174,10 @@ func _sur_assomme(par: String, mode: String, duree_s: float) -> void:
 
 
 func _avancer_assommage(delta: float) -> void:
+	var reste := Compte.protege_reste()
+	_protection.visible = reste > 0.0
+	if reste > 0.0:
+		_protection.text = Textes.t("pvp.protege", {"secondes": ceili(reste)})
 	if _assomme_reste <= 0.0:
 		return
 	_assomme_reste -= delta
@@ -250,6 +264,7 @@ func _sur_joueurs(liste: Array) -> void:
 		d["cible"] = cible
 		d["cap"] = MondeJeu.cap_vers_local(float(e["r"]))
 		_regler_voiture(d, str(e["v"]))
+		VisuelJoueur.regler(d, int(e.get("e", 0)))
 	for nom: String in _distants.keys():
 		if not presents.has(nom):
 			(_distants[nom]["racine"] as Node3D).queue_free()
@@ -316,5 +331,7 @@ func _deplacer_distants(delta: float) -> void:
 		racine.rotation.y = lerp_angle(racine.rotation.y, float(d["cap"]), poids)
 		var vitesse := (racine.global_position - avant).length() / maxf(delta, 0.0001)
 		var perso := d["perso"] as Personnage
-		perso.animation_repos = "sprint" if vitesse > Equilibrage.PNJ_VITESSE_MARCHE * 2.2 \
-			else ("walk" if vitesse > 0.4 else "idle")
+		if not bool(d.get("assomme", false)):
+			perso.animation_repos = "sprint" if vitesse > Equilibrage.PNJ_VITESSE_MARCHE * 2.2 \
+				else ("walk" if vitesse > 0.4 else "idle")
+		VisuelJoueur.animer(d, Time.get_ticks_msec() / 1000.0)
