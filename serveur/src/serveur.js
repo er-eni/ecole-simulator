@@ -7,6 +7,7 @@
 //   {t:"defi", nom, mise}   {t:"defi_reponse", de, accepte}   défi de pétanque à un joueur en ligne
 //   {t:"petanque_coup", angle, puissance, tir}   {t:"petanque_etat", boules:[[équipe,x,y,morte]]}
 //   {t:"petanque_fin", scores:[défieur, défié]}   {t:"petanque_quitter"}
+//   {t:"course_rejoindre"}   {t:"course_quitter"}   {t:"course_pos", x, z, r, v}   {t:"course_arrivee"}
 //   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
 //   {t:"admin_joueurs"}   {t:"admin_ordre", nom, ordre:{type:"argent",montant}|{type:"ecole",ecole}}
 //   {t:"admin_supprimer", nom}
@@ -15,6 +16,8 @@
 //   {t:"defi", de, mise}   {t:"defi_envoye", nom}   {t:"defi_refuse", nom}   {t:"defi_annule", de}
 //   {t:"petanque_debut", adversaire, equipe, graine, mise}   {t:"petanque_coup", ...}   {t:"petanque_etat", boules}
 //   {t:"petanque_fin_ok", gagnant:0|1|-1, mise, scores, litige, annule, abandon}
+//   {t:"course_salle", noms, depart_dans}   {t:"course_depart", tours, noms, dans}   {t:"course_pos", j:[[nom,x,z,r,v]]}
+//   {t:"course_arrivee_ok", nom, rang, temps}   {t:"course_fin", classement:[{nom, rang, temps}]}   (coordonnées du circuit)
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
@@ -27,6 +30,7 @@ import { ErreurJeu } from "./service.js";
 import { Presence } from "./presence.js";
 import { Duels, normaliserCoup, normaliserEtat } from "./duels.js";
 import { nomValide, cleNom } from "./validation.js";
+import { Salle, TOURS, normaliserPositionCourse } from "./courses.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
 const PING_MS = 25_000;
@@ -35,6 +39,7 @@ const SAUVEGARDE_MIN_MS = 2_000;
 const DIFFUSION_MS = 100;
 // Si un joueur annonce la fin de la partie et que l'autre ne dit rien, on s'en tient à son rapport.
 const ATTENTE_RAPPORT_MS = 10_000;
+const COURSE_MAJ_MS = 250;
 
 // Adresse du joueur. Derrière le proxy de l'hébergeur, on prend la dernière entrée de
 // X-Forwarded-For (celle ajoutée par le proxy lui-même, la première pouvant être forgée).
@@ -59,6 +64,9 @@ export function demarrerServeur({ config, service, journal = console }) {
   const sessions = new Map(); // id du compte -> websocket connectée
   const presence = new Presence();
   const duels = new Duels();
+  const salle = new Salle(undefined, config.course);
+  const positionsCourse = new Map(); // id du pilote -> [nom, x, z, cap, voiture]
+  let courseSale = false;
 
   function envoyer(ws, message) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
@@ -95,6 +103,37 @@ export function demarrerServeur({ config, service, journal = console }) {
     return ws;
   }
 
+  function envoyerAuxPilotes(message, pilotes = salle.pilotes) {
+    for (const p of pilotes) envoyerA(p.id, message);
+  }
+
+  function diffuserSalle() {
+    envoyerAuxPilotes({ t: "course_salle", ...salle.description() });
+  }
+
+  // Un pilote quitte la course (volontairement ou coupé).
+  function quitterCourse(compte) {
+    positionsCourse.delete(compte.id);
+    if (salle.quitter(compte.id)) {
+      courseSale = true;
+      if (salle.etat === "attente") diffuserSalle();
+    }
+  }
+
+  // Fait avancer la salle (départ, fin) et prévient les pilotes.
+  function avancerCourse() {
+    for (const ev of salle.maj()) {
+      if (ev.type === "depart") {
+        envoyerAuxPilotes({ t: "course_depart", tours: TOURS, noms: ev.noms, dans: ev.dans }, ev.pilotes);
+        journal.info?.(`[course] départ : ${ev.noms.join(", ")}`);
+      } else if (ev.type === "fin") {
+        envoyerAuxPilotes({ t: "course_fin", classement: ev.classement }, ev.pilotes);
+        for (const p of ev.pilotes) positionsCourse.delete(p.id);
+        journal.info?.(`[course] fin : ${ev.classement.map((c) => `${c.rang || "-"}.${c.nom}`).join(" ")}`);
+      }
+    }
+  }
+
   // Annonce le verdict d'une partie de pétanque aux deux joueurs.
   function annoncerFin(verdict) {
     const { partie, gagnant, scores } = verdict;
@@ -125,6 +164,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     sessions.delete(idCompte);
     presence.retirer(idCompte);
     quitterDuel(ws.compte);
+    quitterCourse(ws.compte);
     ws.compte = null;
     // Un court délai laisse au message « deconnecte » le temps d'arriver avant la fermeture.
     setTimeout(() => ws.close(), 150).unref();
@@ -220,6 +260,30 @@ export function demarrerServeur({ config, service, journal = console }) {
       case "petanque_quitter":
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         return quitterDuel(ws.compte);
+      case "course_rejoindre": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        if (salle.rejoindre(ws.compte)) diffuserSalle();
+        else envoyer(ws, { t: "course_salle", ...salle.description() });
+        return;
+      }
+      case "course_quitter":
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        return quitterCourse(ws.compte);
+      case "course_pos": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        if (!salle.estPilote(ws.compte.id)) return;
+        const pos = normaliserPositionCourse(message);
+        if (!pos) throw new ErreurJeu("format");
+        positionsCourse.set(ws.compte.id, [ws.compte.nom, ...pos]);
+        courseSale = true;
+        return;
+      }
+      case "course_arrivee": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const a = salle.arrivee(ws.compte.id);
+        envoyerAuxPilotes({ t: "course_arrivee_ok", ...a });
+        return avancerCourse();
+      }
       case "admin_joueurs": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const liste = await service.adminJoueurs(ws.compte);
@@ -267,6 +331,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         sessions.delete(ws.compte.id);
         presence.retirer(ws.compte.id);
         quitterDuel(ws.compte);
+        quitterCourse(ws.compte);
         diffuserParcelles();
       }
     });
@@ -310,7 +375,12 @@ export function demarrerServeur({ config, service, journal = console }) {
   // Positions des joueurs : envoyées à tous, seulement quand quelque chose a changé.
   const diffusion = setInterval(() => {
     if (presence.sale) diffuser(presence.instantane());
+    if (courseSale && salle.pilotes.length > 0) {
+      courseSale = false;
+      envoyerAuxPilotes({ t: "course_pos", j: [...positionsCourse.values()] });
+    }
   }, DIFFUSION_MS);
+  const courses = setInterval(avancerCourse, COURSE_MAJ_MS);
 
   return new Promise((resolve) => {
     serveurHttp.listen(config.port, () => {
@@ -320,6 +390,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         async arreter() {
           clearInterval(battement);
           clearInterval(diffusion);
+          clearInterval(courses);
           for (const ws of wss.clients) ws.terminate();
           await new Promise((fin) => wss.close(fin));
           await new Promise((fin) => serveurHttp.close(fin));

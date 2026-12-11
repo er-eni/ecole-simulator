@@ -101,6 +101,7 @@ func _lancer() -> void:
 	# 7. Administrateur : « Testeur » est le compte ADMIN_NOM du serveur de l'essai
 	await _essai_admin()
 	await _essai_duel()
+	await _essai_course()
 
 	Compte.deconnecter()
 	print("ESSAI SERVEUR OK" if _echecs == 0 else "ESSAI SERVEUR : %d échec(s)" % _echecs)
@@ -311,4 +312,63 @@ func _essai_duel() -> void:
 	Compte.envoyer_duel(Protocole.message_petanque_coup(0.0, 0.5, false))
 	var erreur := await _attendre_duel("duel_erreur")
 	_verifier(erreur.get("code", "") == "pas_de_partie", "coup hors partie refusé (%s)" % [erreur])
+	rival.close()
+
+
+## Course à plusieurs : le vrai circuit du client contre un pilote brut (délais raccourcis par dev/essai_serveur.ps1).
+func _essai_course() -> void:
+	var rival := WebSocketPeer.new()
+	rival.connect_to_url(Reseau.url)
+	var b := await _lire_jusqu(rival, "bienvenue", Protocole.message_connexion("Rival", MDP))
+	_verifier(not b.is_empty(), "le pilote adverse se connecte")
+	rival.send_text(JSON.stringify(Protocole.message_course_rejoindre()))
+	var salle := await _lire_jusqu(rival, "course_salle")
+	var noms_salle := Protocole.lire_noms(salle.get("noms"))
+	_verifier(noms_salle.size() == 1 and noms_salle[0] == "Rival", "salle : le rival est seul (%s)" % [salle])
+
+	var circuit := Circuit.new()
+	circuit.course = true
+	add_child(circuit)
+	_verifier(circuit.voiture != null and circuit.voiture.en_conduite, "le circuit est monté, on conduit")
+
+	# Le départ est donné aux deux, la voiture est placée sur la grille et gelée
+	var depart := await _lire_jusqu(rival, "course_depart")
+	var grille := Protocole.lire_noms(depart.get("noms"))
+	_verifier(grille.size() == 2 and grille[0] == "Rival" and grille[1] == NOM, "grille dans l'ordre d'arrivée (%s)" % [depart])
+	for i in 6:
+		await get_tree().process_frame
+	_verifier(circuit._phase == Circuit.Phase.FEUX and circuit.voiture.gele, "feux : voiture gelée")
+	var place := CourseEnLigne.place_grille(1)
+	var attendu := circuit.global_position + circuit.trace[Circuit.INDICE_DEPART] + Vector3(place.x, 0.0, place.y)
+	_verifier(Vector2(circuit.voiture.global_position.x - attendu.x, circuit.voiture.global_position.z - attendu.z).length() < 1.0, "placée sur sa case de grille")
+
+	# Les positions du rival arrivent sous forme de voiture fantôme
+	var essais := 0
+	while not circuit._fantomes.has("Rival") and essais < 100:
+		rival.send_text(JSON.stringify(Protocole.message_course_pos(5.0, 30.0, 1.0, "kart")))
+		for i in 6:
+			rival.poll()
+			await get_tree().process_frame
+		essais += 1
+	_verifier(circuit._fantomes.has("Rival"), "la voiture du rival apparaît")
+
+	# Feux éteints : on roule ; trois tours, puis arrivée au serveur
+	var libre := 0
+	while circuit._phase != Circuit.Phase.COURSE and libre < 600:
+		await get_tree().process_frame
+		libre += 1
+	_verifier(circuit._phase == Circuit.Phase.COURSE and not circuit.voiture.gele, "départ donné : on peut rouler")
+	for i in 3:
+		circuit._tour_termine()
+	_verifier(circuit._phase == Circuit.Phase.ARRIVE, "trois tours : arrivée envoyée")
+	await get_tree().create_timer(0.3).timeout
+	rival.send_text(JSON.stringify(Protocole.message_course_arrivee()))
+	var fin := await _lire_jusqu(rival, "course_fin")
+	var classement := Protocole.lire_classement(fin.get("classement"))
+	_verifier(classement.size() == 2 and classement[0]["nom"] == NOM and classement[1]["nom"] == "Rival", "classement du serveur : le vrai client gagne (%s)" % [classement])
+	for i in 10:
+		await get_tree().process_frame
+	_verifier(circuit._phase == Circuit.Phase.FINI, "le circuit affiche la fin de course")
+	_verifier(circuit._statut.text.contains(NOM), "le classement est affiché")
+	circuit.queue_free()
 	rival.close()

@@ -77,6 +77,59 @@ static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 	return resultat
 
 
+## --- Course à plusieurs ---
+
+static func message_course_rejoindre() -> Dictionary:
+	return {"t": "course_rejoindre"}
+
+
+static func message_course_quitter() -> Dictionary:
+	return {"t": "course_quitter"}
+
+
+static func message_course_arrivee() -> Dictionary:
+	return {"t": "course_arrivee"}
+
+
+## Ma position sur le circuit (coordonnées du circuit) ; v = id de ma voiture.
+static func message_course_pos(x: float, z: float, r: float, v: String) -> Dictionary:
+	return {"t": "course_pos", "x": snappedf(x, 0.01), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v}
+
+
+## Liste de noms (pilotes dans l'ordre de la grille).
+static func lire_noms(brut: Variant) -> Array[String]:
+	var noms: Array[String] = []
+	if brut is Array:
+		for n: Variant in brut:
+			if n is String:
+				noms.append(n)
+	return noms
+
+
+## Positions des pilotes : [[nom, x, z, cap, voiture]] -> [{nom, x, z, r, v}].
+static func lire_course_pos(m: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = m.get("j")
+	if not (liste is Array):
+		return resultat
+	for e: Variant in liste:
+		if e is Array and (e as Array).size() >= 5 and e[0] is String and _nombre(e[1]) and _nombre(e[2]) and _nombre(e[3]) \
+				and e[4] is String and is_finite(float(e[1])) and is_finite(float(e[2])) and is_finite(float(e[3])):
+			resultat.append({"nom": e[0], "x": float(e[1]), "z": float(e[2]), "r": float(e[3]), "v": e[4]})
+	return resultat
+
+
+## Classement : [{nom, rang (0 = pas arrivé), temps (secondes, -1 si pas arrivé)}] ; le serveur donne des millisecondes.
+static func lire_classement(brut: Variant) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	if brut is Array:
+		for e: Variant in brut:
+			if e is Dictionary and e.get("nom") is String:
+				resultat.append({"nom": e["nom"], "rang": int(e["rang"]) if _nombre(e.get("rang")) else 0,
+					"temps": float(e["temps"]) / 1000.0 if _nombre(e.get("temps")) else -1.0})
+	return resultat
+
+
 ## --- Pétanque à deux ---
 
 static func message_defi(nom: String, mise: float) -> Dictionary:

@@ -62,6 +62,11 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   défis (Y / N), réponses et ouverture de la partie ; le serveur (`serveur/src/duels.js`) relaie, valide les coups
   et exige que les deux joueurs annoncent le même score avant de payer la mise. En ligne, tous les lieux du
   quartier sont ouverts dès Nantes (`DonneesQuartier.present`).
+- Course à plusieurs (v0.19) : une seule salle sur le serveur (`serveur/src/courses.js`, classe `Salle`, jusqu'à 10 pilotes).
+  Le 2e pilote lance un compte à rebours, le serveur donne le départ (feux) à tous et fait le classement (ordre d'arrivée,
+  temps mesuré chez lui). Côté client, `Circuit` avec `course = true` (borne des essais, option 3, en ligne seulement) :
+  grille (`CourseEnLigne.place_grille`), voitures « fantômes » des autres pilotes, prime du podium (`CourseEnLigne.prime`,
+  3 pilotes arrivés minimum). Délais réglables par variables `COURSE_*_S` (essais).
 - Interaction : `Interactif` (Area3D, couche 3) + `verificateur` (Callable → raison du refus).
 - Couches physiques : 1 monde, 2 joueur, 3 interaction, 4 personnages.
 - Une école = un `ModeleEcole` (core/, logique pure + signaux) observé par sa scène 3D

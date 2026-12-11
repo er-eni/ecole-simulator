@@ -223,6 +223,8 @@ func ouvrir_circuits() -> void:
 		var route: RouteEcole = ecole.get("route")
 		if f.destination == "piste":
 			route.aller_au_circuit.call_deferred()
+		elif f.destination == "course":
+			route.aller_au_circuit.call_deferred(true)
 		elif f.destination == "rondpoint":
 			route.lancer_rond_point.call_deferred(false))
 	ecole.call("ouvrir_mini_jeu", f)

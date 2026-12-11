@@ -11,6 +11,8 @@ export function lireConfig(env = process.env) {
     codeInvitation: env.CODE_INVITATION ?? "",
     // Nom du compte administrateur (un compte normal, créé comme les autres). Vide = pas d'admin.
     adminNom: env.ADMIN_NOM ?? "",
+    // Réglages de la course (délais, tours) : ceux de courses.js, sauf dans les essais qui les raccourcissent.
+    course: reglagesCourse(env),
     maxComptes: Number(env.MAX_COMPTES ?? 10),
     inactiviteMs: Number(env.INACTIVITE_JOURS ?? 14) * JOUR_MS,
     // Taille maximale d'une sauvegarde (octets) et d'un message WebSocket.
@@ -23,4 +25,14 @@ export function lireConfig(env = process.env) {
     // Écriture de l'activité en base au plus une fois par minute et par compte.
     activiteMinMs: 60 * 1000,
   };
+}
+
+// Délais de la course raccourcis par des variables d'environnement (essais seulement) ; absentes : valeurs de courses.js.
+function reglagesCourse(env) {
+  const noms = { attenteMs: "COURSE_ATTENTE_S", delaiDepartMs: "COURSE_FEUX_S", tempsMinTourMs: "COURSE_TOUR_MIN_S", finMs: "COURSE_FIN_S" };
+  const r = {};
+  for (const [cle, variable] of Object.entries(noms)) {
+    if (env[variable] !== undefined && env[variable] !== "") r[cle] = Number(env[variable]) * 1000;
+  }
+  return r;
 }

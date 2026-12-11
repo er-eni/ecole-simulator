@@ -8,8 +8,9 @@ import { StockageMemoire } from "../src/stockage_memoire.js";
 import { Service } from "../src/service.js";
 import { demarrerServeur } from "../src/serveur.js";
 
-async function lancer(env = {}) {
+async function lancer(env = {}, course = {}) {
   const config = lireConfig({ PORT: "0", CODE_INVITATION: "sesame", MAX_COMPTES: "5", ...env });
+  config.course = course;
   const service = new Service(new StockageMemoire(), config);
   const serveur = await demarrerServeur({ config, service, journal: { error() {} } });
   return { serveur, url: `ws://127.0.0.1:${serveur.port}` };
@@ -297,6 +298,66 @@ test("pétanque à deux : défi, coups relayés, état des boules, résultat val
     const abandon = await alice.suivant();
     assert.deepEqual([abandon.t, abandon.abandon, abandon.annule, abandon.gagnant], ["petanque_fin_ok", true, false, 1], "Bob (équipe 0) part : Alice (équipe 1) gagne");
     alice.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("course : salle d'attente, départ commun, positions, classement du serveur", async () => {
+  const { serveur, url } = await lancer({}, { attenteMs: 300, delaiDepartMs: 200, tempsMinTourMs: 0, finMs: 800 });
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const alice = client(url);
+    await alice.ouvert;
+    alice.envoyer({ t: "inscription", nom: "Alice", mdp: "motdepasse", code: "sesame" });
+    await alice.suivant();
+    const bob = client(url);
+    await bob.ouvert;
+    bob.envoyer({ t: "inscription", nom: "Bob", mdp: "motdepasse", code: "sesame" });
+    await bob.suivant();
+
+    // Hors de la salle : positions ignorées, pas d'arrivée possible
+    alice.envoyer({ t: "course_arrivee" });
+    assert.equal((await alice.suivant()).code, "pas_de_course");
+
+    alice.envoyer({ t: "course_rejoindre" });
+    assert.deepEqual(await alice.suivant(), { t: "course_salle", noms: ["Alice"], depart_dans: -1 });
+    bob.envoyer({ t: "course_rejoindre" });
+    const salleB = await bob.suivant();
+    assert.deepEqual(salleB.noms, ["Alice", "Bob"]);
+    assert.ok(salleB.depart_dans >= 0 && salleB.depart_dans <= 300);
+
+    // Le départ est donné aux deux, avec la grille dans l'ordre d'arrivée
+    const departA = await alice.suivant();
+    const departA2 = departA.t === "course_depart" ? departA : await alice.suivantType("course_depart");
+    assert.deepEqual([departA2.tours, departA2.noms, departA2.dans], [3, ["Alice", "Bob"], 200]);
+    assert.equal((await bob.suivantType("course_depart")).noms[1], "Bob");
+
+    // Positions : Bob voit celle d'Alice (coordonnées du circuit)
+    alice.envoyer({ t: "course_pos", x: 3.456, z: -7, r: 1.2, v: "kart" });
+    let vue = [];
+    for (let i = 0; i < 10 && !vue.some((j) => j[0] === "Alice"); i++) vue = (await bob.suivantType("course_pos")).j;
+    assert.deepEqual(vue.find((j) => j[0] === "Alice"), ["Alice", 3.46, -7, 1.2, "kart"]);
+    alice.envoyer({ t: "course_pos", x: 500, z: 0, r: 0 });
+    assert.equal((await alice.suivantType("erreur")).code, "format");
+
+    // Arrivées : Bob d'abord, Alice ensuite ; le serveur annonce le classement
+    await pause(300);
+    bob.envoyer({ t: "course_arrivee" });
+    const okA = await alice.suivantType("course_arrivee_ok");
+    assert.deepEqual([okA.nom, okA.rang], ["Bob", 1]);
+    await pause(50);
+    alice.envoyer({ t: "course_arrivee" });
+    const fin = await bob.suivantType("course_fin");
+    assert.deepEqual(fin.classement.map((c) => [c.nom, c.rang]), [["Bob", 1], ["Alice", 2]]);
+    assert.ok(fin.classement[0].temps <= fin.classement[1].temps);
+
+    // La salle est libre : on peut la rejoindre de nouveau
+    alice.envoyer({ t: "course_rejoindre" });
+    assert.deepEqual((await alice.suivantType("course_salle")).noms, ["Alice"]);
+    alice.envoyer({ t: "course_quitter" });
+    alice.ws.close();
+    bob.ws.close();
   } finally {
     await serveur.arreter();
   }

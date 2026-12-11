@@ -18,6 +18,9 @@ var acceleration: float = Equilibrage.VOITURE_ACCELERATION
 var camera_recul: float = 7.0
 var camera_hauteur: float = 3.3
 
+## Gelée (feux de départ d'une course) : la voiture reste en place, le conducteur ne peut pas descendre.
+var gele: bool = false
+
 var _ignorer_interaction: bool = false
 
 
@@ -122,7 +125,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 16.0 * delta
 	var gaz := 0.0
 	var volant := 0.0
-	if en_conduite:
+	if en_conduite and not gele:
 		gaz = Input.get_axis("reculer", "avancer")
 		volant = Input.get_axis("droite", "gauche")
 		if volant == 0.0:
@@ -151,7 +154,7 @@ func _process(delta: float) -> void:
 	_placer_camera(1.0 - exp(-6.0 * delta))
 	if _ignorer_interaction:
 		_ignorer_interaction = Input.is_action_pressed("interagir") or Input.is_action_pressed("action_principale")
-	elif Input.is_action_just_pressed("interagir") and absf(vitesse) < 3.0:
+	elif Input.is_action_just_pressed("interagir") and absf(vitesse) < 3.0 and not gele:
 		arreter_conduite()
 
 

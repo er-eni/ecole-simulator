@@ -178,6 +178,13 @@ const ROUTE_LIMITE_X: float = 62.0
 ## Prix de l'école suivante = ce facteur x le prix de sa 2e salle (voir DonneesEcoles).
 const MONTEE_PRIX_FACTEUR: float = 2.0
 
+# --- Course à plusieurs sur le circuit (en ligne) ---
+## Prime des trois premiers (x3, x2, x1) : « secondes » de revenus, avec un minimum.
+## Pas de prime à moins de 3 pilotes (sinon deux comptes se la passeraient).
+const COURSE_PRIME_S: float = 60.0
+const COURSE_PRIME_MINI: float = 150.0
+const COURSE_PILOTES_PRIME_MINI: int = 3
+
 # --- Sauvegarde ---
 const AUTOSAVE_INTERVALLE_S: float = 30.0
 

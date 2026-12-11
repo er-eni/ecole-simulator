@@ -25,6 +25,23 @@ var _dernier: float = 0.0
 var _temps: Label
 var _fleche: Label3D
 
+# --- Course à plusieurs (en ligne) ---
+enum Phase { LIBRE, ATTENTE, FEUX, COURSE, ARRIVE, FINI }
+## Vrai pour la course à plusieurs : on rejoint la salle du serveur et on voit les autres voitures.
+var course: bool = false
+var _phase: Phase = Phase.LIBRE
+var _noms: Array[String] = []
+var _tours: int = 3
+var _tour: int = 0
+var _depart_dans: float = -1.0
+var _feux: float = 0.0
+var _chrono_course: float = 0.0
+var _flash: float = 0.0
+var _depuis_envoi: float = 0.0
+var _fantomes: Dictionary = {}   # nom -> {racine, cible, cap, id}
+var _statut: Label
+var _grand: Label
+
 
 func _ready() -> void:
 	position = Vector3(0.0, ALTITUDE, 0.0)
@@ -38,6 +55,8 @@ func _ready() -> void:
 	voiture.descendu.connect(func() -> void: termine.emit())
 	voiture.demarrer_conduite()
 	_construire_hud()
+	if course:
+		_rejoindre_course()
 
 
 ## Courbe lisse (Catmull-Rom) fermée passant par les points de contrôle.
@@ -147,6 +166,21 @@ func _construire_hud() -> void:
 	couche.add_child(cadre)
 	var colonne := VBoxContainer.new()
 	cadre.add_child(colonne)
+	_statut = StyleJeu.label("", 26, Palette.TEXTE, true)
+	_statut.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_statut.visible = course
+	_statut.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_statut.custom_minimum_size = Vector2(900, 0)
+	colonne.add_child(_statut)
+	_grand = StyleJeu.label("", 140, Palette.ACCENT, true)
+	_grand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_grand.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_grand.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_grand.offset_top = 120.0
+	_grand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grand.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.12, 0.95))
+	_grand.add_theme_constant_override("outline_size", 14)
+	couche.add_child(_grand)
 	_temps = StyleJeu.label("", 40, Palette.ACCENT, true)
 	_temps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	colonne.add_child(_temps)
@@ -156,23 +190,41 @@ func _construire_hud() -> void:
 	_afficher()
 
 
+func _exit_tree() -> void:
+	if course:
+		if Compte.course_message.is_connected(_sur_course):
+			Compte.course_message.disconnect(_sur_course)
+		Compte.envoyer_course(Protocole.message_course_quitter())
+
+
 func _physics_process(delta: float) -> void:
-	if voiture != null and voiture.en_conduite:
+	if course:
+		_avancer_course(delta)
+	if voiture != null and voiture.en_conduite and _phase != Phase.FEUX:
 		avancer(delta, voiture.global_position)
 
 
 func avancer(delta: float, position_voiture: Vector3) -> void:
 	if chrono.avancer(delta, position_voiture) == "arrivee":
-		_dernier = chrono.temps
-		var record := float(EtatJeu.statistiques.get("record_piste", 0.0))
-		if record <= 0.0 or _dernier < record:
-			EtatJeu.statistiques["record_piste"] = _dernier
 		chrono.prochaine = 0
+		if _phase == Phase.COURSE:
+			_tour_termine()
+		elif _phase == Phase.LIBRE or _phase == Phase.ATTENTE:
+			_dernier = chrono.temps
+			var record := float(EtatJeu.statistiques.get("record_piste", 0.0))
+			if record <= 0.0 or _dernier < record:
+				EtatJeu.statistiques["record_piste"] = _dernier
 	_fleche.position = chrono.portes[chrono.prochaine] + Vector3(0, 3.4, 0)
 	_afficher()
 
 
 func _afficher() -> void:
+	if _phase == Phase.COURSE:
+		_temps.text = Textes.t("course.tour", {"tour": mini(_tour + 1, _tours), "tours": _tours, "temps": "%.1f" % _chrono_course})
+		return
+	if _phase == Phase.FEUX or _phase == Phase.ARRIVE or _phase == Phase.FINI:
+		_temps.text = "%.1f s" % _chrono_course if _phase != Phase.FEUX else ""
+		return
 	var record := float(EtatJeu.statistiques.get("record_piste", 0.0))
 	var texte := Textes.t("piste.tour", {"temps": "%.1f" % chrono.temps}) if chrono.en_cours else Textes.t("piste.depart")
 	if _dernier > 0.0:
@@ -180,3 +232,176 @@ func _afficher() -> void:
 	if record > 0.0:
 		texte += "   ·   " + Textes.t("piste.record", {"temps": "%.1f" % record})
 	_temps.text = texte
+
+
+# ----- Course à plusieurs -----
+
+func _rejoindre_course() -> void:
+	_phase = Phase.ATTENTE
+	Compte.course_message.connect(_sur_course)
+	Compte.envoyer_course(Protocole.message_course_rejoindre())
+	_statut.text = Textes.t("course.attente")
+
+
+func _sur_course(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"course_salle":
+			if _phase == Phase.ATTENTE:
+				_noms = Protocole.lire_noms(m.get("noms"))
+				var ms: Variant = m.get("depart_dans")
+				_depart_dans = float(ms) / 1000.0 if (ms is float or ms is int) and float(ms) >= 0.0 else -1.0
+				_actualiser_statut()
+		"course_depart":
+			_demarrer_feux(m)
+		"course_pos":
+			_sur_positions(Protocole.lire_course_pos(m))
+		"course_arrivee_ok":
+			if str(m.get("nom", "")) == Compte.nom and _phase == Phase.COURSE:
+				_phase = Phase.ARRIVE
+				_statut.text = Textes.t("course.fini", {"rang": int(m.get("rang", 0))})
+		"course_fin":
+			_finir_course(Protocole.lire_classement(m.get("classement")))
+		"course_erreur":
+			_statut.text = Protocole.texte_erreur(str(m.get("code", "")))
+			if str(m.get("code", "")) == "course_en_cours" and _phase == Phase.ATTENTE:
+				termine.emit.call_deferred()
+
+
+func _actualiser_statut() -> void:
+	if _depart_dans >= 0.0:
+		_statut.text = Textes.t("course.depart_dans", {"secondes": ceili(_depart_dans), "noms": ", ".join(_noms)})
+	else:
+		_statut.text = Textes.t("course.attente")
+
+
+## Le serveur donne le départ : tout le monde est placé sur la grille et attend les feux.
+func _demarrer_feux(m: Dictionary) -> void:
+	if _phase != Phase.ATTENTE:
+		return
+	_noms = Protocole.lire_noms(m.get("noms"))
+	var n: Variant = m.get("tours")
+	_tours = clampi(int(n), 1, 20) if (n is float or n is int) else 3
+	var dans: Variant = m.get("dans")
+	_feux = float(dans) / 1000.0 if (dans is float or dans is int) else 4.0
+	_tour = 0
+	_chrono_course = 0.0
+	chrono.abandonner()
+	_phase = Phase.FEUX
+	var i := maxi(_noms.find(Compte.nom), 0)
+	var decalage := CourseEnLigne.place_grille(i)
+	var ligne := trace[INDICE_DEPART]
+	voiture.global_position = global_position + ligne + Vector3(decalage.x, 0.05, decalage.y)
+	voiture.rotation.y = PI * 0.5
+	voiture.velocity = Vector3.ZERO
+	voiture.vitesse = 0.0
+	voiture.gele = true
+	_statut.text = Textes.t("course.grille")
+
+
+func _avancer_course(delta: float) -> void:
+	_deplacer_fantomes(delta)
+	_flash = maxf(_flash - delta, 0.0)
+	match _phase:
+		Phase.ATTENTE:
+			if _depart_dans > 0.0:
+				_depart_dans = maxf(_depart_dans - delta, 0.0)
+				_actualiser_statut()
+		Phase.FEUX:
+			_feux -= delta
+			if _feux <= 0.0:
+				_phase = Phase.COURSE
+				voiture.gele = false
+				_flash = 1.5
+				_statut.text = ""
+			else:
+				_grand.text = str(ceili(_feux))
+		Phase.COURSE, Phase.ARRIVE:
+			_chrono_course += delta
+	_grand.text = Textes.t("course.partez") if _flash > 0.0 and _phase == Phase.COURSE \
+		else (str(ceili(_feux)) if _phase == Phase.FEUX else "")
+	_afficher()
+	_depuis_envoi += delta
+	if _depuis_envoi >= DonneesReseau.ENVOI_POSITION_S and voiture != null and voiture.en_conduite:
+		_depuis_envoi = 0.0
+		var p := voiture.global_position - global_position
+		Compte.envoyer_course(Protocole.message_course_pos(p.x, p.z, voiture.rotation.y, voiture.id))
+
+
+func _tour_termine() -> void:
+	_tour += 1
+	if _tour >= _tours:
+		_phase = Phase.ARRIVE
+		_statut.text = Textes.t("course.arrivee_envoi")
+		Compte.envoyer_course(Protocole.message_course_arrivee())
+
+
+## Classement final : prime du podium (si assez de pilotes), puis tout le monde peut rentrer.
+func _finir_course(classement: Array[Dictionary]) -> void:
+	if _phase == Phase.LIBRE or _phase == Phase.FINI:
+		return
+	_phase = Phase.FINI
+	voiture.gele = false
+	var lignes: Array[String] = []
+	for c: Dictionary in classement:
+		if int(c["rang"]) > 0:
+			lignes.append(Textes.t("course.ligne", {"rang": int(c["rang"]), "nom": str(c["nom"]), "temps": "%.1f" % float(c["temps"])}))
+		else:
+			lignes.append(Textes.t("course.pas_fini", {"nom": str(c["nom"])}))
+	var texte := Textes.t("course.classement", {"lignes": "  ·  ".join(lignes)})
+	var moi := CourseEnLigne.rang_de(classement, Compte.nom)
+	var prime := CourseEnLigne.prime(int(moi["rang"]), int(moi["arrives"]), Economie.revenu_de_base())
+	if prime > 0.0:
+		EtatJeu.ajouter_argent(prime)
+		EtatJeu.incrementer_stat("courses_podium")
+		texte += "\n" + Textes.t("course.prime", {"montant": FormatNombres.argent(prime)})
+	_statut.text = texte
+	for nom: String in _fantomes.keys():
+		(_fantomes[nom]["racine"] as Node3D).queue_free()
+	_fantomes.clear()
+
+
+# ----- Les autres voitures -----
+
+func _sur_positions(liste: Array[Dictionary]) -> void:
+	var presents: Dictionary = {}
+	for e: Dictionary in liste:
+		var nom := str(e["nom"])
+		if nom == Compte.nom:
+			continue
+		presents[nom] = true
+		var cible := Vector3(float(e["x"]), 0.05, float(e["z"]))
+		if not _fantomes.has(nom):
+			_fantomes[nom] = _creer_fantome(nom, cible, str(e["v"]))
+		var f: Dictionary = _fantomes[nom]
+		f["cible"] = cible
+		f["cap"] = float(e["r"])
+	for nom: String in _fantomes.keys():
+		if not presents.has(nom):
+			(_fantomes[nom]["racine"] as Node3D).queue_free()
+			_fantomes.erase(nom)
+
+
+func _creer_fantome(nom: String, position_depart: Vector3, id_voiture: String) -> Dictionary:
+	var racine := Node3D.new()
+	add_child(racine)
+	racine.position = position_depart
+	Voiture.apparence(racine, id_voiture if Equilibrage.VOITURES.has(id_voiture) else "kart")
+	var etiquette := _label(72, Palette.ACCENT)
+	etiquette.reparent(racine, false)
+	etiquette.text = nom
+	etiquette.pixel_size = 0.004
+	etiquette.position = Vector3(0, 2.4, 0)
+	return {"racine": racine, "cible": position_depart, "cap": 0.0}
+
+
+func _deplacer_fantomes(delta: float) -> void:
+	var poids := 1.0 - exp(-DonneesReseau.LISSAGE_DISTANT * delta)
+	for nom: String in _fantomes:
+		var f: Dictionary = _fantomes[nom]
+		var racine := f["racine"] as Node3D
+		var cible: Vector3 = f["cible"]
+		if racine.position.distance_to(cible) > DonneesReseau.SAUT_DISTANT_M:
+			racine.position = cible
+		else:
+			racine.position = racine.position.lerp(cible, poids)
+		racine.rotation.y = lerp_angle(racine.rotation.y, float(f["cap"]), poids)

@@ -110,12 +110,13 @@ func lancer_rond_point(examen: bool = true) -> void:
 	add_child(rond_point)
 
 
-## La piste d'essai, avec sa voiture ou un kart prêté.
-func aller_au_circuit() -> void:
+## La piste d'essai, avec sa voiture ou un kart prêté ; « course » : la course à plusieurs en ligne.
+func aller_au_circuit(course: bool = false) -> void:
 	if rond_point != null or circuit != null or joueur == null:
 		return
 	_suspendre_joueur()
 	circuit = Circuit.new()
+	circuit.course = course
 	if EtatJeu.garage.active != "":
 		circuit.id_voiture = EtatJeu.garage.active
 	circuit.termine.connect(quitter_circuit)

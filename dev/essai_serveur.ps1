@@ -10,6 +10,8 @@ if (-not (Test-Path (Join-Path $serveur "node_modules"))) {
     Push-Location $serveur; npm install --no-audit --no-fund | Out-Null; Pop-Location
 }
 $env:PORT = "8799"; $env:CODE_INVITATION = "essai"; $env:DATABASE_URL = ""; $env:ADMIN_NOM = "Testeur"
+# Course à plusieurs : délais raccourcis pour l'essai
+$env:COURSE_ATTENTE_S = "2"; $env:COURSE_FEUX_S = "2"; $env:COURSE_TOUR_MIN_S = "0"; $env:COURSE_FIN_S = "8"
 $processus = Start-Process -FilePath $node -ArgumentList "src/index.js" -WorkingDirectory $serveur -PassThru -WindowStyle Hidden
 try {
     for ($i = 0; $i -lt 50; $i++) {
