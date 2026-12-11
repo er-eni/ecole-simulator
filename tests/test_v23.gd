@@ -122,8 +122,13 @@ func test_modeles_se_construisent() -> void:
 	var m := ModelesMaisons._mesh_prisme(8.0, 6.0, 2.0)
 	verifier(m == ModelesMaisons._mesh_prisme(8.0, 6.0, 2.0), "maillage du toit en cache")
 	var normales: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
-	verifier_egal(normales.size(), 18, "6 triangles")
+	verifier_egal(normales.size(), 24, "8 triangles (pentes, pignons et dessous)")
 	verifier(normales[0].y > 0.0 and normales[0].z < 0.0, "pente avant : normale vers le haut et la route")
+	var dessous := 0
+	for n in normales:
+		if n.y < -0.99:
+			dessous += 1
+	verifier_egal(dessous, 6, "le dessous du toit est fermé (2 triangles)")
 
 
 func test_paliers_du_chantier() -> void:
@@ -131,3 +136,22 @@ func test_paliers_du_chantier() -> void:
 	verifier_egal(ChantierMaison.palier(1.0), ChantierMaison.PALIERS, "fin")
 	verifier_egal(ChantierMaison.palier(0.5), ChantierMaison.PALIERS / 2, "milieu")
 	verifier_egal(ChantierMaison.palier(2.0), ChantierMaison.PALIERS, "borné")
+
+func test_catalogue_et_chargement() -> void:
+	for cle in ["chargement.jeu", "chargement.ecole", "chargement.ligne", "chargement.patience", "reseau.reconnexion",
+			"maison.catalogue", "maison.confirmer_titre", "maison.confirmer_texte", "maison.confirmer_oui", "maison.confirmer_non"]:
+		verifier(Textes.t(cle) != cle, "texte " + cle)
+	verifier(Textes.t("maison.confirmer_texte", {"ancienne": "A", "nouvelle": "B", "prix": "1", "duree": "2"}).contains("A"), "la confirmation nomme l'ancienne maison")
+	for id in DonneesMaisons.IDS:
+		verifier(Textes.t("maison." + id + ".desc") != "maison." + id + ".desc", "description de " + id)
+	# Les contrôles d'attente se créent sans scène
+	var rouet := EcranChargement.rouet(40.0)
+	verifier_egal(rouet.custom_minimum_size, Vector2(40, 40), "rouet")
+	rouet.free()
+	var barre := EcranChargement.barre(300.0, 10.0)
+	verifier_egal(barre.custom_minimum_size, Vector2(300, 10), "barre d'attente")
+	barre.free()
+	verifier(not EcranChargement.plein_affiche() and not EcranChargement.bandeau_affiche(), "aucun écran d'attente au repos")
+	var apercu := ApercuMaison.new()
+	verifier_egal(apercu.custom_minimum_size, Vector2(ApercuMaison.TAILLE), "taille de la photo du catalogue")
+	apercu.free()

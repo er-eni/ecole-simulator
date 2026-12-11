@@ -84,6 +84,7 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `maison_construire`, `maisons_etat` diffusé à tous, `maison_ok` à l'acheteur) ; le jeu ne débite qu'à `maison_ok` (`Compte._sur_maison_ok`).
   `ReglesMaisons` (core/) : règles pures ; `MaisonsVille` pose les parcelles (rafraîchies chaque seconde), `ChantierMaison` montre le chantier par
   paliers, `ConstructeurMaisons` est le magasin, `FenetreConstructeur` son écran. Changer de maison démolit l'ancienne, sans remboursement.
+- Attentes (v0.24) : EcranChargement (ui/) : tout changement de scène lourd passe par EcranChargement.changer_scene (ou fficher puis masquer_apres_frames, appelé en fin de jeu.gd). Sur le web il double l'écran en HTML/CSS (animé par le navigateur même quand le jeu est bloqué). fficher_bandeau : reconnexion au serveur (Compte._sur_etat_reseau). jeu.gd._ready reste synchrone (outils et scénario l'instancient directement). Catalogue du constructeur : ApercuMaison (SubViewport 3D).
 - Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion

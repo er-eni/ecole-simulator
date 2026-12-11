@@ -15,6 +15,7 @@ var _etat: Label
 var _inscription: bool = false
 var _en_cours: bool = false
 var _formulaire_visible: bool = false
+var _visuel_attente: Control
 
 
 func _ready() -> void:
@@ -72,6 +73,9 @@ func _afficher_formulaire() -> void:
 	_etat = StyleJeu.label("", 24, Palette.DANGER)
 	_etat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_contenu.add_child(_etat)
+	_visuel_attente = _attente_visuelle()
+	_visuel_attente.visible = false
+	_contenu.add_child(_visuel_attente)
 	_bouton_valider = Button.new()
 	_bouton_valider.text = Textes.t("compte.creer") if _inscription else Textes.t("compte.connexion")
 	_bouton_valider.custom_minimum_size = Vector2(0, 68)
@@ -111,6 +115,7 @@ func _valider() -> void:
 		return
 	_en_cours = true
 	_bouton_valider.disabled = true
+	_visuel_attente.visible = true
 	_etat.text = Textes.t("compte.connexion_en_cours")
 	_etat.add_theme_color_override("font_color", Palette.TEXTE_DOUX)
 	if _inscription:
@@ -127,6 +132,20 @@ func _sur_erreur(code: String) -> void:
 	_etat.text = texte
 	_etat.add_theme_color_override("font_color", Palette.DANGER)
 	_bouton_valider.disabled = false
+	_visuel_attente.visible = false
+
+
+## Rouet et barre d'attente, centrés (connexion en cours).
+func _attente_visuelle() -> Control:
+	var colonne := VBoxContainer.new()
+	colonne.add_theme_constant_override("separation", 12)
+	var cr := CenterContainer.new()
+	cr.add_child(EcranChargement.rouet(64.0))
+	colonne.add_child(cr)
+	var cb := CenterContainer.new()
+	cb.add_child(EcranChargement.barre(420.0, 12.0))
+	colonne.add_child(cb)
+	return colonne
 
 
 func _sur_identifie() -> void:
@@ -139,6 +158,7 @@ func _afficher_attente() -> void:
 	_en_cours = true
 	_etat = StyleJeu.label(Textes.t("compte.connexion_en_cours"), 28, Palette.TEXTE_DOUX)
 	_contenu.add_child(_etat)
+	_contenu.add_child(_attente_visuelle())
 
 
 # --- Choix de la partie, une fois connecté ---
@@ -185,8 +205,13 @@ func _apercu() -> Dictionary:
 
 ## Charge la partie du compte (celle du serveur, sinon la copie locale) ou en crée une pour un compte neuf.
 func _rejoindre() -> void:
+	# L'écran de chargement est dessiné avant le gros du travail (lecture de la sauvegarde, construction du monde).
+	EcranChargement.afficher(get_tree(), "chargement.ligne")
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if not _apercu().is_empty():
 		if Sauvegarde.charger_compte() == "aucune":
+			EcranChargement.masquer(get_tree())
 			_etat.text = Textes.t("compte.erreur_chargement")
 			return
 	else:

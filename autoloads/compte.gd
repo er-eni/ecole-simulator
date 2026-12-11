@@ -275,6 +275,10 @@ func supprimer_joueur(p_nom: String) -> void:
 
 
 func _sur_etat_reseau(nouvel_etat: int) -> void:
+	# Connexion coupée pendant la partie (redémarrage du serveur, réseau) : un bandeau tourne jusqu'au retour.
+	if etat == Etat.CONNECTE and Reseau.voulu:
+		if nouvel_etat != Reseau.Etat.CONNECTE:
+			EcranChargement.afficher_bandeau(get_tree())
 	if nouvel_etat == Reseau.Etat.CONNECTE:
 		if not _en_attente.is_empty():
 			_envoyer_en_attente()
@@ -366,6 +370,7 @@ func _sur_bienvenue(m: Dictionary) -> void:
 	_ecrire_session()
 	Sauvegarde.utiliser_compte(nom)
 	_changer_etat(Etat.CONNECTE)
+	EcranChargement.masquer_bandeau()
 	if etait_connecte:
 		# Simple reprise après une coupure : on renvoie ce qui n'est pas parti.
 		if _a_envoyer:
@@ -453,4 +458,6 @@ func envoyer_sauvegarde(donnees: Dictionary, forcer: bool = false) -> void:
 func _changer_etat(nouvel_etat: int) -> void:
 	if etat != nouvel_etat:
 		etat = nouvel_etat
+		if etat != Etat.CONNECTE:
+			EcranChargement.masquer_bandeau()
 		etat_change.emit(etat)

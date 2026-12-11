@@ -488,6 +488,9 @@ static func _mesh_prisme(l: float, p: float, haut: float) -> ArrayMesh:
 	_tri(st, b, f, e, n_ar)
 	_tri(st, a, c, b, Vector3.LEFT)
 	_tri(st, d, e, f, Vector3.RIGHT)
+	# Dessous du toit (sinon on voit à travers le débord quand on passe devant la maison).
+	_tri(st, a, d, e, Vector3.DOWN)
+	_tri(st, a, e, b, Vector3.DOWN)
 	var m := st.commit()
 	_maillages[cle] = m
 	return m

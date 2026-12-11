@@ -16,8 +16,11 @@ var _etat: Label
 var _message: Label
 var _description: Label
 var _acheter: Button
+var _apercu: ApercuMaison
+var _catalogue_nom: Label
+var _catalogue_infos: Label
+var _dialogue: Control = null
 var _choix: int = -1
-var _a_confirmer: String = ""
 var _attente_s: float = 0.0
 var _depuis: float = 0.0
 
@@ -25,7 +28,7 @@ var _depuis: float = 0.0
 func construire() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	tree_exiting.connect(func() -> void: Input.mouse_mode = Parametres.mode_souris_jeu())
-	panneau.custom_minimum_size = Vector2(1180, 0)
+	panneau.custom_minimum_size = Vector2(1620, 0)
 	contenu.add_theme_constant_override("separation", 10)
 	titre(Textes.t("maison.titre"))
 	var entete := HBoxContainer.new()
@@ -55,12 +58,12 @@ func construire() -> void:
 	_acheter.focus_mode = Control.FOCUS_NONE
 	_acheter.pressed.connect(_acheter_parcelle)
 	gauche.add_child(_acheter)
-	# Droite : les dix maisons
-	var droite := VBoxContainer.new()
-	droite.add_theme_constant_override("separation", 5)
-	droite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	colonnes.add_child(droite)
-	droite.add_child(StyleJeu.label(Textes.t("maison.modeles_titre"), 20, Palette.ACCENT_2, true))
+	# Milieu : les dix maisons
+	var milieu := VBoxContainer.new()
+	milieu.add_theme_constant_override("separation", 5)
+	milieu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	colonnes.add_child(milieu)
+	milieu.add_child(StyleJeu.label(Textes.t("maison.modeles_titre"), 20, Palette.ACCENT_2, true))
 	for id in DonneesMaisons.IDS:
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -69,15 +72,35 @@ func construire() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_construire.bind(id))
 		b.mouse_entered.connect(_decrire.bind(id))
-		droite.add_child(b)
+		milieu.add_child(b)
 		_lignes[id] = b
-	_description = StyleJeu.label(Textes.t("maison.aide"), 18, Palette.TEXTE_DOUX)
+	var aide := StyleJeu.label(Textes.t("maison.aide"), 18, Palette.TEXTE_DOUX)
+	aide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	milieu.add_child(aide)
+	# Droite : le catalogue (la photo de la maison survolée)
+	var droite := VBoxContainer.new()
+	droite.add_theme_constant_override("separation", 6)
+	colonnes.add_child(droite)
+	droite.add_child(StyleJeu.label(Textes.t("maison.catalogue"), 20, Palette.ACCENT_2, true))
+	_apercu = ApercuMaison.new()
+	var cadre := PanelContainer.new()
+	cadre.add_theme_stylebox_override("panel", StyleJeu.boite(Color(0.08, 0.09, 0.15, 1.0), 10, 6, Palette.ACCENT))
+	cadre.add_child(_apercu)
+	droite.add_child(cadre)
+	_catalogue_nom = StyleJeu.label("", 26, Palette.ACCENT, true)
+	droite.add_child(_catalogue_nom)
+	_catalogue_infos = StyleJeu.label("", 20, Palette.ARGENT)
+	droite.add_child(_catalogue_infos)
+	_description = StyleJeu.label(Textes.t("maison.catalogue_survol"), 18, Palette.TEXTE_DOUX)
 	_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_description.custom_minimum_size = Vector2(0, 50)
+	_description.custom_minimum_size = Vector2(ApercuMaison.TAILLE.x, 0)
 	droite.add_child(_description)
 	_message = ligne(" ", 24, Palette.ACCENT_2)
 	Compte.maisons_changees.connect(_actualiser)
 	Compte.maison_message.connect(_sur_reponse)
+	# Le catalogue s'ouvre sur ma maison, sinon sur la première.
+	var actuelle := str(ReglesMaisons.etat_visuel(_entree(), Compte.heure_serveur_s())["maison"]) if not _entree().is_empty() else ""
+	_decrire(actuelle if actuelle != "" else DonneesMaisons.IDS[0])
 	_actualiser()
 
 
@@ -120,15 +143,79 @@ func _construire(id: String) -> void:
 		_dire(Textes.t("maison.refus." + refus), true)
 		return
 	var etat := ReglesMaisons.etat_visuel(_entree(), heure)
-	if str(etat["maison"]) != "" and _a_confirmer != id:
-		# Remplacer une maison la démolit : on demande de cliquer une seconde fois.
-		_a_confirmer = id
-		_dire(Textes.t("maison.remplacer_aide"), true)
-		_actualiser()
+	if str(etat["maison"]) != "":
+		# Remplacer une maison la démolit : une fenêtre demande d'abord confirmation.
+		_demander_confirmation(str(etat["maison"]), id)
 		return
-	_a_confirmer = ""
+	_lancer_construction(id)
+
+
+func _lancer_construction(id: String) -> void:
 	_attente_s = 3.0
 	Compte.construire_maison(id)
+
+
+## Fenêtre « Es-tu sûr ? » : changer de maison détruit l'ancienne sans remboursement.
+func _demander_confirmation(ancienne: String, nouvelle: String) -> void:
+	if _dialogue != null:
+		return
+	_dialogue = Control.new()
+	_dialogue.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dialogue.theme = StyleJeu.theme
+	add_child(_dialogue)
+	var fond := ColorRect.new()
+	fond.color = Color(0.03, 0.02, 0.07, 0.8)
+	fond.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fond.mouse_filter = Control.MOUSE_FILTER_STOP
+	_dialogue.add_child(fond)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue.add_child(centre)
+	var boite := PanelContainer.new()
+	boite.custom_minimum_size = Vector2(820, 0)
+	boite.add_theme_stylebox_override("panel", StyleJeu.boite(Palette.PANNEAU, 24, 28, Palette.DANGER))
+	centre.add_child(boite)
+	var colonne := VBoxContainer.new()
+	colonne.add_theme_constant_override("separation", 18)
+	boite.add_child(colonne)
+	var titre_dialogue := StyleJeu.label(Textes.t("maison.confirmer_titre"), 44, Palette.DANGER, true)
+	titre_dialogue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	colonne.add_child(titre_dialogue)
+	var texte := StyleJeu.label(Textes.t("maison.confirmer_texte", {
+		"ancienne": Textes.t("maison." + ancienne), "nouvelle": Textes.t("maison." + nouvelle),
+		"prix": FormatNombres.argent(DonneesMaisons.prix(nouvelle)), "duree": FormatNombres.duree(DonneesMaisons.duree_s(nouvelle))}), 26)
+	texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	colonne.add_child(texte)
+	var non := Button.new()
+	non.text = Textes.t("maison.confirmer_non")
+	non.custom_minimum_size = Vector2(0, 68)
+	non.pressed.connect(_fermer_dialogue)
+	colonne.add_child(non)
+	var oui := Button.new()
+	oui.text = Textes.t("maison.confirmer_oui")
+	oui.custom_minimum_size = Vector2(0, 52)
+	oui.add_theme_font_size_override("font_size", 22)
+	oui.add_theme_color_override("font_color", Palette.DANGER)
+	oui.pressed.connect(func() -> void:
+		_fermer_dialogue()
+		_lancer_construction(nouvelle))
+	colonne.add_child(oui)
+	non.grab_focus.call_deferred()
+
+
+func _fermer_dialogue() -> void:
+	if _dialogue != null:
+		_dialogue.queue_free()
+		_dialogue = null
+
+
+## Échap ferme d'abord la fenêtre de confirmation, puis le constructeur.
+func annuler() -> void:
+	if _dialogue != null:
+		_fermer_dialogue()
+		return
+	super.annuler()
 
 
 ## Réponse du serveur : succès (le jeu a déjà débité) ou refus.
@@ -152,7 +239,12 @@ func _dire(texte: String, erreur: bool) -> void:
 		secouer()
 
 
+## Catalogue : la photo (3D), le nom, le prix, la durée et la description de la maison « id ».
 func _decrire(id: String) -> void:
+	_apercu.montrer(id)
+	_catalogue_nom.text = Textes.t("maison." + id)
+	_catalogue_infos.text = Textes.t("maison.catalogue_prix", {"prix": FormatNombres.argent(DonneesMaisons.prix(id))}) \
+		+ "  ·  " + Textes.t("maison.catalogue_duree", {"duree": FormatNombres.duree(DonneesMaisons.duree_s(id))})
 	_description.text = Textes.t("maison.%s.desc" % id)
 
 
@@ -184,7 +276,7 @@ func _actualiser() -> void:
 		if _choix >= 0:
 			_acheter.text = Textes.t("maison.parcelle_libre", {"numero": _choix + 1}) + " : " + FormatNombres.argent(DonneesMaisons.prix_parcelle())
 		else:
-			_acheter.text = Textes.t("maison.parcelle_titre", {"prix": FormatNombres.argent(DonneesMaisons.prix_parcelle())})
+			_acheter.text = Textes.t("maison.parcelle_choisir")
 		_acheter.disabled = _choix < 0
 		_acheter.modulate.a = 1.0 if argent >= DonneesMaisons.prix_parcelle() else 0.55
 	# Liste des maisons
@@ -193,8 +285,6 @@ func _actualiser() -> void:
 		var refus := ReglesMaisons.refus_construction(argent, Compte.maisons, Compte.nom, id, heure)
 		var present := str(etat.get("maison", "")) == id
 		var verbe := Textes.t("maison.deja") if present else (Textes.t("maison.remplacer") if str(etat.get("maison", "")) != "" else Textes.t("maison.construire"))
-		if _a_confirmer == id and refus == "":
-			verbe = Textes.t("maison.remplacer") + " ?"
 		b.text = Textes.t("maison.ligne", {"nom": Textes.t("maison." + id), "prix": FormatNombres.argent_compact(DonneesMaisons.prix(id)),
 			"duree": FormatNombres.duree(DonneesMaisons.duree_s(id))}) + "   [" + verbe + "]"
 		b.modulate.a = 1.0 if refus == "" else 0.5

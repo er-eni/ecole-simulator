@@ -160,7 +160,7 @@ func _sur_bout_de_route(sens: int) -> void:
 	if preparer_voyage(sens):
 		voiture.set_physics_process(false)
 		Sauvegarde.sauvegarder()
-		get_tree().change_scene_to_file.call_deferred("res://jeu/jeu.tscn")
+		EcranChargement.changer_scene(get_tree(), "res://jeu/jeu.tscn", "chargement.ecole")
 	elif not _fin_signalee:
 		_fin_signalee = true
 		Effets.nombre_flottant(get_parent() as Node3D, voiture.global_position + Vector3(0, 2.5, 0), Textes.t("route.fin"),

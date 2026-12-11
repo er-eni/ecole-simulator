@@ -6,7 +6,9 @@ extends Node
 ##   [--admin] : avec --monde, panneau de l'administrateur ouvert (joueurs fictifs)
 ##   [--monde=3] : simule une partie en ligne sur la parcelle 3 (panneaux et joueurs fictifs, sans serveur)
 ##   [--maisons=0:petite,1:palace,2:~chateau:0.5] : avec --monde, parcelles de maison achetées (« ~ » : chantier à 50 %)
-##   [--boutique=constructeur] : la fenêtre du constructeur de maisons
+##   [--boutique=constructeur] : la fenêtre du constructeur de maisons ([--survol=palace] : maison du catalogue,
+##     [--confirmer=petite:palace] : fenêtre « Es-tu sûr ? »)
+##   [--chargement] : l'écran de chargement plein écran
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
@@ -116,6 +118,8 @@ func _ready() -> void:
 				(n as PanneauAdmin).visible = true
 				(n as PanneauAdmin)._choisi = "Chloe"
 				(n as PanneauAdmin)._reconstruire()
+	if args.has("chargement"):
+		EcranChargement.afficher(get_tree(), "chargement.ecole")
 	if args.has("montee"):
 		await get_tree().process_frame
 		var fm := FenetreMontee.new()
@@ -147,6 +151,14 @@ func _ready() -> void:
 				q.ouvrir_circuits()
 			"constructeur":
 				q.ouvrir_constructeur()
+				await get_tree().process_frame
+				var fc: FenetreConstructeur = scene.get("ecole").get("_mini_jeu")
+				if args.has("survol"):
+					fc._decrire(str(args["survol"]))
+				if args.has("confirmer"):
+					# « ancienne:nouvelle » : la fenêtre « Es-tu sûr ? »
+					var duo := str(args["confirmer"]).split(":")
+					fc._demander_confirmation(duo[0], duo[1])
 			"flan":
 				q.ouvrir_vitrine()
 				await get_tree().process_frame

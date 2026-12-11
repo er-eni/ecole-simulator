@@ -42,6 +42,9 @@ func _ready() -> void:
 	colonne.add_theme_constant_override("separation", 18)
 	cadre.add_child(colonne)
 	colonne.add_child(StyleJeu.label(Textes.t("maj.titre"), 44, Palette.ACCENT, true))
+	var cr := CenterContainer.new()
+	cr.add_child(EcranChargement.rouet(72.0))
+	colonne.add_child(cr)
 	_texte = StyleJeu.label("", 26)
 	_texte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	colonne.add_child(_texte)

@@ -70,6 +70,8 @@ func _ready() -> void:
 	capturer_souris()
 	# Windows peut refuser la capture si la fenêtre n'a pas encore le focus : on réessaie.
 	get_tree().create_timer(0.5).timeout.connect(capturer_souris)
+	# Retire l'écran de chargement une fois la scène dessinée (sans effet s'il n'y en a pas).
+	EcranChargement.masquer_apres_frames(get_tree())
 
 
 ## (Re)capture la souris pour la vue à la première personne, sauf si une interface est ouverte.

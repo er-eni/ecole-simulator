@@ -36,4 +36,4 @@ func appliquer(ordre: Dictionary) -> void:
 		_recharge = true
 		joueur.controles_actifs = false
 		await get_tree().create_timer(DELAI_RECHARGEMENT_S).timeout
-		get_tree().change_scene_to_file("res://jeu/jeu.tscn")
+		EcranChargement.changer_scene(get_tree(), "res://jeu/jeu.tscn", "chargement.ecole")

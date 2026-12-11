@@ -59,4 +59,4 @@ func _sur_acceptee(ville: String) -> void:
 		Textes.t("montee.bienvenue", {"ville": str(DonneesEcoles.ECOLES[ville]["nom"])}), Palette.ARGENT, 72)
 	Sauvegarde.sauvegarder()
 	await get_tree().create_timer(DELAI_RECHARGEMENT_S).timeout
-	get_tree().change_scene_to_file("res://jeu/jeu.tscn")
+	EcranChargement.changer_scene(get_tree(), "res://jeu/jeu.tscn", "chargement.ecole")

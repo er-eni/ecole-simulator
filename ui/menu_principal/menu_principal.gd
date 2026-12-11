@@ -153,11 +153,11 @@ func _date_fr(iso: String) -> String:
 
 func _continuer(emplacement: int) -> void:
 	if Sauvegarde.charger(emplacement):
-		get_tree().change_scene_to_file(SCENE_JEU)
+		EcranChargement.changer_scene(get_tree(), SCENE_JEU)
 	else:
 		_lbl_erreur.text = Textes.t("menu.erreur_chargement")
 
 
 func _nouvelle_partie(emplacement: int) -> void:
 	Sauvegarde.nouvelle_partie(emplacement)
-	get_tree().change_scene_to_file(SCENE_JEU)
+	EcranChargement.changer_scene(get_tree(), SCENE_JEU)
