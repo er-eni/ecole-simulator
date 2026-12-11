@@ -58,10 +58,12 @@ export class Service {
     return this._exclusif(async () => {
       if ((await this.stockage.compter()) >= this.config.maxComptes) throw new ErreurJeu("complet");
       if (await this.stockage.trouverParCle(cleNom(nom))) throw new ErreurJeu("nom_pris");
+      const parcelle = await this._parcelleLibre();
+      if (parcelle === null) throw new ErreurJeu("complet");
       let compte;
       try {
         compte = await this.stockage.creer({
-          cle: cleNom(nom), nom, mdpHash, jetonHash: empreinteJeton(jeton), estAdmin: false, maintenant: this.horloge(),
+          cle: cleNom(nom), nom, mdpHash, jetonHash: empreinteJeton(jeton), estAdmin: false, maintenant: this.horloge(), parcelle,
         });
       } catch (erreur) {
         if (erreur?.code === "23505") throw new ErreurJeu("nom_pris"); // doublon détecté par Postgres
@@ -98,6 +100,7 @@ export class Service {
     const maintenant = this.horloge();
     await this.stockage.majActivite(compte.id, maintenant);
     compte.activite = maintenant;
+    await this.assurerParcelle(compte);
     return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
   }
 
@@ -112,7 +115,37 @@ export class Service {
     const maintenant = this.horloge();
     await this.stockage.majActivite(compte.id, maintenant);
     compte.activite = maintenant;
+    await this.assurerParcelle(compte);
     return { compte, jeton, sauvegarde: await this.lireSauvegarde(compte.id) };
+  }
+
+  // Première parcelle libre (0 à maxComptes - 1), ou null s'il n'en reste pas. À appeler sous verrou.
+  async _parcelleLibre() {
+    const prises = new Set((await this.stockage.lister()).map((c) => c.parcelle));
+    for (let p = 0; p < this.config.maxComptes; p++) {
+      if (!prises.has(p)) return p;
+    }
+    return null;
+  }
+
+  // Les comptes créés avant les parcelles (v0.14) en reçoivent une à leur prochaine connexion.
+  async assurerParcelle(compte) {
+    if (compte.parcelle != null || compte.estAdmin) return;
+    await this._exclusif(async () => {
+      const parcelle = await this._parcelleLibre();
+      if (parcelle === null) return;
+      await this.stockage.majParcelle(compte.id, parcelle);
+      compte.parcelle = parcelle;
+    });
+  }
+
+  // Un panneau par parcelle occupée : [{ p, nom, ecole }].
+  async listerParcelles() {
+    const comptes = await this.stockage.lister();
+    return comptes
+      .filter((c) => c.parcelle != null)
+      .map((c) => ({ p: c.parcelle, nom: c.nom, ecole: c.ecole }))
+      .sort((a, b) => a.p - b.p);
   }
 
   async lireSauvegarde(idCompte) {
@@ -133,6 +166,12 @@ export class Service {
     if (Buffer.byteLength(texte) > this.config.tailleMaxSauvegarde) throw new ErreurJeu("trop_gros");
     const maintenant = this.horloge();
     await this.stockage.ecrireSauvegarde(compte.id, texte, maintenant);
+    // L'école actuelle (visible sur le panneau de la parcelle) est lue dans la sauvegarde.
+    const ecole = donnees.etat.ecole_actuelle;
+    if (typeof ecole === "string" && /^[a-z]{1,20}$/.test(ecole) && ecole !== compte.ecole) {
+      await this.stockage.majEcole(compte.id, ecole);
+      compte.ecole = ecole;
+    }
     if (maintenant - compte.activite >= this.config.activiteMinMs) {
       await this.stockage.majActivite(compte.id, maintenant);
       compte.activite = maintenant;

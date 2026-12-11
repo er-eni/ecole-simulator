@@ -14,6 +14,8 @@ function versCompte(ligne) {
     estAdmin: ligne.est_admin,
     cree: Number(ligne.cree),
     activite: Number(ligne.activite),
+    parcelle: ligne.parcelle ?? null,
+    ecole: ligne.ecole ?? null,
   };
 }
 
@@ -35,6 +37,9 @@ export class StockagePg {
         cree        BIGINT NOT NULL,
         activite    BIGINT NOT NULL
       );
+      ALTER TABLE comptes ADD COLUMN IF NOT EXISTS parcelle INTEGER;
+      ALTER TABLE comptes ADD COLUMN IF NOT EXISTS ecole TEXT;
+      CREATE UNIQUE INDEX IF NOT EXISTS comptes_parcelle ON comptes (parcelle) WHERE parcelle IS NOT NULL;
       CREATE INDEX IF NOT EXISTS comptes_jeton ON comptes (jeton_hash);
       CREATE TABLE IF NOT EXISTS sauvegardes (
         compte_id   INTEGER PRIMARY KEY REFERENCES comptes(id) ON DELETE CASCADE,
@@ -59,13 +64,26 @@ export class StockagePg {
     return versCompte(r.rows[0]);
   }
 
-  async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant }) {
+  async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant, parcelle = null }) {
     const r = await this.pool.query(
-      `INSERT INTO comptes (cle, nom, mdp_hash, jeton_hash, est_admin, cree, activite)
-       VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *`,
-      [cle, nom, mdpHash, jetonHash, !!estAdmin, maintenant],
+      `INSERT INTO comptes (cle, nom, mdp_hash, jeton_hash, est_admin, cree, activite, parcelle)
+       VALUES ($1, $2, $3, $4, $5, $6, $6, $7) RETURNING *`,
+      [cle, nom, mdpHash, jetonHash, !!estAdmin, maintenant, parcelle],
     );
     return versCompte(r.rows[0]);
+  }
+
+  async lister() {
+    const r = await this.pool.query("SELECT * FROM comptes ORDER BY id");
+    return r.rows.map(versCompte);
+  }
+
+  async majParcelle(id, parcelle) {
+    await this.pool.query("UPDATE comptes SET parcelle = $2 WHERE id = $1", [id, parcelle]);
+  }
+
+  async majEcole(id, ecole) {
+    await this.pool.query("UPDATE comptes SET ecole = $2 WHERE id = $1", [id, ecole]);
   }
 
   async majJeton(id, jetonHash) {

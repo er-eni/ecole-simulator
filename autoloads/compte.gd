@@ -13,6 +13,10 @@ signal erreur(code: String)
 ## Le compte a été déconnecté de force (autre session, compte supprimé…).
 signal deconnecte(raison: String)
 signal sauvegarde_confirmee
+## Les panneaux des parcelles ont changé (arrivée, départ, nouvelle école).
+signal parcelles_changees
+## Positions des autres joueurs (voir Protocole.lire_joueurs).
+signal joueurs_recus(liste: Array)
 
 var etat: int = Etat.DECONNECTE
 var nom: String = ""
@@ -20,6 +24,9 @@ var jeton: String = ""
 ## Sauvegarde reçue du serveur à la dernière identification ({} si le compte n'en a pas).
 var sauvegarde_serveur: Dictionary = {}
 var inactivite_jours: int = 14
+## Numéro de ma parcelle (-1 : pas de parcelle) et panneaux de toutes les parcelles occupées.
+var parcelle: int = -1
+var parcelles: Array[Dictionary] = []
 ## Message à montrer sur le menu principal après une déconnexion forcée.
 var message_menu: String = ""
 
@@ -59,6 +66,11 @@ func _ecrire_session() -> void:
 		c.set_value("compte", "nom", nom)
 		c.set_value("compte", "jeton", jeton)
 	c.save(DonneesReseau.FICHIER_SESSION)
+
+
+## Vrai quand la partie se joue en ligne, sur ma parcelle de la carte partagée.
+func en_ligne_actif() -> bool:
+	return etat == Etat.CONNECTE and parcelle >= 0
 
 
 func nom_memorise() -> String:
@@ -104,12 +116,18 @@ func deconnecter() -> void:
 	nom = ""
 	jeton = ""
 	sauvegarde_serveur = {}
+	_oublier_monde()
 	_en_attente = {}
 	_a_envoyer = false
 	_ecrire_session()
 	Reseau.arreter()
 	Sauvegarde.utiliser_compte("")
 	_changer_etat(Etat.DECONNECTE)
+
+
+func _oublier_monde() -> void:
+	parcelle = -1
+	parcelles = []
 
 
 func _sur_etat_reseau(nouvel_etat: int) -> void:
@@ -139,6 +157,11 @@ func _sur_message(m: Dictionary) -> void:
 			sauvegarde_confirmee.emit()
 		"deconnecte":
 			_deconnexion_forcee(str(m.get("raison", "")))
+		"parcelles":
+			parcelles = Protocole.lire_parcelles(m)
+			parcelles_changees.emit()
+		"joueurs":
+			joueurs_recus.emit(Protocole.lire_joueurs(m))
 
 
 func _sur_bienvenue(m: Dictionary) -> void:
@@ -146,6 +169,7 @@ func _sur_bienvenue(m: Dictionary) -> void:
 	nom = str(m.get("nom", ""))
 	jeton = str(m.get("jeton", ""))
 	inactivite_jours = int(m.get("inactivite_jours", 14))
+	parcelle = int(m.get("parcelle", -1))
 	var s: Variant = m.get("sauvegarde")
 	sauvegarde_serveur = s if s is Dictionary else {}
 	_ecrire_session()
@@ -184,6 +208,7 @@ func _deconnexion_forcee(raison: String) -> void:
 	nom = ""
 	jeton = ""
 	sauvegarde_serveur = {}
+	_oublier_monde()
 	_a_envoyer = false
 	_ecrire_session()
 	Reseau.arreter()

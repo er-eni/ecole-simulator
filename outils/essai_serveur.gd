@@ -2,7 +2,7 @@ extends Node
 ## Essai de bout en bout du mode en ligne : un vrai serveur local, les vrais autoloads Reseau et Compte.
 ## Lancé par dev/essai_serveur.ps1 (qui démarre le serveur sur le port 8799 avec le code « essai »).
 ## Étapes : inscription, sauvegarde en ligne, reconnexion avec relecture depuis le serveur,
-## mauvais mot de passe, reprise de session après une coupure.
+## mauvais mot de passe, reprise de session après une coupure, présence d'un second joueur.
 
 const NOM := "Testeur"
 const MDP := "motdepasse"
@@ -52,6 +52,7 @@ func _lancer() -> void:
 	_verifier(Compte.etat == Compte.Etat.CONNECTE and Compte.nom == NOM, "compte connecté sous le bon nom")
 	_verifier(Compte.sauvegarde_serveur.is_empty(), "un compte neuf n'a pas de sauvegarde")
 	_verifier(Compte.jeton != "", "un jeton de session a été reçu")
+	_verifier(Compte.parcelle == 0 and Compte.en_ligne_actif(), "première parcelle attribuée")
 
 	# 2. Partie et sauvegarde en ligne
 	Sauvegarde.nouvelle_partie(1)
@@ -93,6 +94,75 @@ func _lancer() -> void:
 	_verifier(await _attendre(Compte.sauvegarde_confirmee, 10.0), "sauvegarde acceptée après la reprise de session")
 	_verifier(Compte.etat == Compte.Etat.CONNECTE and Compte.jeton == jeton, "toujours connecté avec le même jeton")
 
+	# 6. Présence : un second joueur arrive, prend la parcelle suivante et se déplace
+	await _essai_presence()
+
 	Compte.deconnecter()
 	print("ESSAI SERVEUR OK" if _echecs == 0 else "ESSAI SERVEUR : %d échec(s)" % _echecs)
 	get_tree().quit(0 if _echecs == 0 else 1)
+
+
+## Un second client (WebSocket brut) s'inscrit, bouge, puis part : le vrai client doit tout voir.
+func _essai_presence() -> void:
+	var autre := WebSocketPeer.new()
+	autre.connect_to_url(Reseau.url)
+	var bienvenue := await _lire_jusqu(autre, "bienvenue", true)
+	# (le premier message envoyé est l'inscription ; _lire_jusqu l'envoie dès que la connexion est ouverte)
+	_verifier(not bienvenue.is_empty() and int(bienvenue.get("parcelle", -1)) == 1, "le second joueur reçoit la parcelle 1")
+
+	var vus := {"liste": []}
+	var cb := func(liste: Array) -> void: vus["liste"] = liste
+	Compte.joueurs_recus.connect(cb)
+	autre.send_text(JSON.stringify(Protocole.message_position(150.0, 0.0, 12.0, 0.5, "")))
+	var delai := 0.0
+	while vus["liste"].is_empty() and delai < 8.0:
+		autre.poll()
+		await get_tree().process_frame
+		delai += get_process_delta_time()
+	Compte.joueurs_recus.disconnect(cb)
+	var trouve := false
+	for j: Dictionary in vus["liste"]:
+		if j["nom"] == "Compagnon" and j["parcelle"] == 1 and is_equal_approx(float(j["x"]), 150.0) and is_equal_approx(float(j["z"]), 12.0):
+			trouve = true
+	_verifier(trouve, "la position du second joueur est reçue (%s)" % [vus["liste"]])
+
+	var noms_en_ligne: Array[String] = []
+	for p: Dictionary in Compte.parcelles:
+		if p["en_ligne"]:
+			noms_en_ligne.append(p["nom"])
+	_verifier(noms_en_ligne.has("Compagnon") and noms_en_ligne.has(NOM), "les deux panneaux sont en ligne (%s)" % [noms_en_ligne])
+
+	var change := {"ok": false}
+	var cb_parcelles := func() -> void: change["ok"] = true
+	Compte.parcelles_changees.connect(cb_parcelles)
+	autre.close()
+	delai = 0.0
+	while not change["ok"] and delai < 10.0:
+		autre.poll()   # la fermeture ne part que si on continue de servir le client brut
+		await get_tree().process_frame
+		delai += get_process_delta_time()
+	Compte.parcelles_changees.disconnect(cb_parcelles)
+	_verifier(change["ok"], "le départ du second joueur est signalé")
+	var hors_ligne := false
+	for p: Dictionary in Compte.parcelles:
+		if p["nom"] == "Compagnon" and not p["en_ligne"]:
+			hors_ligne = true
+	_verifier(hors_ligne, "son panneau passe hors ligne")
+
+
+## Lit les messages d'un client brut jusqu'à en trouver un du type voulu (le premier appel s'inscrit).
+func _lire_jusqu(ws: WebSocketPeer, type: String, inscrire: bool = false) -> Dictionary:
+	var ecoule := 0.0
+	var envoye := not inscrire
+	while ecoule < 20.0:
+		ws.poll()
+		if not envoye and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			ws.send_text(JSON.stringify(Protocole.message_inscription("Compagnon", MDP, CODE)))
+			envoye = true
+		while ws.get_available_packet_count() > 0:
+			var m: Variant = JSON.parse_string(ws.get_packet().get_string_from_utf8())
+			if m is Dictionary and m.get("t", "") == type:
+				return m
+		await get_tree().process_frame
+		ecoule += get_process_delta_time()
+	return {}

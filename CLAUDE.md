@@ -46,6 +46,9 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `Protocole` (core/, messages et règles purs), `Reseau` (WebSocket), `Compte` (identification, jeton de
   session, envoi de la sauvegarde), `ui/compte/ecran_compte.gd`. Les règles de `serveur/src/validation.js`
   et de `DonneesReseau` doivent rester identiques (un test le vérifie).
+- Carte partagée (en ligne) : `MondeJeu` (core/) garde ma parcelle à x = 0 et décale les autres de
+  `DonneesReseau.PAS_PARCELLE` ; `MondePartage` (jeu/monde/) affiche les autres parcelles et joueurs et envoie
+  ma position. Positions réseau en coordonnées « monde » (`MondeJeu.vers_monde`). Solo : `MondeJeu.regler_solo()`.
 - Interaction : `Interactif` (Area3D, couche 3) + `verificateur` (Callable → raison du refus).
 - Couches physiques : 1 monde, 2 joueur, 3 interaction, 4 personnages.
 - Une école = un `ModeleEcole` (core/, logique pure + signaux) observé par sa scène 3D

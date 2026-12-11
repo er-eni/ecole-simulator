@@ -1,0 +1,59 @@
+// Présence en ligne : où sont les joueurs connectés sur la carte partagée.
+// Logique pure (sans réseau) : le serveur envoie régulièrement l'instantané à tous.
+//
+// Un joueur est décrit par { nom, parcelle, x, y, z, r, v } :
+//   x est l'abscisse dans le MONDE (x local + parcelle * 100), r le cap en radians, v l'id de la voiture
+//   conduite ("" à pied).
+
+// Limites du monde (mètres) : au-delà, la position est refusée (client truqué ou erreur).
+const X_MIN = -300;
+const X_MAX = 1300;
+const Y_MIN = -10;
+const Y_MAX = 60;
+const Z_MIN = -80;
+const Z_MAX = 120;
+
+function nombre(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+export class Presence {
+  constructor() {
+    this.joueurs = new Map(); // id du compte -> joueur
+    this.sale = false; // vrai si l'instantané a changé depuis le dernier envoi
+  }
+
+  // Met à jour la position d'un joueur. Renvoie faux (et ne change rien) si le message est invalide.
+  placer(compte, m) {
+    if (compte.parcelle == null) return false;
+    if (!nombre(m.x) || !nombre(m.y) || !nombre(m.z) || !nombre(m.r)) return false;
+    if (m.x < X_MIN || m.x > X_MAX || m.y < Y_MIN || m.y > Y_MAX || m.z < Z_MIN || m.z > Z_MAX) return false;
+    const v = typeof m.v === "string" && /^[a-z0-9_]{0,24}$/.test(m.v) ? m.v : "";
+    this.joueurs.set(compte.id, {
+      nom: compte.nom,
+      parcelle: compte.parcelle,
+      x: Math.round(m.x * 100) / 100,
+      y: Math.round(m.y * 10) / 10,
+      z: Math.round(m.z * 100) / 100,
+      r: Math.round((m.r % (2 * Math.PI)) * 100) / 100,
+      v,
+    });
+    this.sale = true;
+    return true;
+  }
+
+  retirer(idCompte) {
+    if (this.joueurs.delete(idCompte)) this.sale = true;
+  }
+
+  // Noms des joueurs connectés.
+  enLigne() {
+    return new Set([...this.joueurs.values()].map((j) => j.nom));
+  }
+
+  // Message prêt à envoyer à tous ; tableaux courts pour économiser la bande passante.
+  instantane() {
+    this.sale = false;
+    return { t: "joueurs", j: [...this.joueurs.values()].map((j) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v]) };
+  }
+}

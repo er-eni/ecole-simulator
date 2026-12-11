@@ -15,27 +15,35 @@ async function lancer() {
   return { serveur, url: `ws://127.0.0.1:${serveur.port}` };
 }
 
-// Client de test : file d'attente des messages reçus.
+// Client de test : file d'attente des messages reçus. « suivant » ignore les messages de présence
+// (parcelles, joueurs), « suivantType » les attend.
 function client(url) {
   const ws = new WebSocket(url);
   const recus = [];
   const attentes = [];
   ws.on("message", (brut) => {
     const m = JSON.parse(brut.toString());
-    const a = attentes.shift();
-    if (a) a(m);
+    const i = attentes.findIndex((a) => a.filtre(m));
+    if (i >= 0) attentes.splice(i, 1)[0].resolve(m);
     else recus.push(m);
   });
   const ouvert = new Promise((resolve) => ws.on("open", resolve));
+  const prendre = (filtre) =>
+    new Promise((resolve) => {
+      const i = recus.findIndex(filtre);
+      if (i >= 0) resolve(recus.splice(i, 1)[0]);
+      else attentes.push({ filtre, resolve });
+    });
+  const presence = (m) => m.t === "parcelles" || m.t === "joueurs";
   return {
     ws,
     ouvert,
     envoyer: (m) => ws.send(JSON.stringify(m)),
-    suivant: () => new Promise((resolve) => (recus.length ? resolve(recus.shift()) : attentes.push(resolve))),
+    suivant: () => prendre((m) => !presence(m)),
+    suivantType: (type) => prendre((m) => m.t === type),
     ferme: new Promise((resolve) => ws.on("close", resolve)),
   };
 }
-
 test("inscription, sauvegarde, reconnexion par mot de passe puis par jeton", async () => {
   const { serveur, url } = await lancer();
   try {
@@ -115,6 +123,49 @@ test("la page de santé répond", async () => {
   try {
     const r = await fetch(url.replace("ws://", "http://") + "/sante");
     assert.equal(r.status, 200);
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+
+test("présence : parcelles annoncées, positions diffusées à tous, départ signalé", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = client(url);
+    await a.ouvert;
+    a.envoyer({ t: "inscription", nom: "Alice", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await a.suivant()).parcelle, 0);
+    const parcellesA = await a.suivantType("parcelles");
+    assert.equal(parcellesA.liste.length, 1);
+    assert.equal(parcellesA.liste[0].en_ligne, true);
+
+    const b = client(url);
+    await b.ouvert;
+    b.envoyer({ t: "inscription", nom: "Bob", mdp: "motdepasse", code: "sesame" });
+    assert.equal((await b.suivant()).parcelle, 1);
+    const parcellesB = await b.suivantType("parcelles");
+    assert.deepEqual(parcellesB.liste.map((l) => [l.p, l.nom]), [[0, "Alice"], [1, "Bob"]]);
+    assert.equal((await a.suivantType("parcelles")).liste.length, 2, "Alice voit l'arrivée de Bob");
+
+    // Bob se déplace : Alice reçoit sa position, arrondie, avec sa parcelle.
+    b.envoyer({ t: "position", x: 101.234, y: 0.05, z: 12, r: 1.5, v: "" });
+    const joueurs = await a.suivantType("joueurs");
+    assert.deepEqual(joueurs.j[0], ["Bob", 1, 101.23, 0.1, 12, 1.5, ""]);
+
+    // Une position hors du monde ou truquée est ignorée ; une voiture au nom bizarre est effacée.
+    b.envoyer({ t: "position", x: 99999, y: 0, z: 0, r: 0 });
+    b.envoyer({ t: "position", x: "abc", y: 0, z: 0, r: 0 });
+    b.envoyer({ t: "position", x: 102, y: 0, z: 12, r: 0, v: "<b>" });
+    const apres = await a.suivantType("joueurs");
+    assert.deepEqual(apres.j[0].slice(0, 3), ["Bob", 1, 102]);
+    assert.equal(apres.j[0][6], "");
+
+    // Bob part : le panneau de sa parcelle passe « hors ligne ».
+    b.ws.close();
+    const depart = await a.suivantType("parcelles");
+    assert.equal(depart.liste.find((l) => l.nom === "Bob").en_ligne, false);
+    a.ws.close();
   } finally {
     await serveur.arreter();
   }

@@ -36,6 +36,51 @@ static func message_sauvegarde(donnees: Dictionary) -> Dictionary:
 	return {"t": "sauvegarde", "donnees": donnees}
 
 
+## Ma position dans le monde (x en coordonnées « monde », voir MondeJeu) ; v = id de la voiture conduite, "" à pied.
+static func message_position(x: float, y: float, z: float, r: float, v: String) -> Dictionary:
+	return {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v}
+
+
+## Les autres joueurs : message « joueurs » du serveur -> [{nom, parcelle, x, y, z, r, v}], entrées invalides ignorées.
+static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = message.get("j")
+	if not (liste is Array):
+		return resultat
+	for entree: Variant in liste:
+		if not (entree is Array) or (entree as Array).size() < 7:
+			continue
+		var e: Array = entree
+		if not (e[0] is String) or not _nombre(e[1]) or not _nombre(e[2]) or not _nombre(e[3]) or not _nombre(e[4]) \
+				or not _nombre(e[5]) or not (e[6] is String):
+			continue
+		resultat.append({"nom": e[0], "parcelle": int(e[1]), "x": float(e[2]), "y": float(e[3]), "z": float(e[4]),
+			"r": float(e[5]), "v": e[6]})
+	return resultat
+
+
+## Les panneaux : message « parcelles » du serveur -> [{p, nom, ecole, en_ligne}].
+static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
+	var resultat: Array[Dictionary] = []
+	var liste: Variant = message.get("liste")
+	if not (liste is Array):
+		return resultat
+	for entree: Variant in liste:
+		if not (entree is Dictionary) or not _nombre(entree.get("p")) or not (entree.get("nom") is String):
+			continue
+		var p := int(entree["p"])
+		if p < 0 or p >= DonneesReseau.NB_PARCELLES:
+			continue
+		var ecole: Variant = entree.get("ecole")
+		resultat.append({"p": p, "nom": entree["nom"], "ecole": ecole if ecole is String else "",
+			"en_ligne": bool(entree.get("en_ligne", false))})
+	return resultat
+
+
+static func _nombre(v: Variant) -> bool:
+	return v is float or v is int
+
+
 ## Texte français d'un code d'erreur du serveur (« identifiants » -> « Nom ou mot de passe incorrect »).
 static func texte_erreur(code: String) -> String:
 	var cle := "reseau.erreur.%s" % code

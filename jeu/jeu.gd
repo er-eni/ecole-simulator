@@ -17,6 +17,11 @@ func _ready() -> void:
 	if not EtatJeu.partie_en_cours:
 		EtatJeu.demarrer_partie_temporaire()
 
+	# En ligne : ma parcelle au centre de la carte partagée ; en solo : l'ancienne carte, une seule parcelle.
+	if Compte.en_ligne_actif():
+		MondeJeu.regler_en_ligne(Compte.parcelle)
+	else:
+		MondeJeu.regler_solo()
 	joueur = SCENE_JOUEUR.instantiate()
 	var scene_ecole: PackedScene = SCENES_ECOLES.get(EtatJeu.ecole_actuelle, SCENES_ECOLES["nantes"])
 	ecole = scene_ecole.instantiate()
@@ -40,6 +45,11 @@ func _ready() -> void:
 	add_child(guide)
 	if OS.is_debug_build():
 		add_child(MenuDebug.new())
+	if MondeJeu.en_ligne:
+		var monde := MondePartage.new()
+		monde.joueur = joueur
+		monde.ecole = ecole
+		add_child(monde)
 
 	capturer_souris()
 	# Windows peut refuser la capture si la fenêtre n'a pas encore le focus : on réessaie.

@@ -12,6 +12,11 @@ $env:CODE_INVITATION = "essai"; npm start                              # stockag
 Puis lancer le jeu avec `--serveur=ws://localhost:8787` (le jeu n'accepte que des adresses locales
 en remplacement). Tests : `npm test`, ou `dev/tests.ps1` pour tout (jeu + serveur + essai de bout en bout).
 
+## Ce que fait le serveur
+Comptes et sauvegardes (v0.14), puis la carte partagée (v0.15) : chaque compte reçoit une parcelle (0 à 9) à
+l'inscription, et le serveur relaie à tous les positions des joueurs connectés (messages `position`, `joueurs`,
+`parcelles`, décrits en tête de `src/serveur.js`). Il ne simule rien : l'économie reste calculée dans le jeu.
+
 ## Variables d'environnement
 | Nom | Rôle |
 |---|---|

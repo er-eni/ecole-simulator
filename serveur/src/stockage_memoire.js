@@ -22,10 +22,28 @@ export class StockageMemoire {
     return [...this.comptes.values()].find((c) => c.jetonHash === empreinte) ?? null;
   }
 
-  async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant }) {
-    const compte = { id: this.prochainId++, cle, nom, mdpHash, jetonHash, estAdmin: !!estAdmin, cree: maintenant, activite: maintenant };
+  async creer({ cle, nom, mdpHash, jetonHash, estAdmin, maintenant, parcelle = null }) {
+    const compte = {
+      id: this.prochainId++, cle, nom, mdpHash, jetonHash, estAdmin: !!estAdmin, cree: maintenant, activite: maintenant,
+      parcelle, ecole: null,
+    };
     this.comptes.set(compte.id, compte);
     return { ...compte };
+  }
+
+  // Tous les comptes (pour attribuer les parcelles et afficher les panneaux).
+  async lister() {
+    return [...this.comptes.values()].map((c) => ({ ...c }));
+  }
+
+  async majParcelle(id, parcelle) {
+    const c = this.comptes.get(id);
+    if (c) c.parcelle = parcelle;
+  }
+
+  async majEcole(id, ecole) {
+    const c = this.comptes.get(id);
+    if (c) c.ecole = ecole;
   }
 
   async majJeton(id, jetonHash) {

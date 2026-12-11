@@ -2,6 +2,7 @@ extends Node
 ## Outil de capture d'écran automatique (vérification visuelle des jalons).
 ## godot --path . res://outils/capture.tscn -- --scene=res://jeu/jeu.tscn --sortie=docs/captures/x.png
 ##   [--attente=90] [--eleves=3] [--argent=1234] [--regard=-12,0] (tangage,lacet en degrés)
+##   [--monde=3] : simule une partie en ligne sur la parcelle 3 (panneaux et joueurs fictifs, sans serveur)
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
@@ -78,8 +79,14 @@ func _ready() -> void:
 		m.minuteur_dechet = 1e9
 		m.minuteur_prospect = 1e9
 
+	if args.has("monde") and chemin_scene == "res://jeu/jeu.tscn":
+		_simuler_monde(int(args["monde"]))
+
 	var scene: Node = (load(chemin_scene) as PackedScene).instantiate()
 	add_child(scene)
+	if args.has("monde") and chemin_scene == "res://jeu/jeu.tscn":
+		await get_tree().process_frame
+		_simuler_joueurs(int(args["monde"]))
 	if scene.get("guide") is Guide:
 		(scene.get("guide") as Guide).actif = false
 	if args.has("fiche") or args.has("cartes"):
@@ -221,3 +228,26 @@ func _lire_arguments() -> Dictionary:
 		elif a.begins_with("--"):
 			resultat[a.substr(2)] = "1"   # drapeau simple (--cours, --tablette…)
 	return resultat
+
+
+## Fait comme si on était connecté : ma parcelle, les panneaux des autres, sans serveur ni réseau.
+func _simuler_monde(ma_parcelle: int) -> void:
+	Compte.etat = Compte.Etat.CONNECTE
+	Compte.nom = "Moi"
+	Compte.parcelle = ma_parcelle
+	Compte.parcelles = [
+		{"p": 0, "nom": "Alice", "ecole": "paris", "en_ligne": false},
+		{"p": 1, "nom": "Bob", "ecole": "rennes", "en_ligne": false},
+		{"p": ma_parcelle, "nom": "Moi", "ecole": "nantes", "en_ligne": true},
+		{"p": ma_parcelle + 1, "nom": "Chloe", "ecole": "quimper", "en_ligne": true},
+		{"p": ma_parcelle + 2, "nom": "David", "ecole": "lyon", "en_ligne": true},
+	]
+
+
+## Deux joueurs fictifs près de ma parcelle (l'un à pied, l'autre en voiture).
+func _simuler_joueurs(ma_parcelle: int) -> void:
+	var base := float(ma_parcelle) * DonneesReseau.PAS_PARCELLE
+	Compte.joueurs_recus.emit([
+		{"nom": "Chloe", "parcelle": ma_parcelle + 1, "x": base + 8.0, "y": 0.0, "z": 12.0, "r": 2.6, "v": ""},
+		{"nom": "David", "parcelle": ma_parcelle + 2, "x": base - 6.0, "y": 0.05, "z": 14.0, "r": PI * 0.5, "v": "tacot"},
+	])

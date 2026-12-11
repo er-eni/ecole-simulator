@@ -39,6 +39,7 @@ const TOUCHES_DEFAUT: Dictionary = {
 	"action_principale": [{"souris": MOUSE_BUTTON_LEFT}],
 	"tablette": [{"touche": KEY_TAB}],
 	"carte": [{"touche": KEY_M}],
+	"parcelle": [{"touche": KEY_H}],
 	"pause": [{"touche": KEY_ESCAPE}],
 	"debug": [{"touche": KEY_F1}],
 }

@@ -139,9 +139,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_wall():
 		vitesse = move_toward(vitesse, 0.0, 40.0 * delta)
-	if en_conduite and absf(global_position.x) > Equilibrage.ROUTE_LIMITE_X:
+	if en_conduite and (global_position.x > MondeJeu.route_est or global_position.x < MondeJeu.route_ouest):
 		var sens := 1 if global_position.x > 0.0 else -1
-		global_position.x = sens * Equilibrage.ROUTE_LIMITE_X
+		global_position.x = MondeJeu.route_est if sens > 0 else MondeJeu.route_ouest
 		bout_de_route.emit(sens)
 
 

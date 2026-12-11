@@ -3,18 +3,23 @@
 // Client -> serveur :
 //   {t:"inscription", nom, mdp, code}   {t:"connexion", nom, mdp}   {t:"reprise", jeton}
 //   {t:"sauvegarde", donnees}           {t:"ping"}
+//   {t:"position", x, y, z, r, v}       (position dans le monde, voir presence.js)
 // Serveur -> client :
-//   {t:"bienvenue", nom, jeton, sauvegarde, maj, inactivite_jours}   {t:"sauvegarde_ok", maj}
+//   {t:"bienvenue", nom, jeton, sauvegarde, maj, inactivite_jours, parcelle}   {t:"sauvegarde_ok", maj}
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
+//   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
+//   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v], ...]}   10 fois par seconde tant que quelqu'un bouge
 
 import http from "node:http";
 import { WebSocketServer } from "ws";
 import { ErreurJeu } from "./service.js";
+import { Presence } from "./presence.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
 const PING_MS = 25_000;
 const MESSAGES_PAR_SECONDE = 30;
 const SAUVEGARDE_MIN_MS = 2_000;
+const DIFFUSION_MS = 100;
 
 // Adresse du joueur. Derrière le proxy de l'hébergeur, on prend la dernière entrée de
 // X-Forwarded-For (celle ajoutée par le proxy lui-même, la première pouvant être forgée).
@@ -37,9 +42,28 @@ export function demarrerServeur({ config, service, journal = console }) {
   });
   const wss = new WebSocketServer({ server: serveurHttp, maxPayload: config.tailleMaxSauvegarde + 4096 });
   const sessions = new Map(); // id du compte -> websocket connectée
+  const presence = new Presence();
 
   function envoyer(ws, message) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+  }
+
+  function diffuser(message) {
+    const texte = JSON.stringify(message);
+    for (const ws of sessions.values()) {
+      if (ws.readyState === ws.OPEN) ws.send(texte);
+    }
+  }
+
+  // Liste des parcelles occupées (avec leur propriétaire et son école), envoyée à tous.
+  async function diffuserParcelles() {
+    try {
+      const enLigne = new Set([...sessions.values()].map((w) => w.compte.nom));
+      const liste = (await service.listerParcelles()).map((l) => ({ ...l, en_ligne: enLigne.has(l.nom) }));
+      diffuser({ t: "parcelles", liste });
+    } catch (erreur) {
+      journal.error("Diffusion des parcelles impossible :", erreur);
+    }
   }
 
   function ouvrirSession(ws, { compte, jeton, sauvegarde }) {
@@ -58,7 +82,9 @@ export function demarrerServeur({ config, service, journal = console }) {
       sauvegarde: sauvegarde?.donnees ?? null,
       maj: sauvegarde?.maj ?? 0,
       inactivite_jours: Math.round(config.inactiviteMs / 86_400_000),
+      parcelle: compte.parcelle ?? -1,
     });
+    diffuserParcelles();
   }
 
   async function traiter(ws, message) {
@@ -77,9 +103,15 @@ export function demarrerServeur({ config, service, journal = console }) {
         const maintenant = Date.now();
         if (maintenant - ws.derniereSauvegarde < SAUVEGARDE_MIN_MS) throw new ErreurJeu("trop_rapide");
         ws.derniereSauvegarde = maintenant;
+        const ecoleAvant = ws.compte.ecole;
         const maj = await service.sauvegarder(ws.compte, message.donnees);
+        if (ws.compte.ecole !== ecoleAvant) diffuserParcelles();
         return envoyer(ws, { t: "sauvegarde_ok", maj });
       }
+      case "position":
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        presence.placer(ws.compte, message);
+        return;
       default:
         throw new ErreurJeu("format");
     }
@@ -98,7 +130,11 @@ export function demarrerServeur({ config, service, journal = console }) {
     ws.on("pong", () => (ws.vivant = true));
     ws.on("close", () => {
       clearTimeout(delai);
-      if (ws.compte && sessions.get(ws.compte.id) === ws) sessions.delete(ws.compte.id);
+      if (ws.compte && sessions.get(ws.compte.id) === ws) {
+        sessions.delete(ws.compte.id);
+        presence.retirer(ws.compte.id);
+        diffuserParcelles();
+      }
     });
     ws.on("error", () => ws.terminate());
     ws.on("message", async (brut) => {
@@ -137,6 +173,11 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
   }, PING_MS);
 
+  // Positions des joueurs : envoyées à tous, seulement quand quelque chose a changé.
+  const diffusion = setInterval(() => {
+    if (presence.sale) diffuser(presence.instantane());
+  }, DIFFUSION_MS);
+
   return new Promise((resolve) => {
     serveurHttp.listen(config.port, () => {
       resolve({
@@ -144,6 +185,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         sessions,
         async arreter() {
           clearInterval(battement);
+          clearInterval(diffusion);
           for (const ws of wss.clients) ws.terminate();
           await new Promise((fin) => wss.close(fin));
           await new Promise((fin) => serveurHttp.close(fin));

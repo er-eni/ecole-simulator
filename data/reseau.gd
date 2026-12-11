@@ -26,6 +26,15 @@ const PING_S := 20.0
 const RECONNEXION_S: Array[float] = [1.0, 2.0, 5.0, 10.0]
 ## Intervalle minimum entre deux envois de sauvegarde au serveur.
 const ENVOI_SAUVEGARDE_MIN_S := 5.0
+## La carte partagée : une parcelle d'école par joueur le long de la route (10 au maximum : la limite
+## de comptes du serveur), espacées de PAS_PARCELLE mètres.
+const NB_PARCELLES := 10
+const PAS_PARCELLE := 100.0
+## Intervalle d'envoi de ma position, et vitesse de lissage des positions reçues des autres.
+const ENVOI_POSITION_S := 0.1
+const LISSAGE_DISTANT := 12.0
+## Au-delà de cet écart (m), un joueur distant est « téléporté » plutôt que lissé.
+const SAUT_DISTANT_M := 15.0
 ## Fichier local gardant le jeton de session (connexion automatique).
 const FICHIER_SESSION := "user://compte.cfg"
 ## Dossier des sauvegardes locales d'un compte (copie de secours de la sauvegarde en ligne).

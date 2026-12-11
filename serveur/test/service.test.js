@@ -166,3 +166,34 @@ test("l'activité est rafraîchie par les sauvegardes", async () => {
   horloge.t += 13 * JOUR;
   assert.deepEqual(await service.purger(), []);
 });
+
+
+test("parcelles : attribuées dans l'ordre, libérées à la suppression, reprises par les anciens comptes", async () => {
+  const { service, stockage, horloge } = creer({ MAX_COMPTES: "3" });
+  const a = await service.inscription({ nom: "Alice", mdp: "motdepasse", code: "sesame", ip: "1" });
+  const b = await service.inscription({ nom: "Bob", mdp: "motdepasse", code: "sesame", ip: "1" });
+  assert.deepEqual([a.compte.parcelle, b.compte.parcelle], [0, 1]);
+  // Alice part (inactivité) : sa parcelle est reprise par le suivant, Bob garde la sienne.
+  horloge.t += 15 * JOUR;
+  await stockage.majActivite(b.compte.id, horloge.t);
+  const c = await service.inscription({ nom: "Chloe", mdp: "motdepasse", code: "sesame", ip: "1" });
+  assert.equal(c.compte.parcelle, 0);
+  const connexion = await service.connexion({ nom: "Bob", mdp: "motdepasse", ip: "1" });
+  assert.equal(connexion.compte.parcelle, 1);
+  // Un compte d'avant les parcelles en reçoit une à sa connexion.
+  const ancien = await stockage.creer({ cle: "ancien", nom: "Ancien", mdpHash: await hacher("motdepasse"), jetonHash: "x", estAdmin: false, maintenant: horloge.t });
+  assert.equal(ancien.parcelle, null);
+  const reprise = await service.connexion({ nom: "Ancien", mdp: "motdepasse", ip: "2" });
+  assert.equal(reprise.compte.parcelle, 2);
+  const liste = await service.listerParcelles();
+  assert.deepEqual(liste.map((l) => [l.p, l.nom]), [[0, "Chloe"], [1, "Bob"], [2, "Ancien"]]);
+});
+
+test("l'école actuelle est lue dans la sauvegarde et refusée si elle est bizarre", async () => {
+  const { service } = creer();
+  const { compte } = await service.inscription({ nom: "Alice", mdp: "motdepasse", code: "sesame", ip: "1" });
+  await service.sauvegarder(compte, { version: 11, etat: { ecole_actuelle: "rennes" } });
+  assert.equal((await service.listerParcelles())[0].ecole, "rennes");
+  await service.sauvegarder(compte, { version: 11, etat: { ecole_actuelle: "<script>" } });
+  assert.equal((await service.listerParcelles())[0].ecole, "rennes");
+});

@@ -739,6 +739,13 @@ const TEXTES: Dictionary = {
 	"compte.importer": "Reprendre ma partie solo n°{numero} ({ecole}, {argent})",
 	"compte.deconnexion": "Changer de compte",
 	"compte.erreur_chargement": "Impossible de charger la partie de ce compte.",
+	"monde.parcelle": "Parcelle de {nom}",
+	"monde.parcelle_libre": "Parcelle libre",
+	"monde.ecole": "École de {ville}",
+	"monde.absent": "(absent)",
+	"monde.en_ligne": "En ligne : {noms}",
+	"monde.seul": "Tu es seul en ligne",
+	"monde.retour": "{touche} : retour à ma parcelle",
 }
 
 ## Entreprises fictives pour le démarchage téléphonique.

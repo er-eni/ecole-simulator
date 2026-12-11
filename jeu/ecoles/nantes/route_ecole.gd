@@ -139,8 +139,11 @@ func _fin_examen(reussi: bool, examen: bool) -> void:
 			Textes.t("concession.permis_obtenu"), Palette.ARGENT, 72)
 
 
-## Enregistre le départ vers la ville voisine. Faux s'il n'y a pas de ville dans cette direction.
+## Enregistre le départ vers la ville voisine. Faux s'il n'y a pas de ville dans cette direction
+## (et toujours faux en ligne : la route est celle de la carte partagée, les villes sont des niveaux d'école).
 func preparer_voyage(sens: int) -> bool:
+	if MondeJeu.en_ligne:
+		return false
 	var suivante := DonneesEcoles.voisine(ville, sens)
 	if suivante == "":
 		return false
@@ -163,6 +166,8 @@ func _sur_bout_de_route(sens: int) -> void:
 
 
 func _panneaux() -> void:
+	if MondeJeu.en_ligne:
+		return
 	for sens: int in [1, -1]:
 		var suivante := DonneesEcoles.voisine(ville, sens)
 		if suivante == "":
