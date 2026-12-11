@@ -1190,7 +1190,7 @@ func _sur_salle_debloquee(salle: int) -> void:
 func _appliquer_salle_ouverte(salle: int, ouverte: bool, animer: bool) -> void:
 	for n: Node3D in _lumieres_salles[salle]:
 		if n is OmniLight3D:
-			(n as OmniLight3D).light_energy = 1.0 if ouverte else 0.12
+			(n as OmniLight3D).light_energy = (Ambiance.LAMPE_ENERGIE if ouverte else Ambiance.LAMPE_ETEINTE) * Ambiance.facteur_rendu()
 	if ouverte and _barrieres.has(salle):
 		var b: Node3D = _barrieres[salle]
 		_barrieres.erase(salle)

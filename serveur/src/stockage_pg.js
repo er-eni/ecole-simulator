@@ -47,6 +47,13 @@ export class StockagePg {
         donnees     TEXT NOT NULL,
         maj         BIGINT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS records (
+        circuit     TEXT NOT NULL,
+        compte_id   INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE,
+        nom         TEXT NOT NULL,
+        temps       DOUBLE PRECISION NOT NULL,
+        PRIMARY KEY (circuit, compte_id)
+      );
     `);
   }
 
@@ -142,6 +149,23 @@ export class StockagePg {
 
   async supprimer(id) {
     await this.pool.query("DELETE FROM comptes WHERE id = $1", [id]);
+  }
+
+  // Meilleur tour d'un joueur sur un circuit : ne garde que le meilleur. Renvoie vrai si c'est un nouveau record personnel.
+  async ameliorerRecord(circuit, idCompte, nom, temps) {
+    const r = await this.pool.query(
+      `INSERT INTO records (circuit, compte_id, nom, temps) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (circuit, compte_id) DO UPDATE SET temps = EXCLUDED.temps, nom = EXCLUDED.nom WHERE records.temps > EXCLUDED.temps
+       RETURNING 1`,
+      [circuit, idCompte, nom, temps],
+    );
+    return r.rowCount > 0;
+  }
+
+  // Les n meilleurs temps d'un circuit : [{ nom, temps }], du plus rapide au plus lent.
+  async meilleursTemps(circuit, n) {
+    const r = await this.pool.query("SELECT nom, temps FROM records WHERE circuit = $1 ORDER BY temps ASC LIMIT $2", [circuit, n]);
+    return r.rows.map((l) => ({ nom: l.nom, temps: Number(l.temps) }));
   }
 
   async fermer() {

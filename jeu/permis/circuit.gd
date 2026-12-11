@@ -7,15 +7,13 @@ signal termine
 
 const ALTITUDE := 600.0
 const LARGEUR := 11.0
-## Points de passage du tracé (x, z), dans le sens de la course. Garder |x| < 55 : au-delà,
-## la voiture croit être au bout de la route.
-const CONTROLE: Array[Vector2] = [Vector2(-22, 30), Vector2(2, 30), Vector2(26, 30), Vector2(42, 18),
-	Vector2(42, -2), Vector2(31, -12), Vector2(13, -9), Vector2(1, -19), Vector2(-5, -33), Vector2(-24, -36),
-	Vector2(-42, -23), Vector2(-45, 0), Vector2(-39, 22)]
+## Le tracé de chaque circuit est dans DonneesCircuits (points de passage).
 const SUBDIVISIONS := 6
 ## Indice du tracé où se trouve la ligne de départ (au milieu de la ligne droite).
 const INDICE_DEPART := SUBDIVISIONS
 
+## Quel circuit : "piste" ou "grand" (voir DonneesCircuits).
+var id_circuit: String = "piste"
 var id_voiture: String = "kart"
 var voiture: Voiture
 var trace: Array[Vector3] = []
@@ -41,12 +39,13 @@ var _depuis_envoi: float = 0.0
 var _fantomes: Dictionary = {}   # nom -> {racine, cible, cap, id}
 var _statut: Label
 var _grand: Label
+var _tableau: Label
 
 
 func _ready() -> void:
 	position = Vector3(0.0, ALTITUDE, 0.0)
-	trace = tracer()
-	chrono = Chrono.new(portes())
+	trace = tracer(id_circuit)
+	chrono = Chrono.new(portes(id_circuit))
 	_decor()
 	var ligne := trace[INDICE_DEPART]
 	voiture = Voiture.creer(self, id_voiture, global_position + ligne + Vector3(-11.0, 0.05, 0), PI * 0.5)
@@ -60,20 +59,21 @@ func _ready() -> void:
 
 
 ## Courbe lisse (Catmull-Rom) fermée passant par les points de contrôle.
-static func tracer() -> Array[Vector3]:
+static func tracer(id: String = "piste") -> Array[Vector3]:
 	var points: Array[Vector3] = []
-	var n := CONTROLE.size()
+	var controle := DonneesCircuits.controle(id)
+	var n := controle.size()
 	for i in n:
 		for k in SUBDIVISIONS:
-			var p := CONTROLE[i].cubic_interpolate(CONTROLE[(i + 1) % n], CONTROLE[(i + n - 1) % n],
-				CONTROLE[(i + 2) % n], float(k) / SUBDIVISIONS)
+			var p := controle[i].cubic_interpolate(controle[(i + 1) % n], controle[(i + n - 1) % n],
+				controle[(i + 2) % n], float(k) / SUBDIVISIONS)
 			points.append(Vector3(p.x, 0.0, p.y))
 	return points
 
 
 ## Quatre portes réparties sur le tour ; la première est la ligne de départ et d'arrivée.
-static func portes() -> Array[Vector3]:
-	var t := tracer()
+static func portes(id: String = "piste") -> Array[Vector3]:
+	var t := tracer(id)
 	var resultat: Array[Vector3] = []
 	for i in 4:
 		resultat.append(t[(INDICE_DEPART + i * t.size() / 4) % t.size()])
@@ -87,7 +87,7 @@ func _cote(i: int) -> Vector3:
 
 
 func _decor() -> void:
-	Construction.boite_solide(self, Vector3(124, 0.4, 110), Vector3(0, -0.22, -2), Color(0.45, 0.72, 0.38))
+	Construction.boite_solide(self, DonneesCircuits.dalle(id_circuit), DonneesCircuits.centre_dalle(id_circuit), Color(0.45, 0.72, 0.38))
 	_chaussee()
 	var n := trace.size()
 	for sens: float in [-1.0, 1.0]:
@@ -111,7 +111,7 @@ func _decor() -> void:
 		Construction.cylindre(self, 0.22, 5.0, ligne + Vector3(0, 2.5, z), Palette.METAL)
 	Construction.boite(self, Vector3(0.3, 1.2, LARGEUR + 2.0), ligne + Vector3(0, 5.2, 0), Palette.FOND_SOMBRE)
 	var nom := _label(150, Palette.ACCENT)
-	nom.text = Textes.t("piste.enseigne")
+	nom.text = Textes.t("piste.enseigne" if id_circuit == "piste" else "piste.enseigne_" + id_circuit)
 	nom.position = ligne + Vector3(0, 6.8, 0)
 	_fleche = _label(220, Palette.ACCENT)
 	_fleche.text = "▼"
@@ -187,10 +187,25 @@ func _construire_hud() -> void:
 	var aide := StyleJeu.label(Textes.t("piste.aide", {"touche": Parametres.nom_touche("interagir")}), 22, Palette.TEXTE_DOUX)
 	aide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	colonne.add_child(aide)
+	# Tableau des 4 meilleurs temps, en haut à droite (en ligne).
+	var cadre_tableau := PanelContainer.new()
+	cadre_tableau.theme = StyleJeu.theme
+	cadre_tableau.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cadre_tableau.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	cadre_tableau.offset_top = 16.0
+	cadre_tableau.offset_right = -16.0
+	cadre_tableau.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	couche.add_child(cadre_tableau)
+	_tableau = StyleJeu.label("", 22, Palette.TEXTE)
+	cadre_tableau.add_child(_tableau)
+	Compte.records_changes.connect(_actualiser_tableau)
+	_actualiser_tableau()
 	_afficher()
 
 
 func _exit_tree() -> void:
+	if Compte.records_changes.is_connected(_actualiser_tableau):
+		Compte.records_changes.disconnect(_actualiser_tableau)
 	if course:
 		if Compte.course_message.is_connected(_sur_course):
 			Compte.course_message.disconnect(_sur_course)
@@ -211,9 +226,11 @@ func avancer(delta: float, position_voiture: Vector3) -> void:
 			_tour_termine()
 		elif _phase == Phase.LIBRE or _phase == Phase.ATTENTE:
 			_dernier = chrono.temps
-			var record := float(EtatJeu.statistiques.get("record_piste", 0.0))
+			var record := _record_perso()
 			if record <= 0.0 or _dernier < record:
-				EtatJeu.statistiques["record_piste"] = _dernier
+				EtatJeu.statistiques[_cle_record()] = _dernier
+			# En ligne, le serveur tient le tableau des meilleurs temps (il ne garde que le meilleur de chacun).
+			Compte.envoyer_record(id_circuit, _dernier)
 	_fleche.position = chrono.portes[chrono.prochaine] + Vector3(0, 3.4, 0)
 	_afficher()
 
@@ -225,7 +242,7 @@ func _afficher() -> void:
 	if _phase == Phase.FEUX or _phase == Phase.ARRIVE or _phase == Phase.FINI:
 		_temps.text = "%.1f s" % _chrono_course if _phase != Phase.FEUX else ""
 		return
-	var record := float(EtatJeu.statistiques.get("record_piste", 0.0))
+	var record := _record_perso()
 	var texte := Textes.t("piste.tour", {"temps": "%.1f" % chrono.temps}) if chrono.en_cours else Textes.t("piste.depart")
 	if _dernier > 0.0:
 		texte += "   ·   " + Textes.t("piste.dernier", {"temps": "%.1f" % _dernier})
@@ -234,12 +251,29 @@ func _afficher() -> void:
 	_temps.text = texte
 
 
+## Mon meilleur tour sur ce circuit (la piste d'essai garde son ancienne clé de sauvegarde).
+func _cle_record() -> String:
+	return "record_" + id_circuit
+
+
+func _record_perso() -> float:
+	return float(EtatJeu.statistiques.get(_cle_record(), 0.0))
+
+
+## Le tableau des 4 meilleurs temps du circuit (en ligne).
+func _actualiser_tableau(circuit: String = "") -> void:
+	if _tableau == null or (circuit != "" and circuit != id_circuit):
+		return
+	_tableau.text = TableauRecords.texte(id_circuit)
+	_tableau.get_parent().visible = _tableau.text != ""
+
+
 # ----- Course à plusieurs -----
 
 func _rejoindre_course() -> void:
 	_phase = Phase.ATTENTE
 	Compte.course_message.connect(_sur_course)
-	Compte.envoyer_course(Protocole.message_course_rejoindre())
+	Compte.envoyer_course(Protocole.message_course_rejoindre(id_circuit))
 	_statut.text = Textes.t("course.attente")
 
 

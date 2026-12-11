@@ -17,9 +17,15 @@ var _derniere_position: Vector3 = Vector3.INF
 var _dernier_cap: float = 0.0
 var _derniere_voiture: String = ""
 var _liste: Label
+## Joueur contre joueur : temps d'assommage restant (0 : debout), écran affiché, date du dernier coup par joueur.
+var _assomme_reste: float = 0.0
+var _ecran_assomme: EcranAssomme
+var _dernier_coup: Dictionary = {}   # nom -> instant (ms) du dernier coup de voiture signalé
 
 
 func _ready() -> void:
+	add_to_group("monde_partage")
+	Compte.pvp_assomme.connect(_sur_assomme)
 	Compte.parcelles_changees.connect(_actualiser_parcelles)
 	Compte.joueurs_recus.connect(_sur_joueurs)
 	Reseau.etat_change.connect(_sur_etat_reseau)
@@ -28,6 +34,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if Compte.pvp_assomme.is_connected(_sur_assomme):
+		Compte.pvp_assomme.disconnect(_sur_assomme)
 	if Compte.parcelles_changees.is_connected(_actualiser_parcelles):
 		Compte.parcelles_changees.disconnect(_actualiser_parcelles)
 	if Compte.joueurs_recus.is_connected(_sur_joueurs):
@@ -97,6 +105,76 @@ func _actualiser_liste() -> void:
 	_liste.text = texte + "\n" + Textes.t("monde.retour", {"touche": Parametres.nom_touche("parcelle")})
 
 
+# ----- Joueur contre joueur -----
+
+## Les autres joueurs, pour les tirs : [{nom, pieds}] (position des pieds, ou de la voiture).
+func cibles_tir() -> Array[Dictionary]:
+	var cibles: Array[Dictionary] = []
+	for nom: String in _distants:
+		cibles.append({"nom": nom, "pieds": ((_distants[nom] as Dictionary)["racine"] as Node3D).global_position})
+	return cibles
+
+
+func est_assomme() -> bool:
+	return _assomme_reste > 0.0
+
+
+func _physics_process(_delta: float) -> void:
+	_chercher_ecrases()
+
+
+## Au volant, un joueur à pied touché par ma voiture est assommé : je le signale, le serveur vérifie et le prévient.
+func _chercher_ecrases() -> void:
+	var voiture := _voiture()
+	if voiture == null or est_assomme() or absf(voiture.vitesse) < Equilibrage.ECRASE_VITESSE_MIN:
+		return
+	if MondeJeu.distance_centre(voiture.global_position) > Balistique.rayon_libre():
+		return   # les écoles sont à l'abri
+	var maintenant := Time.get_ticks_msec()
+	for nom: String in _distants:
+		var d: Dictionary = _distants[nom]
+		if str(d["id_voiture"]) != "":
+			continue
+		var pieds := (d["racine"] as Node3D).global_position
+		if Choc.touche(voiture.global_position, voiture.global_transform.basis.z, pieds) \
+				and maintenant - int(_dernier_coup.get(nom, -100000)) > 1200:
+			_dernier_coup[nom] = maintenant
+			Compte.envoyer_pvp(nom, "voiture")
+
+
+## Un autre joueur m'a écrasé ou tiré dessus : je descends de voiture, je ne bouge plus pendant quelques secondes.
+func _sur_assomme(par: String, mode: String, duree_s: float) -> void:
+	if joueur == null or est_assomme():
+		return
+	var route: Variant = ecole.get("route")
+	if route is RouteEcole:
+		var r := route as RouteEcole
+		if r.circuit != null or r.rond_point != null:
+			return   # sur la piste ou à l'examen : on ne dérange pas
+		if r.conduit():
+			r.voiture.arreter_conduite()
+	_assomme_reste = duree_s
+	joueur.liberer_cible()
+	joueur.controles_actifs = false
+	if _ecran_assomme != null:
+		_ecran_assomme.queue_free()
+	_ecran_assomme = EcranAssomme.new()
+	add_child(_ecran_assomme)
+	_ecran_assomme.montrer(par, mode, duree_s)
+
+
+func _avancer_assommage(delta: float) -> void:
+	if _assomme_reste <= 0.0:
+		return
+	_assomme_reste -= delta
+	if joueur != null:
+		joueur.controles_actifs = false   # une fenêtre qui se ferme ne doit pas me réveiller
+		joueur.velocity = Vector3(0.0, joueur.velocity.y, 0.0)
+	if _assomme_reste <= 0.0 and joueur != null:
+		_assomme_reste = 0.0
+		joueur.controles_actifs = true
+
+
 # ----- Moi : retour à la parcelle, envoi de ma position -----
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -131,6 +209,7 @@ func _sur_etat_reseau(_etat: int) -> void:
 
 
 func _process(delta: float) -> void:
+	_avancer_assommage(delta)
 	_depuis_envoi += delta
 	if _depuis_envoi >= DonneesReseau.ENVOI_POSITION_S:
 		_depuis_envoi = 0.0

@@ -83,7 +83,7 @@ func _pointilles() -> void:
 		var a := TAU * float(i) / nombre
 		var tiret := Construction.boite(self, Vector3(1.6, 0.025, 0.15), _centre + Vector3(sin(a), 0.0, cos(a)) * DonneesReseau.RAYON_ROUTE + Vector3(0, 0.03, 0),
 			Color(0.95, 0.93, 0.85))
-		tiret.rotation.y = a + PI * 0.5
+		tiret.rotation.y = a   # le tiret suit la route (sa longueur est tangente au cercle)
 
 
 ## Mur d'enceinte : une haie qu'on voit et un mur invisible qu'on ne franchit pas.

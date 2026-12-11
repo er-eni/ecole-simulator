@@ -30,6 +30,15 @@ const ENVOI_SAUVEGARDE_MIN_S := 5.0
 ## Fil de discussion LinkedIn (identique à serveur/src/linkedin.js) : longueur d'un message, messages gardés.
 const LINKEDIN_TEXTE_MAX := 200
 const LINKEDIN_HISTORIQUE_MAX := 50
+## Passants partagés de la carte ronde : même nombre que serveur/src/pnj.js (PNJ_NOMBRE), même parcours pour tous
+## (core/parcours_pnj.gd). Largeur du balancement d'un trottoir à l'autre, autour de la route circulaire.
+const PNJ_NOMBRE := 40
+const PNJ_BALANCEMENT_M := 4.2
+## Joueur contre joueur : durée de l'assommage et distance maximale d'un coup de voiture (identiques à serveur/src/pvp.js).
+const PVP_ASSOMME_S := 5.0
+const PVP_PORTEE_VOITURE_M := 9.0
+## Temps minimal d'un tour (secondes) pour entrer au tableau des meilleurs temps, par circuit (serveur/src/circuits.js).
+const RECORDS_AFFICHES := 4
 const NB_PARCELLES := 10
 ## La carte est ronde : le quartier commun est au centre, une route circulaire l'entoure et les 10 parcelles
 ## d'école sont à l'extérieur, réparties régulièrement sur un cercle de RAYON_PARCELLES mètres autour du centre.

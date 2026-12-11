@@ -133,10 +133,74 @@ static func lire_historique_linkedin(message: Dictionary) -> Array[Dictionary]:
 	return resultat.slice(maxi(resultat.size() - DonneesReseau.LINKEDIN_HISTORIQUE_MAX, 0))
 
 
+## --- Passants partagés, joueur contre joueur, meilleurs temps ---
+
+static func message_pnj_ecrase(numero: int) -> Dictionary:
+	return {"t": "pnj_ecrase", "id": numero}
+
+
+## « pnj_etat » : {heure (ms du serveur), morts: {numéro: date de la mort en ms}}. Entrées invalides ignorées.
+static func lire_pnj_etat(message: Dictionary) -> Dictionary:
+	var morts: Dictionary = {}
+	var liste: Variant = message.get("morts")
+	if liste is Array:
+		for e: Variant in liste:
+			if e is Array and (e as Array).size() >= 2 and _nombre(e[0]) and _nombre(e[1]):
+				var numero := int(e[0])
+				if numero >= 0 and numero < DonneesReseau.PNJ_NOMBRE:
+					morts[numero] = float(e[1])
+	return {"heure": float(message.get("heure", 0.0)) if _nombre(message.get("heure")) else 0.0, "morts": morts}
+
+
+## « pnj_mort » : {id, ts}, ou {} si invalide.
+static func lire_pnj_mort(message: Dictionary) -> Dictionary:
+	if not _nombre(message.get("id")) or not _nombre(message.get("ts")):
+		return {}
+	var numero := int(message["id"])
+	if numero < 0 or numero >= DonneesReseau.PNJ_NOMBRE:
+		return {}
+	return {"id": numero, "ts": float(message["ts"]), "par": str(message.get("par", ""))}
+
+
+## mode : "voiture" (écrasé) ou "balle" (touché par un tir).
+static func message_pvp_touche(cible: String, mode: String) -> Dictionary:
+	return {"t": "pvp_touche", "cible": cible, "mode": mode}
+
+
+## « pvp_assomme » : {par, mode, duree_s}, ou {} si invalide. La durée est bornée : le serveur n'a pas le droit
+## de bloquer un joueur plus longtemps que prévu.
+static func lire_pvp_assomme(message: Dictionary) -> Dictionary:
+	var mode := str(message.get("mode", ""))
+	if not (message.get("par") is String) or (mode != "voiture" and mode != "balle"):
+		return {}
+	var duree := DonneesReseau.PVP_ASSOMME_S
+	if _nombre(message.get("duree_ms")):
+		duree = clampf(float(message["duree_ms"]) / 1000.0, 0.5, DonneesReseau.PVP_ASSOMME_S)
+	return {"par": str(message["par"]).left(DonneesReseau.NOM_MAX), "mode": mode, "duree_s": duree}
+
+
+static func message_record(circuit: String, temps: float) -> Dictionary:
+	return {"t": "record_envoi", "circuit": circuit, "temps": snappedf(temps, 0.01)}
+
+
+## « records » : {circuit, liste: [{nom, temps}]} (au plus RECORDS_AFFICHES lignes), ou {} si invalide.
+static func lire_records(message: Dictionary) -> Dictionary:
+	var circuit: Variant = message.get("circuit")
+	if not (circuit is String) or not DonneesCircuits.existe(circuit):
+		return {}
+	var liste: Array[Dictionary] = []
+	var brut: Variant = message.get("liste")
+	if brut is Array:
+		for e: Variant in brut:
+			if e is Dictionary and (e as Dictionary).get("nom") is String and _nombre((e as Dictionary).get("temps")):
+				liste.append({"nom": str(e["nom"]).left(DonneesReseau.NOM_MAX), "temps": float(e["temps"])})
+	return {"circuit": circuit, "liste": liste.slice(0, DonneesReseau.RECORDS_AFFICHES)}
+
+
 ## --- Course à plusieurs ---
 
-static func message_course_rejoindre() -> Dictionary:
-	return {"t": "course_rejoindre"}
+static func message_course_rejoindre(circuit: String = "piste") -> Dictionary:
+	return {"t": "course_rejoindre", "circuit": circuit}
 
 
 static func message_course_quitter() -> Dictionary:

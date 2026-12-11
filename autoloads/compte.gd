@@ -26,6 +26,18 @@ signal admin_ok(action: String, nom: String, livre: bool)
 signal duel_message(message: Dictionary)
 ## Course à plusieurs : tout message « course_… » du serveur (plus {"t": "course_erreur", "code"}).
 signal course_message(message: Dictionary)
+## Passants partagés : un passant renversé par un joueur (l'état à la connexion est dans pnj_morts).
+signal pnj_mort(numero: int, ts: float, par: String)
+## Un autre joueur m'a écrasé ou touché : je suis assommé (voir Protocole.lire_pvp_assomme).
+signal pvp_assomme(par: String, mode: String, duree_s: float)
+## Le tableau des meilleurs temps d'un circuit a changé.
+signal records_changes(circuit: String)
+## Passants à terre : numéro -> date de la mort (ms de l'horloge du serveur).
+var pnj_morts: Dictionary = {}
+## Meilleurs temps : circuit -> [{nom, temps}] (les 4 premiers).
+var records: Dictionary = {}
+## Écart entre l'horloge du serveur et la mienne, en secondes (serveur - moi).
+var decalage_horloge_s: float = 0.0
 ## Fil de discussion LinkedIn : un nouveau message (en ligne : de n'importe quel joueur, moi compris ; hors ligne : les miens).
 signal linkedin_message(message: Dictionary)
 ## Les derniers messages du fil, du plus ancien au plus récent.
@@ -168,6 +180,27 @@ func envoyer_course(message: Dictionary) -> void:
 		Reseau.envoyer(message)
 
 
+## L'heure du serveur en secondes (les passants partagés s'en servent pour marcher tous au même endroit).
+func heure_serveur_s() -> float:
+	return Time.get_unix_time_from_system() + decalage_horloge_s
+
+
+func envoyer_pnj_ecrase(numero: int) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_pnj_ecrase(numero))
+
+
+## J'ai écrasé (« voiture ») ou touché d'une balle (« balle ») le joueur « cible ».
+func envoyer_pvp(cible: String, mode: String) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_pvp_touche(cible, mode))
+
+
+func envoyer_record(circuit: String, temps: float) -> void:
+	if en_ligne_actif() and etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_record(circuit, temps))
+
+
 ## --- Fil LinkedIn ---
 
 ## Publie un message : en ligne, le serveur le relaie à tous (et me le renvoie) ; hors ligne, il reste chez moi.
@@ -246,6 +279,25 @@ func _sur_message(m: Dictionary) -> void:
 			duel_message.emit(m)
 		"course_salle", "course_depart", "course_pos", "course_arrivee_ok", "course_fin":
 			course_message.emit(m)
+		"pnj_etat":
+			var etat_pnj := Protocole.lire_pnj_etat(m)
+			if float(etat_pnj["heure"]) > 0.0:
+				decalage_horloge_s = float(etat_pnj["heure"]) / 1000.0 - Time.get_unix_time_from_system()
+			pnj_morts = etat_pnj["morts"]
+		"pnj_mort":
+			var mort := Protocole.lire_pnj_mort(m)
+			if not mort.is_empty():
+				pnj_morts[int(mort["id"])] = float(mort["ts"])
+				pnj_mort.emit(int(mort["id"]), float(mort["ts"]), str(mort["par"]))
+		"pvp_assomme":
+			var coup := Protocole.lire_pvp_assomme(m)
+			if not coup.is_empty():
+				pvp_assomme.emit(str(coup["par"]), str(coup["mode"]), float(coup["duree_s"]))
+		"records":
+			var tableau := Protocole.lire_records(m)
+			if not tableau.is_empty():
+				records[str(tableau["circuit"])] = tableau["liste"]
+				records_changes.emit(str(tableau["circuit"]))
 		"linkedin_historique":
 			linkedin_fil = Protocole.lire_historique_linkedin(m)
 		"linkedin_message":

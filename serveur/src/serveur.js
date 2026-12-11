@@ -8,7 +8,10 @@
 //   {t:"petanque_coup", angle, puissance, tir}   {t:"petanque_etat", boules:[[équipe,x,y,morte]]}
 //   {t:"petanque_fin", scores:[défieur, défié]}   {t:"petanque_quitter"}
 //   {t:"linkedin_envoi", texte}   un message dans le fil LinkedIn (voir linkedin.js)
-//   {t:"course_rejoindre"}   {t:"course_quitter"}   {t:"course_pos", x, z, r, v}   {t:"course_arrivee"}
+//   {t:"pnj_ecrase", id}   un passant (n° 0 à 39, partagés par tous) a été renversé (voir pnj.js)
+//   {t:"pvp_touche", cible, mode:"voiture"|"balle"}   j'ai écrasé / touché ce joueur (voir pvp.js)
+//   {t:"record_envoi", circuit, temps}   mon meilleur tour sur « piste » ou « grand » (secondes)
+//   {t:"course_rejoindre", circuit}   {t:"course_quitter"}   {t:"course_pos", x, z, r, v}   {t:"course_arrivee"}
 //   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
 //   {t:"admin_joueurs"}   {t:"admin_ordre", nom, ordre:{type:"argent",montant}|{type:"ecole",ecole}}
 //   {t:"admin_supprimer", nom}
@@ -20,9 +23,12 @@
 //   {t:"course_salle", noms, depart_dans}   {t:"course_depart", tours, noms, dans}   {t:"course_pos", j:[[nom,x,z,r,v]]}
 //   {t:"course_arrivee_ok", nom, rang, temps}   {t:"course_fin", classement:[{nom, rang, temps}]}   (coordonnées du circuit)
 //   {t:"linkedin_historique", messages:[{nom, texte, ts}]}   à la connexion   {t:"linkedin_message", message:{nom, texte, ts}}   à tous
+//   {t:"pnj_etat", heure, morts:[[id, ts]]}   à la connexion (heure du serveur en ms, passants à terre)   {t:"pnj_mort", id, ts, par}   à tous
+//   {t:"pvp_assomme", par, mode, duree_ms}   à la victime : assommée pour duree_ms
+//   {t:"records", circuit, liste:[{nom, temps}]}   les 4 meilleurs tours (à la connexion, puis à chaque amélioration)
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
-//   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
+//   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong", heure}
 //   Les messages inscription, connexion et reprise portent v : la version du jeu. Une autre version que celle du serveur
 //   reçoit {t:"deconnecte", raison:"version"} puis la connexion est fermée (le jeu propose de recharger la page).
 //   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
@@ -36,6 +42,9 @@ import { Duels, normaliserCoup, normaliserEtat } from "./duels.js";
 import { nomValide, cleNom } from "./validation.js";
 import { Salle, TOURS, normaliserPositionCourse } from "./courses.js";
 import { FilLinkedin } from "./linkedin.js";
+import { PnjMonde } from "./pnj.js";
+import { Pvp } from "./pvp.js";
+import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
 const PING_MS = 25_000;
@@ -70,9 +79,17 @@ export function demarrerServeur({ config, service, journal = console }) {
   const presence = new Presence();
   const duels = new Duels();
   const linkedin = new FilLinkedin();
-  const salle = new Salle(undefined, config.course);
-  const positionsCourse = new Map(); // id du pilote -> [nom, x, z, cap, voiture]
-  let courseSale = false;
+  const pnj = new PnjMonde();
+  const pvp = new Pvp();
+  const dernierPnj = new Map(); // id du compte -> date de son dernier passant renversé
+  const dernierRecord = new Map(); // id du compte -> date de son dernier record envoyé
+  // Une salle de course par circuit : { salle, positions (id du pilote -> [nom, x, z, cap, voiture]), sale }.
+  const salles = new Map();
+  for (const [id, def] of Object.entries(CIRCUITS)) {
+    salles.set(id, { id, salle: new Salle(undefined, { tempsMinTourMs: def.tempsMinTourMs, ...config.course }), positions: new Map(), sale: false });
+  }
+  const circuitDe = new Map(); // id du compte -> circuit de la salle où il est inscrit
+  const salleDe = (compte) => salles.get(circuitDe.get(compte.id)) ?? null;
 
   function envoyer(ws, message) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
@@ -109,34 +126,53 @@ export function demarrerServeur({ config, service, journal = console }) {
     return ws;
   }
 
-  function envoyerAuxPilotes(message, pilotes = salle.pilotes) {
+  function envoyerAuxPilotes(s, message, pilotes = s.salle.pilotes) {
     for (const p of pilotes) envoyerA(p.id, message);
   }
 
-  function diffuserSalle() {
-    envoyerAuxPilotes({ t: "course_salle", ...salle.description() });
+  function diffuserSalle(s) {
+    envoyerAuxPilotes(s, { t: "course_salle", ...s.salle.description() });
   }
 
   // Un pilote quitte la course (volontairement ou coupé).
   function quitterCourse(compte) {
-    positionsCourse.delete(compte.id);
-    if (salle.quitter(compte.id)) {
-      courseSale = true;
-      if (salle.etat === "attente") diffuserSalle();
+    const s = salleDe(compte);
+    if (!s) return;
+    circuitDe.delete(compte.id);
+    s.positions.delete(compte.id);
+    if (s.salle.quitter(compte.id)) {
+      s.sale = true;
+      if (s.salle.etat === "attente") diffuserSalle(s);
     }
   }
 
-  // Fait avancer la salle (départ, fin) et prévient les pilotes.
+  // Fait avancer les salles (départ, fin) et prévient les pilotes.
   function avancerCourse() {
-    for (const ev of salle.maj()) {
-      if (ev.type === "depart") {
-        envoyerAuxPilotes({ t: "course_depart", tours: TOURS, noms: ev.noms, dans: ev.dans }, ev.pilotes);
-        journal.info?.(`[course] départ : ${ev.noms.join(", ")}`);
-      } else if (ev.type === "fin") {
-        envoyerAuxPilotes({ t: "course_fin", classement: ev.classement }, ev.pilotes);
-        for (const p of ev.pilotes) positionsCourse.delete(p.id);
-        journal.info?.(`[course] fin : ${ev.classement.map((c) => `${c.rang || "-"}.${c.nom}`).join(" ")}`);
+    for (const s of salles.values()) {
+      for (const ev of s.salle.maj()) {
+        if (ev.type === "depart") {
+          envoyerAuxPilotes(s, { t: "course_depart", tours: TOURS, noms: ev.noms, dans: ev.dans }, ev.pilotes);
+          journal.info?.(`[course ${s.id}] départ : ${ev.noms.join(", ")}`);
+        } else if (ev.type === "fin") {
+          envoyerAuxPilotes(s, { t: "course_fin", classement: ev.classement }, ev.pilotes);
+          for (const p of ev.pilotes) {
+            s.positions.delete(p.id);
+            circuitDe.delete(p.id);
+          }
+          journal.info?.(`[course ${s.id}] fin : ${ev.classement.map((c) => `${c.rang || "-"}.${c.nom}`).join(" ")}`);
+        }
       }
+    }
+  }
+
+  // Les 4 meilleurs tours de chaque circuit, envoyés à un joueur qui arrive.
+  async function envoyerRecords(ws) {
+    try {
+      for (const circuit of Object.keys(CIRCUITS)) {
+        envoyer(ws, { t: "records", circuit, liste: await service.stockage.meilleursTemps(circuit, RECORDS_AFFICHES) });
+      }
+    } catch (erreur) {
+      journal.error("Envoi des records impossible :", erreur);
     }
   }
 
@@ -169,6 +205,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     envoyer(ws, { t: "deconnecte", raison });
     sessions.delete(idCompte);
     presence.retirer(idCompte);
+    pvp.oublier(idCompte);
     quitterDuel(ws.compte);
     quitterCourse(ws.compte);
     ws.compte = null;
@@ -197,6 +234,8 @@ export function demarrerServeur({ config, service, journal = console }) {
       ordres,
     });
     envoyer(ws, { t: "linkedin_historique", messages: linkedin.historique() });
+    envoyer(ws, { t: "pnj_etat", heure: Date.now(), morts: pnj.etat() });
+    envoyerRecords(ws);
     diffuserParcelles();
   }
 
@@ -214,7 +253,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
     switch (message.t) {
       case "ping":
-        return envoyer(ws, { t: "pong" });
+        return envoyer(ws, { t: "pong", heure: Date.now() });
       case "inscription":
         return ouvrirSession(ws, await service.inscription({ nom: message.nom, mdp: message.mdp, code: message.code, ip }));
       case "connexion":
@@ -285,10 +324,57 @@ export function demarrerServeur({ config, service, journal = console }) {
         for (const autre of sessions.values()) envoyer(autre, { t: "linkedin_message", message: m });
         return;
       }
+      case "pnj_ecrase": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const maintenant = Date.now();
+        if (maintenant - (dernierPnj.get(ws.compte.id) ?? 0) < 150) throw new ErreurJeu("trop_rapide");
+        dernierPnj.set(ws.compte.id, maintenant);
+        if (!pnj.valide(message.id)) throw new ErreurJeu("format");
+        if (pnj.renverser(message.id, maintenant)) diffuser({ t: "pnj_mort", id: message.id, ts: maintenant, par: ws.compte.nom });
+        return;
+      }
+      case "pvp_touche": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const cible = trouverEnLigne(message.cible);
+        const a = presence.joueurs.get(ws.compte.id);
+        const c = presence.joueurs.get(cible.compte.id);
+        const r = pvp.toucher({
+          attaquant: ws.compte.id, cible: cible.compte.id, mode: message.mode,
+          posA: a && { x: a.x, z: a.z }, posC: c && { x: c.x, z: c.z },
+        });
+        if (!r.ok) {
+          if (r.raison === "format") throw new ErreurJeu("format");
+          return; // coup refusé (trop loin, école, déjà assommé…) : sans effet, sans erreur
+        }
+        envoyer(cible, { t: "pvp_assomme", par: ws.compte.nom, mode: message.mode, duree_ms: r.finMs - Date.now() });
+        journal.info?.(`[pvp] ${ws.compte.nom} -> ${cible.compte.nom} (${message.mode})`);
+        return;
+      }
+      case "record_envoi": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        if (!circuitValide(message.circuit)) throw new ErreurJeu("format");
+        const maintenant = Date.now();
+        if (maintenant - (dernierRecord.get(ws.compte.id) ?? 0) < 1000) throw new ErreurJeu("trop_rapide");
+        dernierRecord.set(ws.compte.id, maintenant);
+        if (!tempsCredible(message.circuit, message.temps)) throw new ErreurJeu("trop_tot");
+        const temps = Math.round(message.temps * 100) / 100;
+        if (await service.stockage.ameliorerRecord(message.circuit, ws.compte.id, ws.compte.nom, temps)) {
+          diffuser({ t: "records", circuit: message.circuit, liste: await service.stockage.meilleursTemps(message.circuit, RECORDS_AFFICHES) });
+        }
+        return;
+      }
       case "course_rejoindre": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
-        if (salle.rejoindre(ws.compte)) diffuserSalle();
-        else envoyer(ws, { t: "course_salle", ...salle.description() });
+        const circuit = message.circuit === undefined ? "piste" : message.circuit;
+        if (!circuitValide(circuit)) throw new ErreurJeu("format");
+        if (circuitDe.has(ws.compte.id) && circuitDe.get(ws.compte.id) !== circuit) quitterCourse(ws.compte);
+        const s = salles.get(circuit);
+        if (s.salle.rejoindre(ws.compte)) {
+          circuitDe.set(ws.compte.id, circuit);
+          diffuserSalle(s);
+        } else {
+          envoyer(ws, { t: "course_salle", ...s.salle.description() });
+        }
         return;
       }
       case "course_quitter":
@@ -296,17 +382,20 @@ export function demarrerServeur({ config, service, journal = console }) {
         return quitterCourse(ws.compte);
       case "course_pos": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
-        if (!salle.estPilote(ws.compte.id)) return;
+        const s = salleDe(ws.compte);
+        if (!s || !s.salle.estPilote(ws.compte.id)) return;
         const pos = normaliserPositionCourse(message);
         if (!pos) throw new ErreurJeu("format");
-        positionsCourse.set(ws.compte.id, [ws.compte.nom, ...pos]);
-        courseSale = true;
+        s.positions.set(ws.compte.id, [ws.compte.nom, ...pos]);
+        s.sale = true;
         return;
       }
       case "course_arrivee": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
-        const a = salle.arrivee(ws.compte.id);
-        envoyerAuxPilotes({ t: "course_arrivee_ok", ...a });
+        const s = salleDe(ws.compte);
+        if (!s) throw new ErreurJeu("pas_de_course");
+        const a = s.salle.arrivee(ws.compte.id);
+        envoyerAuxPilotes(s, { t: "course_arrivee_ok", ...a });
         return avancerCourse();
       }
       case "admin_joueurs": {
@@ -355,6 +444,7 @@ export function demarrerServeur({ config, service, journal = console }) {
       if (ws.compte && sessions.get(ws.compte.id) === ws) {
         sessions.delete(ws.compte.id);
         presence.retirer(ws.compte.id);
+        pvp.oublier(ws.compte.id);
         quitterDuel(ws.compte);
         quitterCourse(ws.compte);
         diffuserParcelles();
@@ -400,9 +490,11 @@ export function demarrerServeur({ config, service, journal = console }) {
   // Positions des joueurs : envoyées à tous, seulement quand quelque chose a changé.
   const diffusion = setInterval(() => {
     if (presence.sale) diffuser(presence.instantane());
-    if (courseSale && salle.pilotes.length > 0) {
-      courseSale = false;
-      envoyerAuxPilotes({ t: "course_pos", j: [...positionsCourse.values()] });
+    for (const s of salles.values()) {
+      if (s.sale && s.salle.pilotes.length > 0) {
+        s.sale = false;
+        envoyerAuxPilotes(s, { t: "course_pos", j: [...s.positions.values()] });
+      }
     }
   }, DIFFUSION_MS);
   const courses = setInterval(avancerCourse, COURSE_MAJ_MS);

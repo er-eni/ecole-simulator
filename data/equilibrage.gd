@@ -204,6 +204,13 @@ const JOUEUR_ROTATION_BORD_DEG_S: float = 140.0
 # --- Personnages ---
 const PNJ_VITESSE_MARCHE: float = 2.2
 const PNJ_VITESSE_COURSE: float = 4.5
+## Niveaux de détail des personnages (élèves, PNJ, joueurs) selon la distance à la caméra, en mètres :
+## au-delà de LOD_OMBRE_M plus d'ombre portée, au-delà de LOD_ANIMATION_M plus d'animation,
+## au-delà de LOD_MASQUE_M le personnage n'est plus dessiné. Recalculé toutes les LOD_INTERVALLE_S secondes.
+const PNJ_LOD_OMBRE_M: float = 14.0
+const PNJ_LOD_ANIMATION_M: float = 28.0
+const PNJ_LOD_MASQUE_M: float = 60.0
+const PNJ_LOD_INTERVALLE_S: float = 0.3
 
 # --- Combo « Rush » : actions du joueur enchaînées ---
 ## Temps pour enchaîner l'action suivante.
@@ -348,14 +355,6 @@ const BASKET_TROIS_POINTS_M: float = 6.0
 const BASKET_SERIE_FEU: int = 3
 const BASKET_PRIME_S: float = 1.0
 const BASKET_PRIME_MINI: float = 5.0
-
-# --- Lumière ---
-## Le rendu « Compatibilité » (navigateur) n'écrase pas les hautes lumières comme le rendu de bureau : la même
-## lumière y sature en blanc. On la baisse donc dans ce rendu.
-const LUMIERE_AMBIANTE: float = 0.6
-const LUMIERE_SOLEIL: float = 0.9
-const LUMIERE_COMPAT_AMBIANTE: float = 0.22
-const LUMIERE_COMPAT_SOLEIL: float = 0.38
 
 # --- Armurerie ---
 ## cadence : secondes entre deux balles ; auto : tire tant que le clic reste enfoncé ;

@@ -32,7 +32,7 @@ static func construire(q: Quartier) -> void:
 	Construction.boite(comptoir, Vector3(5.0, 1.0, 0.8), Vector3(0, 0.5, 0), sombre)
 	Construction.boite(comptoir, Vector3(5.1, 0.08, 0.9), Vector3(0, 1.04, 0), Palette.METAL)
 	Construction.collision_boite(comptoir, Vector3(5.1, 1.2, 0.9), Vector3(0, 0.6, 0))
-	var armurier := Personnage.creer(b, POSITION + Vector3(0.8, 0, -0.4), "character-male-f")
+	var armurier := Personnage.creer(b, POSITION + Vector3(0.8, 0, -0.4), "character-male-f", q)
 	armurier.rotation.y = PI
 	var x := -1.65
 	for id: String in Equilibrage.ARMES:

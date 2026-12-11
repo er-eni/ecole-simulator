@@ -125,8 +125,20 @@ func tirer(disperser: bool = true) -> void:
 			if t < distance:
 				distance = t
 				victime = p
+	# En ligne, les autres joueurs sont aussi des cibles : le serveur vérifie et les assomme quelques secondes.
+	var joueur_touche := ""
+	var monde := get_tree().get_first_node_in_group("monde_partage") as MondePartage
+	if monde != null:
+		for c: Dictionary in monde.cibles_tir():
+			var t := Balistique.distance_personnage(origine, direction, c["pieds"] as Vector3)
+			if t < distance:
+				distance = t
+				victime = null
+				joueur_touche = str(c["nom"])
 	var impact := origine + direction * distance
-	if victime != null:
+	if joueur_touche != "":
+		Compte.envoyer_pvp(joueur_touche, "balle")
+	elif victime != null:
 		passants.renverser(victime)
 	elif not mur.is_empty() and (mur["collider"] as Node).has_meta("cible"):
 		var centre: Vector3 = (mur["collider"] as Node3D).global_position

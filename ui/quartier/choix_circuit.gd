@@ -1,20 +1,28 @@
 class_name ChoixCircuit
 extends MiniJeu
-## La borne des essais : piste d'essai ou rond-point d'Armor.
-
-const DESTINATIONS_SOLO: Array[String] = ["piste", "rondpoint"]
+## La borne des essais : piste d'essai, grand circuit (en ligne), rond-point d'Armor, courses à plusieurs (en ligne).
+## Chaque destination est un id de circuit (piste, grand), « rondpoint », ou « course » / « course_grand ».
 
 ## Choisie en fermant la fenêtre ("" = on reste en ville).
 var destination: String = ""
 
 
-## En ligne, une troisième destination : la course à plusieurs.
 static func destinations() -> Array[String]:
-	var liste: Array[String] = []
-	liste.append_array(DESTINATIONS_SOLO)
+	var liste: Array[String] = ["piste"]
 	if MondeJeu.en_ligne:
-		liste.append("course")
+		liste.append("grand")
+	liste.append("rondpoint")
+	if MondeJeu.en_ligne:
+		liste.append_array(["course", "course_grand"])
 	return liste
+
+
+## Le circuit d'une destination (« course_grand » -> « grand »), ou "" pour le rond-point.
+static func circuit_de(destination_choisie: String) -> String:
+	if destination_choisie == "rondpoint":
+		return ""
+	return destination_choisie.trim_prefix("course_") if destination_choisie.begins_with("course_") \
+		else ("piste" if destination_choisie == "course" else destination_choisie)
 
 
 func construire() -> void:
@@ -25,11 +33,14 @@ func construire() -> void:
 	var liste := destinations()
 	for i in liste.size():
 		var b := Button.new()
-		b.text = Textes.t("circuits." + liste[i])
+		b.text = "%d · %s" % [i + 1, Textes.t("circuits." + liste[i])]
 		b.custom_minimum_size = Vector2(0, 90)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(choisir.bind(liste[i]))
 		contenu.add_child(b)
+	if MondeJeu.en_ligne:
+		for id in DonneesCircuits.disponibles():
+			ligne(TableauRecords.texte(id), 20, Palette.TEXTE_DOUX)
 	var voiture := EtatJeu.garage.active
 	ligne(Textes.t("circuits.voiture", {"voiture": Textes.t("voiture." + voiture)}) if voiture != ""
 		else Textes.t("circuits.pret"), 22, Palette.TEXTE_DOUX)

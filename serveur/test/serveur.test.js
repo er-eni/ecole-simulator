@@ -17,7 +17,7 @@ async function lancer(env = {}, course = {}) {
 }
 
 // Client de test : file d'attente des messages reçus. « suivant » ignore les messages de présence
-// (parcelles, joueurs) et l'historique LinkedIn, « suivantType » les attend.
+// (parcelles, joueurs), l'état du monde à la connexion (historique LinkedIn, passants, records), « suivantType » les attend.
 function client(url) {
   const ws = new WebSocket(url);
   const recus = [];
@@ -35,7 +35,7 @@ function client(url) {
       if (i >= 0) resolve(recus.splice(i, 1)[0]);
       else attentes.push({ filtre, resolve });
     });
-  const presence = (m) => m.t === "parcelles" || m.t === "joueurs" || m.t === "linkedin_historique";
+  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records"].includes(m.t);
   return {
     ws,
     ouvert,

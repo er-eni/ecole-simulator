@@ -105,10 +105,27 @@ func nom_touche(action: String) -> String:
 	return "?"
 
 
+## Dans le navigateur, Godot ne connaît pas la disposition du clavier : on suppose un clavier français (AZERTY),
+## jusqu'à ce qu'une frappe prouve le contraire (voir _input).
+const NOMS_AZERTY: Dictionary = {KEY_W: "Z", KEY_A: "Q", KEY_S: "S", KEY_D: "D", KEY_Q: "A", KEY_Z: "W"}
+var clavier_azerty_web: bool = true
+
+
+func _input(event: InputEvent) -> void:
+	if not OS.has_feature("web") or not (event is InputEventKey):
+		return
+	var touche := event as InputEventKey
+	# La touche à la place de W produit « Z » en AZERTY, « W » en QWERTY.
+	if touche.physical_keycode == KEY_W and touche.keycode in [KEY_Z, KEY_W]:
+		clavier_azerty_web = touche.keycode == KEY_Z
+
+
 ## Nom d'une touche physique selon la disposition du clavier (KEY_W -> « Z » en AZERTY).
 func nom_touche_physique(physique: Key) -> String:
 	if DisplayServer.get_name() == "headless":
 		return OS.get_keycode_string(physique)
+	if OS.has_feature("web") and clavier_azerty_web and NOMS_AZERTY.has(physique):
+		return str(NOMS_AZERTY[physique])
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physique))
 
 

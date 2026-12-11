@@ -65,7 +65,13 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   Le temps de recharge d'un post (`modele.recharge_linkedin`) reste dans le jeu ; le serveur impose 2 s entre deux messages.
 - Armurerie (v0.20) : `Arsenal` / `Balistique` (core/), `PorteArmes`, `Armurerie` ; seuls les passants sont des cibles.
   Armes interdites dans les parcelles d'école (en ligne : au-delà de la route circulaire ; solo : `TIR_Z_ECOLE`).
-- Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
+- Monde partagé (v0.21) : **passants** : 40 passants identiques pour tous (Passants en ligne, ParcoursPnj dans core/ : position = f(numéro, heure du
+  serveur), Compte.heure_serveur_s() ; le serveur pnj.js ne retient que les morts : pnj_ecrase -> pnj_mort, pnj_etat à la connexion). **PVP** :
+  MondePartage signale pvp_touche (voiture) et PorteArmes (balle) ; serveur/src/pvp.js valide (portée, hors écoles, cadence, pas déjà assommé) et
+  envoie pvp_assomme à la victime (EcranAssomme, 5 s, contrôles coupés). **Circuits** : DonneesCircuits (data/, piste et grand, ce dernier en
+  ligne seulement), Circuit.id_circuit, une salle de course par circuit côté serveur (course_rejoindre porte circuit), tableau des 4 meilleurs temps
+  (ecord_envoi -> ecords, table ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js doivent rester ceux de DonneesCircuits.
+  **Détail** : Personnage baisse le niveau de détail selon la distance à la caméra (Equilibrage.PNJ_LOD_*).- Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion
   (`OrdresAdmin` l'applique via `EtatJeu.appliquer_ordre`). Panneau F2 : `PanneauAdmin` ; menu debug F1 réservé

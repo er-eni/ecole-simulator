@@ -102,6 +102,7 @@ func _lancer() -> void:
 	await _essai_admin()
 	await _essai_duel()
 	await _essai_course()
+	await _essai_monde()
 
 	Compte.deconnecter()
 	print("ESSAI SERVEUR OK" if _echecs == 0 else "ESSAI SERVEUR : %d échec(s)" % _echecs)
@@ -372,3 +373,72 @@ func _essai_course() -> void:
 	_verifier(circuit._statut.text.contains(NOM), "le classement est affiché")
 	circuit.queue_free()
 	rival.close()
+
+## Passants partagés, joueur contre joueur et meilleurs temps : le vrai client contre un second joueur brut.
+func _essai_monde() -> void:
+	var rival := WebSocketPeer.new()
+	rival.connect_to_url(Reseau.url)
+	var b := await _lire_jusqu(rival, "bienvenue", Protocole.message_connexion("Rival", MDP))
+	_verifier(not b.is_empty(), "le second joueur se connecte (monde)")
+
+	# Passants : le rival en renverse un, le vrai client l'apprend (et son horloge est calée sur celle du serveur)
+	var recu := {"passant": -1, "par": ""}
+	var cb_pnj := func(numero: int, _ts: float, par: String) -> void:
+		recu["passant"] = numero
+		recu["par"] = par
+	Compte.pnj_mort.connect(cb_pnj)
+	rival.send_text(JSON.stringify(Protocole.message_pnj_ecrase(11)))
+	await _servir(rival, recu, "passant")
+	Compte.pnj_mort.disconnect(cb_pnj)
+	_verifier(int(recu["passant"]) == 11 and recu["par"] == "Rival", "le passant n° 11 renversé par le rival est annoncé (%s)" % [recu])
+	_verifier(Compte.pnj_morts.has(11), "le passant est noté à terre")
+	_verifier(absf(Compte.heure_serveur_s() - Time.get_unix_time_from_system()) < 30.0, "heure du serveur plausible")
+
+	# Joueur contre joueur : les deux sont sur la route, le rival écrase le vrai client
+	Reseau.envoyer(Protocole.message_position(10.0, 0.0, 10.0, 0.0, ""))
+	rival.send_text(JSON.stringify(Protocole.message_position(12.0, 0.0, 10.0, 0.0, "")))
+	for i in 30:
+		rival.poll()
+		await get_tree().process_frame
+	var coup := {"par": "", "mode": "", "duree": 0.0}
+	var cb_pvp := func(par: String, mode: String, duree: float) -> void:
+		coup["par"] = par
+		coup["mode"] = mode
+		coup["duree"] = duree
+	Compte.pvp_assomme.connect(cb_pvp)
+	rival.send_text(JSON.stringify(Protocole.message_pvp_touche(NOM, "voiture")))
+	await _servir(rival, coup, "par")
+	Compte.pvp_assomme.disconnect(cb_pvp)
+	_verifier(coup["par"] == "Rival" and coup["mode"] == "voiture" and float(coup["duree"]) > 4.0 and float(coup["duree"]) <= 5.0,
+		"le vrai client est assommé par le rival (%s)" % [coup])
+
+	# Meilleurs temps : mon tour sur la piste, puis celui du rival sur le grand circuit
+	var cb_rec := func(_circuit: String) -> void: pass
+	Compte.records_changes.connect(cb_rec)
+	Compte.envoyer_record("piste", 29.5)
+	var essais := 0
+	while not (Compte.records.get("piste", []) as Array).has({"nom": NOM, "temps": 29.5}) and essais < 300:
+		rival.poll()
+		await get_tree().process_frame
+		essais += 1
+	Compte.records_changes.disconnect(cb_rec)
+	_verifier((Compte.records.get("piste", []) as Array).has({"nom": NOM, "temps": 29.5}), "mon temps entre au tableau de la piste (%s)" % [Compte.records])
+	await get_tree().create_timer(1.1).timeout
+	rival.send_text(JSON.stringify(Protocole.message_record("grand", 70.25)))
+	essais = 0
+	while not (Compte.records.get("grand", []) as Array).has({"nom": "Rival", "temps": 70.25}) and essais < 300:
+		rival.poll()
+		await get_tree().process_frame
+		essais += 1
+	_verifier((Compte.records.get("grand", []) as Array).has({"nom": "Rival", "temps": 70.25}), "le temps du rival est diffusé (%s)" % [Compte.records])
+	rival.close()
+
+
+## Fait tourner le client brut et les images jusqu'à ce que « etat[cle] » change (au plus 8 s).
+func _servir(ws: WebSocketPeer, etat: Dictionary, cle: String) -> void:
+	var initial: Variant = etat[cle]
+	var delai := 0.0
+	while etat[cle] == initial and delai < 8.0:
+		ws.poll()
+		await get_tree().process_frame
+		delai += get_process_delta_time()

@@ -21,7 +21,7 @@ function nombre(v, min, max) {
 // Position d'un pilote sur le circuit (coordonnées du circuit, pas du monde) : [x, z, cap, voiture].
 export function normaliserPositionCourse(m) {
   if (m === null || typeof m !== "object") return null;
-  if (!nombre(m.x, -80, 80) || !nombre(m.z, -80, 80) || !nombre(m.r, -7, 7)) return null;
+  if (!nombre(m.x, -200, 200) || !nombre(m.z, -200, 200) || !nombre(m.r, -7, 7)) return null;
   const v = typeof m.v === "string" && VOITURE.test(m.v) ? m.v : "";
   return [Math.round(m.x * 100) / 100, Math.round(m.z * 100) / 100, Math.round(m.r * 100) / 100, v];
 }

@@ -31,18 +31,22 @@ static func _environnement(racine: Node3D) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var ciel := ProceduralSkyMaterial.new()
-	ciel.sky_top_color = Color(0.38, 0.62, 0.92)
-	ciel.sky_horizon_color = Color(0.78, 0.87, 0.95)
-	ciel.ground_horizon_color = Color(0.78, 0.87, 0.95)
-	ciel.ground_bottom_color = Color(0.45, 0.55, 0.45)
+	ciel.sky_top_color = Ambiance.CIEL_HAUT
+	ciel.sky_horizon_color = Ambiance.CIEL_HORIZON
+	ciel.ground_horizon_color = Ambiance.CIEL_HORIZON
+	ciel.ground_bottom_color = Ambiance.CIEL_SOL
 	var sky := Sky.new()
 	sky.sky_material = ciel
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.95, 0.88)
-	var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	env.ambient_light_energy = Equilibrage.LUMIERE_COMPAT_AMBIANTE if compat else Equilibrage.LUMIERE_AMBIANTE
+	env.ambient_light_color = Ambiance.AMBIANTE
+	env.ambient_light_energy = Ambiance.AMBIANTE_ENERGIE * Ambiance.facteur_rendu()
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = Ambiance.EXPOSITION
+	env.fog_enabled = true
+	env.fog_light_color = Ambiance.BRUME
+	env.fog_density = Ambiance.BRUME_DENSITE
+	env.fog_sky_affect = 0.0
 	env.glow_enabled = Parametres.graphismes_eleves
 	env.glow_intensity = 0.5
 	env.glow_hdr_threshold = 1.1
@@ -53,9 +57,9 @@ static func _environnement(racine: Node3D) -> void:
 	we.environment = env
 	racine.add_child(we)
 	var soleil := DirectionalLight3D.new()
-	soleil.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
-	soleil.light_energy = Equilibrage.LUMIERE_COMPAT_SOLEIL if compat else Equilibrage.LUMIERE_SOLEIL
-	soleil.light_color = Color(1.0, 0.94, 0.82)
+	soleil.rotation_degrees = Ambiance.SOLEIL_ANGLE
+	soleil.light_energy = Ambiance.SOLEIL_ENERGIE * Ambiance.facteur_soleil()
+	soleil.light_color = Ambiance.SOLEIL
 	soleil.shadow_enabled = true
 	soleil.directional_shadow_max_distance = 60.0 if Parametres.graphismes_eleves else 30.0
 	if not Parametres.graphismes_eleves:
@@ -348,12 +352,12 @@ static func _lumieres(racine: Node3D) -> Array:
 		var pos: Vector3 = point[0]
 		var salle: int = point[1]
 		var plafonnier := Construction.boite(racine, Vector3(1.4, 0.04, 0.6), Vector3(pos.x, PlanNantes.HAUTEUR_MUR - 0.02, pos.z),
-			Color(1.0, 0.97, 0.9), 2.0)
+			Color(1.0, 0.93, 0.8), 1.4)
 		var lampe := OmniLight3D.new()
 		lampe.position = Vector3(pos.x, PlanNantes.HAUTEUR_MUR - 0.4, pos.z)
 		lampe.omni_range = 7.5
-		lampe.light_energy = 1.0
-		lampe.light_color = Color(1.0, 0.92, 0.8)
+		lampe.light_energy = Ambiance.LAMPE_ENERGIE * Ambiance.facteur_rendu()
+		lampe.light_color = Ambiance.LAMPE
 		lampe.distance_fade_enabled = true
 		lampe.distance_fade_begin = 28.0
 		racine.add_child(lampe)

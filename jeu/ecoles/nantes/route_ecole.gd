@@ -112,11 +112,12 @@ func lancer_rond_point(examen: bool = true) -> void:
 
 
 ## La piste d'essai, avec sa voiture ou un kart prêté ; « course » : la course à plusieurs en ligne.
-func aller_au_circuit(course: bool = false) -> void:
+func aller_au_circuit(course: bool = false, id_circuit: String = "piste") -> void:
 	if rond_point != null or circuit != null or joueur == null:
 		return
 	_suspendre_joueur()
 	circuit = Circuit.new()
+	circuit.id_circuit = id_circuit if DonneesCircuits.disponibles().has(id_circuit) else "piste"
 	circuit.course = course
 	if EtatJeu.garage.active != "":
 		circuit.id_voiture = EtatJeu.garage.active

@@ -18,6 +18,10 @@ var animation_repos: String = "idle"
 ## Point vers lequel se tourner à l'arrivée (Vector3), ou null.
 var point_de_regard: Variant = null
 
+## Niveau de détail actuel : 0 plein, 1 sans ombre, 2 sans animation, 3 masqué (voir PNJ_LOD_*).
+var _niveau: int = 0
+var _prochain_lod: float = 0.0
+var _meshes: Array[GeometryInstance3D] = []
 var _chemin: Array[Vector3] = []
 var _bulle: Label3D
 var _barre: MeshInstance3D
@@ -28,19 +32,24 @@ static var _materiau_barre: ShaderMaterial
 
 
 ## Crée un personnage (nom de modèle Kenney, ou aléatoire si vide).
-static func creer(parent: Node3D, position_depart: Vector3, nom_modele: String = "") -> Personnage:
+## « repere » : le nœud dans le repère duquel est donnée la position (le quartier, qui peut être déplacé et tourné) ;
+## sans lui, position_depart est une position de la scène.
+static func creer(parent: Node3D, position_depart: Vector3, nom_modele: String = "", repere: Node3D = null) -> Personnage:
 	var p := Personnage.new()
 	var nom: String = nom_modele if nom_modele != "" else Modeles.PERSONNAGES.pick_random()
 	p.modele = Modeles.scene(Modeles.DOSSIER_PERSONNAGES + nom + ".glb").instantiate() as Node3D
 	p.modele.scale = Vector3.ONE * Modeles.ECHELLE_PERSONNAGE
 	p.add_child(p.modele)
 	parent.add_child(p)
-	p.global_position = position_depart
+	p.global_position = repere.to_global(position_depart) if repere != null else position_depart
 	return p
 
 
 func _ready() -> void:
 	animations = modele.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	for n: Node in modele.find_children("*", "GeometryInstance3D", true, false):
+		_meshes.append(n as GeometryInstance3D)
+	_prochain_lod = randf() * Equilibrage.PNJ_LOD_INTERVALLE_S   # les personnages ne se recalculent pas tous au même moment
 	if animations != null:
 		# Les animations importées ne bouclent pas : on règle celles qui doivent tourner en continu.
 		for nom in ANIMATIONS_EN_BOUCLE:
@@ -51,6 +60,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_prochain_lod -= delta
+	if _prochain_lod <= 0.0:
+		_prochain_lod = Equilibrage.PNJ_LOD_INTERVALLE_S
+		_regler_detail()
 	if _animation_ponctuelle > 0.0:
 		_animation_ponctuelle -= delta
 	if _chemin.is_empty():
@@ -76,6 +89,30 @@ func _process(delta: float) -> void:
 	var angle := atan2(direction.x, direction.z)
 	rotation.y = lerp_angle(rotation.y, angle, 1.0 - exp(-12.0 * delta))
 	jouer("sprint" if vitesse > Equilibrage.PNJ_VITESSE_MARCHE * 1.4 else "walk")
+
+
+## Moins de détail quand le personnage est loin de la caméra : c'est lui qui coûte le plus (modèle animé + ombre),
+## et beaucoup d'élèves et de PNJ font ramer le navigateur.
+func _regler_detail() -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var niveau := 0
+	if camera != null:
+		var d := camera.global_position.distance_to(global_position)
+		if d > Equilibrage.PNJ_LOD_MASQUE_M:
+			niveau = 3
+		elif d > Equilibrage.PNJ_LOD_ANIMATION_M:
+			niveau = 2
+		elif d > Equilibrage.PNJ_LOD_OMBRE_M:
+			niveau = 1
+	if niveau == _niveau:
+		return
+	_niveau = niveau
+	modele.visible = niveau < 3
+	if animations != null:
+		animations.active = niveau < 2
+	var ombre := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if niveau == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for m in _meshes:
+		m.cast_shadow = ombre
 
 
 ## Suit une liste de points (au sol). Le signal « arrive » est émis au dernier point.

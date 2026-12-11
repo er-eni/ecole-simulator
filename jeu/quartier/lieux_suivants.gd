@@ -38,7 +38,7 @@ static func burger_bazar(q: Quartier) -> void:
 	Construction.cylindre(b, 0.5, 0.9, Vector3(3.2, 0.45, -2.0), Palette.BOIS)
 	for i in 30:
 		Construction.sphere(b, 0.06, Vector3(3.2 + randf_range(-0.4, 0.4), 0.93, -2.0 + randf_range(-0.4, 0.4)), Color(0.85, 0.68, 0.42))
-	var cuisinier := Personnage.creer(b, BURGER_BAZAR + Vector3(0.6, 0, -0.4), "character-male-d")
+	var cuisinier := Personnage.creer(b, BURGER_BAZAR + Vector3(0.6, 0, -0.4), "character-male-d", q)
 	cuisinier.rotation.y = PI
 	var zone := Construction.zone_interaction(comptoir, Vector3(5.1, 1.5, 1.0), Vector3(0, 0.75, 0),
 		Textes.t("action.burger"), 0.0, comptoir)

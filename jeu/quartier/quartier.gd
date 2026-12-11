@@ -99,7 +99,7 @@ func _boulangerie() -> void:
 	Construction.boite(vitrine, Vector3(5.1, 0.06, 0.9), Vector3(0, 0.93, 0), Palette.BOIS_CLAIR)
 	_patisseries(vitrine)
 	Construction.collision_boite(vitrine, Vector3(5.1, 1.2, 0.9), Vector3(0, 0.6, 0))
-	var vendeuse := Personnage.creer(b, BOULANGERIE + Vector3(0.8, 0, -0.4), "character-female-c")
+	var vendeuse := Personnage.creer(b, BOULANGERIE + Vector3(0.8, 0, -0.4), "character-female-c", self)
 	vendeuse.rotation.y = PI
 	var zone := Construction.zone_interaction(vitrine, Vector3(5.1, 1.5, 1.0), Vector3(0, 0.75, 0),
 		Textes.t("action.boulangerie"), 0.0, vitrine)
@@ -156,7 +156,7 @@ func _stand_kevin() -> void:
 	Construction.boite(s, Vector3(2.6, 0.7, 0.05), Vector3(0, 2.5, 0.9), Color(0.35, 0.2, 0.85))
 	texte_3d(s, Textes.t("kevin.enseigne"), Vector3(0, 2.5, 0.86), 70, Color(0.5, 1.0, 0.8), PI)
 	Construction.collision_boite(s, Vector3(1.8, 1.0, 0.8), Vector3(0, 0.5, 0))
-	kevin = Personnage.creer(s, KEVIN + Vector3(0, 0, 0.65), "character-male-a")
+	kevin = Personnage.creer(s, KEVIN + Vector3(0, 0, 0.65), "character-male-a", self)
 	kevin.rotation.y = PI
 	kevin.afficher_bulle(Textes.t("kevin.bulle"), Color(0.5, 1.0, 0.8))
 	var zone := Construction.zone_interaction(s, Vector3(2.0, 1.6, 1.0), Vector3(0, 0.9, -0.1),
@@ -192,7 +192,7 @@ func _boulodrome() -> void:
 		Construction.cylindre(t, 0.08, 2.9, Vector3(x, 1.45, -0.9), Palette.BOIS)
 	Construction.boite(t, Vector3(demi * 2.0 + 1.1, 0.7, 0.08), Vector3(0, 3.1, -0.9), Color(0.1, 0.35, 0.65))
 	texte_3d(t, Textes.t("petanque.enseigne"), Vector3(0, 3.1, -0.96), 80, Color(1.0, 0.9, 0.4), PI)
-	marius = Personnage.creer(t, BOULODROME + Vector3(-2.2, 0, -0.1), "character-male-f")
+	marius = Personnage.creer(t, BOULODROME + Vector3(-2.2, 0, -0.1), "character-male-f", self)
 	marius.rotation.y = PI
 	marius.afficher_bulle(Textes.t("petanque.bulle"), Palette.ACCENT)
 	var zone := Construction.zone_interaction(marius, Vector3(1.1, 1.7, 1.1), Vector3(0, 0.8, 0),
@@ -248,12 +248,10 @@ func ouvrir_circuits() -> void:
 	# Différé : la fenêtre doit avoir disparu avant de monter en voiture.
 	f.tree_exited.connect(func() -> void:
 		var route: RouteEcole = ecole.get("route")
-		if f.destination == "piste":
-			route.aller_au_circuit.call_deferred()
-		elif f.destination == "course":
-			route.aller_au_circuit.call_deferred(true)
-		elif f.destination == "rondpoint":
-			route.lancer_rond_point.call_deferred(false))
+		if f.destination == "rondpoint":
+			route.lancer_rond_point.call_deferred(false)
+		elif f.destination != "":
+			route.aller_au_circuit.call_deferred(f.destination.begins_with("course"), ChoixCircuit.circuit_de(f.destination)))
 	ecole.call("ouvrir_mini_jeu", f)
 
 

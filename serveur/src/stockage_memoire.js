@@ -6,6 +6,7 @@ export class StockageMemoire {
     this.comptes = new Map(); // id -> compte
     this.sauvegardes = new Map(); // id -> { donnees, maj }
     this.prochainId = 1;
+    this.records = new Map(); // circuit -> Map(id de compte -> { nom, temps })
   }
 
   async initialiser() {}
@@ -99,6 +100,22 @@ export class StockageMemoire {
   async supprimer(id) {
     this.comptes.delete(id);
     this.sauvegardes.delete(id);
+    for (const ligne of this.records.values()) ligne.delete(id);
+  }
+
+  // Meilleur tour d'un joueur sur un circuit : ne garde que le meilleur. Renvoie vrai si c'est un nouveau record personnel.
+  async ameliorerRecord(circuit, idCompte, nom, temps) {
+    if (!this.records.has(circuit)) this.records.set(circuit, new Map());
+    const ligne = this.records.get(circuit);
+    const ancien = ligne.get(idCompte);
+    if (ancien && ancien.temps <= temps) return false;
+    ligne.set(idCompte, { nom, temps });
+    return true;
+  }
+
+  // Les n meilleurs temps d'un circuit : [{ nom, temps }], du plus rapide au plus lent.
+  async meilleursTemps(circuit, n) {
+    return [...(this.records.get(circuit)?.values() ?? [])].sort((a, b) => a.temps - b.temps).slice(0, n).map((l) => ({ ...l }));
   }
 
   async fermer() {}
