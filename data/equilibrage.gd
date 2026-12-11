@@ -174,6 +174,10 @@ const VOITURE_BRAQUAGE_DEG_S: float = 90.0
 ## Abscisse de la route au-delà de laquelle on change de ville.
 const ROUTE_LIMITE_X: float = 62.0
 
+# --- Montée de niveau d'école (en ligne) ---
+## Prix de l'école suivante = ce facteur x le prix de sa 2e salle (voir DonneesEcoles).
+const MONTEE_PRIX_FACTEUR: float = 2.0
+
 # --- Sauvegarde ---
 const AUTOSAVE_INTERVALLE_S: float = 30.0
 

@@ -50,6 +50,10 @@ func _ready() -> void:
 		monde.joueur = joueur
 		monde.ecole = ecole
 		add_child(monde)
+		var conseillere := PnjNiveau.new()
+		conseillere.joueur = joueur
+		conseillere.ecole = ecole
+		add_child(conseillere)
 
 	capturer_souris()
 	# Windows peut refuser la capture si la fenêtre n'a pas encore le focus : on réessaie.

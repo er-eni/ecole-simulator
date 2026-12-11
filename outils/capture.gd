@@ -2,6 +2,7 @@ extends Node
 ## Outil de capture d'écran automatique (vérification visuelle des jalons).
 ## godot --path . res://outils/capture.tscn -- --scene=res://jeu/jeu.tscn --sortie=docs/captures/x.png
 ##   [--attente=90] [--eleves=3] [--argent=1234] [--regard=-12,0] (tangage,lacet en degrés)
+##   [--montee] : fenêtre de la conseillère (avec --salle2, en Nantes)
 ##   [--monde=3] : simule une partie en ligne sur la parcelle 3 (panneaux et joueurs fictifs, sans serveur)
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
@@ -97,6 +98,12 @@ func _ready() -> void:
 			(fenetre as FicheNouveau).id = str(args["fiche"])
 		process_mode = Node.PROCESS_MODE_ALWAYS
 		scene.add_child(fenetre)
+	if args.has("montee"):
+		await get_tree().process_frame
+		var fm := FenetreMontee.new()
+		fm.offre = MonteeNiveau.proposition(EtatJeu.ecole())
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		scene.add_child(fm)
 	if args.has("boutique"):
 		await get_tree().process_frame
 		var q: Quartier = scene.get("ecole").get("quartier")

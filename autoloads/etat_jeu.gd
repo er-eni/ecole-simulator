@@ -92,6 +92,18 @@ func ecole() -> ModeleEcole:
 	return ecoles.get(ecole_actuelle, ecoles.values()[0])
 
 
+## Passe à l'école du niveau suivant si la conseillère l'a proposée et que le joueur peut payer.
+## Renvoie l'id de la nouvelle école, ou "" si rien n'a changé. La scène de jeu doit ensuite être rechargée.
+func monter_de_niveau() -> String:
+	var suivante := MonteeNiveau.acheter(ecole(), portefeuille)
+	if suivante == "":
+		return ""
+	ecole_actuelle = suivante
+	arrivee_en_voiture = 0
+	incrementer_stat("villes_visitees")
+	return suivante
+
+
 ## Démarre une partie non sauvegardée (lancement direct d'une scène, captures, tests).
 func demarrer_partie_temporaire() -> void:
 	reinitialiser()

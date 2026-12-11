@@ -746,6 +746,12 @@ const TEXTES: Dictionary = {
 	"monde.en_ligne": "En ligne : {noms}",
 	"monde.seul": "Tu es seul en ligne",
 	"monde.retour": "{touche} : retour à ma parcelle",
+	"montee.action": "Parler à la conseillère du réseau",
+	"montee.titre": "Une école plus grande t'attend !",
+	"montee.texte": "Bravo : toutes les salles de ton école sont ouvertes. Je peux te faire passer à l'école de {ville}, plus grande et plus rentable, pour {prix}. Ton argent, ta voiture et tes cartes sont conservés.",
+	"montee.accepter": "Passer à {ville} ({prix})",
+	"montee.refuser": "Plus tard",
+	"montee.bienvenue": "Bienvenue à {ville} !",
 }
 
 ## Entreprises fictives pour le démarchage téléphonique.
