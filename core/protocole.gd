@@ -77,6 +77,73 @@ static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 	return resultat
 
 
+## --- Pétanque à deux ---
+
+static func message_defi(nom: String, mise: float) -> Dictionary:
+	return {"t": "defi", "nom": nom, "mise": int(roundf(mise))}
+
+
+static func message_defi_reponse(de: String, accepte: bool) -> Dictionary:
+	return {"t": "defi_reponse", "de": de, "accepte": accepte}
+
+
+static func message_petanque_coup(angle: float, puissance: float, tir: bool) -> Dictionary:
+	return {"t": "petanque_coup", "angle": snappedf(angle, 0.00001), "puissance": snappedf(puissance, 0.00001), "tir": tir}
+
+
+## État des boules ([[équipe, x, y, morte], ...], voir Petanque.etat).
+static func message_petanque_etat(boules: Array) -> Dictionary:
+	return {"t": "petanque_etat", "boules": boules}
+
+
+static func message_petanque_fin(score_defieur: int, score_defie: int) -> Dictionary:
+	return {"t": "petanque_fin", "scores": [score_defieur, score_defie]}
+
+
+static func message_petanque_quitter() -> Dictionary:
+	return {"t": "petanque_quitter"}
+
+
+## Coup reçu : {angle, puissance, tir}, ou {} s'il est invalide.
+static func lire_coup(m: Dictionary) -> Dictionary:
+	var a: Variant = m.get("angle")
+	var p: Variant = m.get("puissance")
+	if not _nombre(a) or not _nombre(p) or not (m.get("tir") is bool) or not is_finite(float(a)) or not is_finite(float(p)):
+		return {}
+	return {"angle": clampf(float(a), -4.0, 4.0), "puissance": clampf(float(p), 0.0, 1.0), "tir": m["tir"]}
+
+
+## État des boules reçu : tableau [[équipe, x, y, morte]] nettoyé, ou [] s'il est invalide.
+static func lire_etat_boules(m: Dictionary) -> Array:
+	var liste: Variant = m.get("boules")
+	var resultat: Array = []
+	if not (liste is Array) or (liste as Array).is_empty() or (liste as Array).size() > 12:
+		return resultat
+	for e: Variant in liste:
+		if not (e is Array) or (e as Array).size() != 4 or not _nombre(e[0]) or not _nombre(e[1]) or not _nombre(e[2]) \
+				or not _nombre(e[3]) or not is_finite(float(e[1])) or not is_finite(float(e[2])):
+			return []
+		resultat.append([int(e[0]), float(e[1]), float(e[2]), int(e[3])])
+	return resultat
+
+
+## Début de partie : {adversaire, equipe (0 = défieur), graine, mise}, ou {} s'il est invalide.
+static func lire_debut_petanque(m: Dictionary) -> Dictionary:
+	if not (m.get("adversaire") is String) or not _nombre(m.get("equipe")) or not _nombre(m.get("graine")) or not _nombre(m.get("mise")):
+		return {}
+	var equipe := int(m["equipe"])
+	if equipe < 0 or equipe > 1 or float(m["mise"]) < 0.0 or float(m["mise"]) > 1.0e9:
+		return {}
+	return {"adversaire": m["adversaire"], "equipe": equipe, "graine": int(m["graine"]), "mise": float(m["mise"])}
+
+
+## Verdict du serveur : {gagnant (-1, 0 ou 1), mise, annule, abandon, litige}.
+static func lire_fin_petanque(m: Dictionary) -> Dictionary:
+	return {"gagnant": int(m["gagnant"]) if _nombre(m.get("gagnant")) else -1,
+		"mise": float(m["mise"]) if _nombre(m.get("mise")) else 0.0,
+		"annule": bool(m.get("annule", false)), "abandon": bool(m.get("abandon", false)), "litige": bool(m.get("litige", false))}
+
+
 ## --- Administrateur (le serveur refuse tout à un compte ordinaire) ---
 
 static func message_admin_joueurs() -> Dictionary:

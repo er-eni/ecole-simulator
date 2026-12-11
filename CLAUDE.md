@@ -5,7 +5,9 @@ Jeu 3D incrémental en première personne (Godot 4.7.2 standard, GDScript, Windo
 Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 
 ## Règles impératives
-- Exe final unique, portable, **sans droits admin** ; sauvegardes dans `%APPDATA%\ECOLE-BUSINESS Simulator\`.
+- **Depuis la v0.18, le jeu ne vit que sur le web, en multijoueur** : plus d'exe ni de zip de bureau à livrer
+  (décision de l'utilisateur). Livrer = tests + `dev/exporter_web.ps1` + push `main` + `dev/publier_web.ps1`.
+  Le code solo et l'export Windows restent dans le dépôt mais ne sont plus maintenus ni vérifiés.
 - Le jeu est aussi publié en **version web** (Vercel) et se connecte à un **serveur en ligne** (`serveur/`,
   Node.js, Render + Neon) : comptes, sauvegardes en ligne, puis multijoueur. Plan : voir la mémoire du projet.
 - **Jamais de secret dans le dépôt** (mots de passe, jetons, `DATABASE_URL`, code d'invitation) : variables
@@ -26,8 +28,8 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Export : `dev/exporter.ps1` → `build/ECOLE-BUSINESS Simulator.exe`
 - Vérifier l'exe : `"build/ECOLE-BUSINESS Simulator.exe" --headless -- --verification` puis lire
   `%APPDATA%\ECOLE-BUSINESS Simulator\verification\resultat.txt`
-- Zip de version : à chaque grosse mise à jour, augmenter `config/version` (project.godot et
-  export_presets.cfg), exporter, puis `dev/empaqueter.ps1` → « ECOLE-BUSINESS Simulator vX.Y.zip » sur le Bureau.
+- Version : à chaque grosse mise à jour, augmenter `config/version` (project.godot et export_presets.cfg).
+  (Le zip sur le Bureau n'est plus produit : voir plus haut.)
 - Version web : `dev/exporter_web.ps1` → `build/web`, essai local `dev/servir_web.ps1` (http://localhost:8060/),
   publication `dev/publier_web.ps1` (branche `web` du dépôt, servie par Vercel).
 - Serveur en ligne : `dev/essai_serveur.ps1` (serveur local + vrai client Godot), tests Node dans `serveur/test`
@@ -54,6 +56,12 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion
   (`OrdresAdmin` l'applique via `EtatJeu.appliquer_ordre`). Panneau F2 : `PanneauAdmin` ; menu debug F1 réservé
   à l'admin en ligne. `Protocole.lire_ordre` ne fait confiance à aucun message du serveur.
+- Pétanque à deux (v0.18) : `PartiePetanque` en mode `duo` (une seule classe pour Marius et les joueurs). Chacun lance
+  sur son écran ; `petanque_coup` est rejoué chez l'adversaire et `petanque_etat` (positions finales) fait foi.
+  Cochonnets de chaque mène tirés d'une graine commune (`Petanque.regler_graine`). `DefisPetanque` (jeu/monde) gère
+  défis (Y / N), réponses et ouverture de la partie ; le serveur (`serveur/src/duels.js`) relaie, valide les coups
+  et exige que les deux joueurs annoncent le même score avant de payer la mise. En ligne, tous les lieux du
+  quartier sont ouverts dès Nantes (`DonneesQuartier.present`).
 - Interaction : `Interactif` (Area3D, couche 3) + `verificateur` (Callable → raison du refus).
 - Couches physiques : 1 monde, 2 joueur, 3 interaction, 4 personnages.
 - Une école = un `ModeleEcole` (core/, logique pure + signaux) observé par sa scène 3D

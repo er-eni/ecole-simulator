@@ -4,11 +4,17 @@
 //   {t:"inscription", nom, mdp, code}   {t:"connexion", nom, mdp}   {t:"reprise", jeton}
 //   {t:"sauvegarde", donnees}           {t:"ping"}
 //   {t:"position", x, y, z, r, v}       (position dans le monde, voir presence.js)
+//   {t:"defi", nom, mise}   {t:"defi_reponse", de, accepte}   défi de pétanque à un joueur en ligne
+//   {t:"petanque_coup", angle, puissance, tir}   {t:"petanque_etat", boules:[[équipe,x,y,morte]]}
+//   {t:"petanque_fin", scores:[défieur, défié]}   {t:"petanque_quitter"}
 //   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
 //   {t:"admin_joueurs"}   {t:"admin_ordre", nom, ordre:{type:"argent",montant}|{type:"ecole",ecole}}
 //   {t:"admin_supprimer", nom}
 // Serveur -> client :
 //   {t:"bienvenue", nom, jeton, sauvegarde, maj, inactivite_jours, parcelle, admin, ordres}   {t:"sauvegarde_ok", maj}
+//   {t:"defi", de, mise}   {t:"defi_envoye", nom}   {t:"defi_refuse", nom}   {t:"defi_annule", de}
+//   {t:"petanque_debut", adversaire, equipe, graine, mise}   {t:"petanque_coup", ...}   {t:"petanque_etat", boules}
+//   {t:"petanque_fin_ok", gagnant:0|1|-1, mise, scores, litige, annule, abandon}
 //   {t:"ordre", ordre}   ordre de l'administrateur à appliquer tout de suite (les absents le reçoivent dans « ordres »)
 //   {t:"admin_joueurs", liste:[{nom, parcelle, ecole, admin, cree, activite, en_ligne}]}   {t:"admin_ok", action, nom, livre}
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong"}
@@ -19,12 +25,16 @@ import http from "node:http";
 import { WebSocketServer } from "ws";
 import { ErreurJeu } from "./service.js";
 import { Presence } from "./presence.js";
+import { Duels, normaliserCoup, normaliserEtat } from "./duels.js";
+import { nomValide, cleNom } from "./validation.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
 const PING_MS = 25_000;
 const MESSAGES_PAR_SECONDE = 30;
 const SAUVEGARDE_MIN_MS = 2_000;
 const DIFFUSION_MS = 100;
+// Si un joueur annonce la fin de la partie et que l'autre ne dit rien, on s'en tient à son rapport.
+const ATTENTE_RAPPORT_MS = 10_000;
 
 // Adresse du joueur. Derrière le proxy de l'hébergeur, on prend la dernière entrée de
 // X-Forwarded-For (celle ajoutée par le proxy lui-même, la première pouvant être forgée).
@@ -48,6 +58,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const wss = new WebSocketServer({ server: serveurHttp, maxPayload: config.tailleMaxSauvegarde + 4096 });
   const sessions = new Map(); // id du compte -> websocket connectée
   const presence = new Presence();
+  const duels = new Duels();
 
   function envoyer(ws, message) {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
@@ -71,6 +82,41 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
   }
 
+  function envoyerA(idCompte, message) {
+    const ws = sessions.get(idCompte);
+    if (ws) envoyer(ws, message);
+  }
+
+  // Session en ligne du joueur de ce nom (ou une erreur « absent »).
+  function trouverEnLigne(nom) {
+    if (!nomValide(nom)) throw new ErreurJeu("format");
+    const ws = [...sessions.values()].find((w) => w.compte.cle === cleNom(nom));
+    if (!ws) throw new ErreurJeu("absent");
+    return ws;
+  }
+
+  // Annonce le verdict d'une partie de pétanque aux deux joueurs.
+  function annoncerFin(verdict) {
+    const { partie, gagnant, scores } = verdict;
+    const message = { t: "petanque_fin_ok", gagnant, mise: partie.mise, scores, litige: !!verdict.litige, annule: !!verdict.annule };
+    envoyerA(partie.a.id, message);
+    envoyerA(partie.b.id, message);
+    journal.info?.(`[pétanque] ${partie.a.nom} - ${partie.b.nom} : ${scores.join("-")} (mise ${partie.mise})`);
+  }
+
+  // Un joueur quitte une partie ou s'en va : l'adversaire est prévenu, ses défis en attente sont retirés.
+  function quitterDuel(compte) {
+    for (const defi of duels.annulerDefis(compte.id)) envoyerA(defi.versId, { t: "defi_annule", de: compte.nom });
+    const r = duels.quitter(compte.id);
+    if (r) {
+      envoyerA(r.adversaire.id, {
+        t: "petanque_fin_ok", gagnant: r.gagnant, mise: r.partie.mise, scores: [0, 0], litige: false,
+        annule: r.annule, abandon: true,
+      });
+      journal.info?.(`[pétanque] ${compte.nom} a quitté la partie contre ${r.adversaire.nom}${r.annule ? " (annulée)" : ""}`);
+    }
+  }
+
   // Coupe la session d'un compte (suppression par l'administrateur) et libère sa place dans le monde.
   function couperSession(idCompte, raison) {
     const ws = sessions.get(idCompte);
@@ -78,6 +124,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     envoyer(ws, { t: "deconnecte", raison });
     sessions.delete(idCompte);
     presence.retirer(idCompte);
+    quitterDuel(ws.compte);
     ws.compte = null;
     // Un court délai laisse au message « deconnecte » le temps d'arriver avant la fermeture.
     setTimeout(() => ws.close(), 150).unref();
@@ -131,6 +178,48 @@ export function demarrerServeur({ config, service, journal = console }) {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         presence.placer(ws.compte, message);
         return;
+      case "defi": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const cible = trouverEnLigne(message.nom);
+        duels.defier(ws.compte, cible.compte, message.mise);
+        envoyer(cible, { t: "defi", de: ws.compte.nom, mise: message.mise });
+        return envoyer(ws, { t: "defi_envoye", nom: cible.compte.nom });
+      }
+      case "defi_reponse": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const defieur = trouverEnLigne(message.de);
+        const partie = duels.repondre(ws.compte, defieur.compte.id, message.accepte === true);
+        if (!partie) return envoyer(defieur, { t: "defi_refuse", nom: ws.compte.nom });
+        const base = { t: "petanque_debut", graine: partie.graine, mise: partie.mise };
+        envoyer(defieur, { ...base, adversaire: ws.compte.nom, equipe: 0 });
+        return envoyer(ws, { ...base, adversaire: defieur.compte.nom, equipe: 1 });
+      }
+      case "petanque_coup": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const coup = normaliserCoup(message);
+        if (!coup) throw new ErreurJeu("format");
+        const adversaire = duels.coup(ws.compte.id);
+        return envoyerA(adversaire.id, { t: "petanque_coup", ...coup });
+      }
+      case "petanque_etat": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const boules = normaliserEtat(message.boules);
+        if (!boules) throw new ErreurJeu("format");
+        return envoyerA(duels.relais(ws.compte.id).id, { t: "petanque_etat", boules });
+      }
+      case "petanque_fin": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const verdict = duels.rapport(ws.compte.id, message.scores);
+        if (verdict) return annoncerFin(verdict);
+        const partie = duels.deJoueur.get(ws.compte.id);
+        setTimeout(() => {
+          if (!partie.terminee) annoncerFin(duels.verdict(partie));
+        }, ATTENTE_RAPPORT_MS).unref();
+        return;
+      }
+      case "petanque_quitter":
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        return quitterDuel(ws.compte);
       case "admin_joueurs": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const liste = await service.adminJoueurs(ws.compte);
@@ -177,6 +266,7 @@ export function demarrerServeur({ config, service, journal = console }) {
       if (ws.compte && sessions.get(ws.compte.id) === ws) {
         sessions.delete(ws.compte.id);
         presence.retirer(ws.compte.id);
+        quitterDuel(ws.compte);
         diffuserParcelles();
       }
     });

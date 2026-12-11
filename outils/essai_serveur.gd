@@ -97,8 +97,10 @@ func _lancer() -> void:
 	# 6. Présence : un second joueur arrive, prend la parcelle suivante et se déplace
 	await _essai_presence()
 
+	# 8. Pétanque à deux (le vrai client contre un second client brut) — après l'admin, qui crée « Rival »
 	# 7. Administrateur : « Testeur » est le compte ADMIN_NOM du serveur de l'essai
 	await _essai_admin()
+	await _essai_duel()
 
 	Compte.deconnecter()
 	print("ESSAI SERVEUR OK" if _echecs == 0 else "ESSAI SERVEUR : %d échec(s)" % _echecs)
@@ -254,3 +256,59 @@ func _essai_admin() -> void:
 	var refus2 := await _lire_jusqu(inconnu, "erreur", Protocole.message_connexion("Compagnon", MDP))
 	_verifier(refus2.get("code", "") == "identifiants", "le compte supprimé n'existe plus")
 	inconnu.close()
+
+## Attend un message de duel du type voulu reçu par le vrai client.
+func _attendre_duel(type: String, delai: float = 10.0) -> Dictionary:
+	var recu := {"m": {}}
+	var cb := func(m: Dictionary) -> void:
+		if str(m.get("t", "")) == type and recu["m"].is_empty():
+			recu["m"] = m
+	Compte.duel_message.connect(cb)
+	var ecoule := 0.0
+	while recu["m"].is_empty() and ecoule < delai:
+		await get_tree().process_frame
+		ecoule += get_process_delta_time()
+	Compte.duel_message.disconnect(cb)
+	return recu["m"]
+
+
+func _essai_duel() -> void:
+	var rival := WebSocketPeer.new()
+	rival.connect_to_url(Reseau.url)
+	var b := await _lire_jusqu(rival, "bienvenue", Protocole.message_inscription("Rival", MDP, CODE))
+	_verifier(not b.is_empty(), "le rival s'inscrit")
+
+	# Défi : le vrai client défie le rival, qui accepte
+	Compte.envoyer_duel(Protocole.message_defi("Rival", 300.0))
+	_verifier(not (await _attendre_duel("defi_envoye")).is_empty(), "défi envoyé")
+	var defi := await _lire_jusqu(rival, "defi")
+	_verifier(defi.get("de", "") == NOM and int(defi.get("mise", -1)) == 300, "le rival reçoit le défi (%s)" % [defi])
+	rival.send_text(JSON.stringify(Protocole.message_defi_reponse(NOM, true)))
+	var debut := Protocole.lire_debut_petanque(await _attendre_duel("petanque_debut"))
+	_verifier(not debut.is_empty() and debut["adversaire"] == "Rival" and debut["equipe"] == 0 and debut["mise"] == 300.0, "le défieur reçoit le début de partie (%s)" % [debut])
+	var debut_rival := Protocole.lire_debut_petanque(await _lire_jusqu(rival, "petanque_debut"))
+	_verifier(not debut_rival.is_empty() and debut_rival["equipe"] == 1 and debut_rival["graine"] == debut.get("graine", -2), "même graine pour le rival")
+
+	# Un coup du vrai client arrive chez le rival ; le rival répond avec l'état des boules
+	Compte.envoyer_duel(Protocole.message_petanque_coup(0.15, 0.55, false))
+	var coup := Protocole.lire_coup(await _lire_jusqu(rival, "petanque_coup"))
+	_verifier(not coup.is_empty() and is_equal_approx(float(coup["angle"]), 0.15), "le rival reçoit le coup (%s)" % [coup])
+	var partie := Petanque.new()
+	partie.regler_graine(int(debut["graine"]))
+	partie.lancer(0.15, 0.55, false)
+	partie.avancer(10.0)
+	rival.send_text(JSON.stringify(Protocole.message_petanque_etat(partie.etat())))
+	var etat := Protocole.lire_etat_boules(await _attendre_duel("petanque_etat"))
+	_verifier(etat.size() == 2, "le client reçoit l'état des boules (%s)" % [etat])
+
+	# Fin : les deux annoncent le même score, le serveur valide
+	Compte.envoyer_duel(Protocole.message_petanque_fin(7, 3))
+	rival.send_text(JSON.stringify(Protocole.message_petanque_fin(7, 3)))
+	var fin := Protocole.lire_fin_petanque(await _attendre_duel("petanque_fin_ok"))
+	_verifier(fin["gagnant"] == 0 and fin["mise"] == 300.0 and not fin["litige"], "verdict du serveur (%s)" % [fin])
+
+	# Une demande hors partie est refusée proprement
+	Compte.envoyer_duel(Protocole.message_petanque_coup(0.0, 0.5, false))
+	var erreur := await _attendre_duel("duel_erreur")
+	_verifier(erreur.get("code", "") == "pas_de_partie", "coup hors partie refusé (%s)" % [erreur])
+	rival.close()

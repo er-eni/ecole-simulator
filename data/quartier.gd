@@ -21,6 +21,9 @@ const MONUMENTS: Array[String] = ["babyfoot", "licorne", "statue", "trottinettes
 
 
 static func present(lieu: String, ville: String) -> bool:
+	# En ligne, tous les lieux sont ouverts d'emblée : un nouveau doit pouvoir rejoindre la pétanque d'un ami.
+	if MondeJeu.en_ligne:
+		return true
 	return DonneesEcoles.ORDRE.find(ville) >= DonneesEcoles.ORDRE.find(str(LIEUX[lieu]))
 
 

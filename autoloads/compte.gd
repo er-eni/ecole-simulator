@@ -21,6 +21,9 @@ signal joueurs_recus(liste: Array)
 signal admin_joueurs_recus(liste: Array)
 signal ordre_recu(ordre: Dictionary)
 signal admin_ok(action: String, nom: String, livre: bool)
+## Défis et parties de pétanque à deux : tout message « defi… », « petanque_… » du serveur, tel quel
+## (plus {"t": "duel_erreur", "code"} quand le serveur refuse une demande).
+signal duel_message(message: Dictionary)
 
 var etat: int = Etat.DECONNECTE
 var nom: String = ""
@@ -147,6 +150,13 @@ func prendre_ordres() -> Array[Dictionary]:
 	return ordres
 
 
+## --- Pétanque à deux : envois au serveur (ignorés hors connexion) ---
+
+func envoyer_duel(message: Dictionary) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(message)
+
+
 ## --- Actions de l'administrateur (le serveur les refuse à tout autre compte) ---
 
 func demander_joueurs() -> void:
@@ -200,6 +210,8 @@ func _sur_message(m: Dictionary) -> void:
 			var ordre := Protocole.lire_ordre(m.get("ordre"))
 			if not ordre.is_empty():
 				ordre_recu.emit(ordre)
+		"defi", "defi_envoye", "defi_refuse", "defi_annule", "petanque_debut", "petanque_coup", "petanque_etat", "petanque_fin_ok":
+			duel_message.emit(m)
 		"admin_joueurs":
 			admin_joueurs_recus.emit(Protocole.lire_joueurs_admin(m))
 		"admin_ok":
@@ -230,6 +242,9 @@ func _sur_bienvenue(m: Dictionary) -> void:
 func _sur_erreur(m: Dictionary) -> void:
 	var code := str(m.get("code", "inconnue"))
 	var pour := str(m.get("pour", ""))
+	if pour.begins_with("defi") or pour.begins_with("petanque"):
+		duel_message.emit({"t": "duel_erreur", "code": code, "pour": pour})
+		return
 	if pour.begins_with("admin_"):
 		admin_ok.emit("erreur", Protocole.texte_erreur(code), false)
 		return

@@ -43,6 +43,8 @@ const TOUCHES_DEFAUT: Dictionary = {
 	"pause": [{"touche": KEY_ESCAPE}],
 	"debug": [{"touche": KEY_F1}],
 	"admin": [{"touche": KEY_F2}],
+	"defi_oui": [{"touche": KEY_Y}],
+	"defi_non": [{"touche": KEY_N}],
 }
 
 

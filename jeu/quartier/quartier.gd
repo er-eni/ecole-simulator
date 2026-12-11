@@ -185,6 +185,19 @@ func ouvrir_petanque() -> void:
 	ecole.call("ouvrir_mini_jeu", partie)
 
 
+## Partie à deux contre un autre joueur (voir DefisPetanque). Renvoie false si une fenêtre est déjà ouverte.
+func ouvrir_petanque_duo(adversaire: String, equipe: int, graine: int, mise: float) -> bool:
+	var partie := PartiePetanque.new()
+	partie.terrain = global_position + BOULODROME
+	partie.modele = ecole.get("modele")
+	partie.duo = true
+	partie.adversaire = adversaire
+	partie.mon_equipe = equipe
+	partie.graine = graine
+	partie.mise_duo = mise
+	return bool(ecole.call("ouvrir_mini_jeu", partie))
+
+
 # ----- Burger Bazar, basket -----
 
 func ouvrir_burger() -> void:

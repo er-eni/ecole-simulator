@@ -149,6 +149,12 @@ func _ready() -> void:
 				(scene.get("ecole").get("route") as RouteEcole).aller_au_circuit()
 			"basket":
 				q.ouvrir_basket()
+			"duo":
+				q.ouvrir_petanque_duo("Chloe", 0, 99, 0.0)
+				await get_tree().process_frame
+				var duo: PartiePetanque = scene.get("ecole").get("_mini_jeu")
+				duo.lancer(0.05, 0.4, false)
+				duo.partie.avancer(10.0)
 			"petanque":
 				q.ouvrir_petanque()
 				await get_tree().process_frame

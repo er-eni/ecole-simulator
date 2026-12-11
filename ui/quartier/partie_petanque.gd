@@ -3,6 +3,8 @@ extends MiniJeu
 ## La partie contre Marius, jouée sur le terrain en 3D (règles dans core/petanque.gd).
 ## Viser : souris ou flèches. Maintenir Espace ou le clic pour doser, relâcher pour lancer.
 ## T ou clic droit : pointer ou tirer.
+## En ligne, la même partie se joue à deux (« duo ») : chaque joueur lance à son tour sur son écran ; le coup est
+## relayé par le serveur et rejoué chez l'adversaire, dont l'état final des boules corrige les petits écarts.
 
 enum Phase { CHOIX, VISE, DOSE, ROULE, MARIUS, MENE, FIN }
 
@@ -21,6 +23,12 @@ var angle: float = 0.0
 var puissance: float = 0.0
 var tir: bool = false
 var enjeu: float = 0.0
+## Partie à deux : nom de l'adversaire, mon équipe (0 = celui qui a lancé le défi), graine commune, mise de chacun.
+var duo: bool = false
+var adversaire: String = ""
+var mon_equipe: int = 0
+var graine: int = 0
+var mise_duo: float = 0.0
 
 var _sens: float = 1.0
 var _attente: float = 0.0
@@ -34,6 +42,13 @@ var _info: Label
 var _bulle: Label
 var _jauge: ProgressBar
 var _choix: PanelContainer
+var _case_mise: CheckButton
+## Messages reçus de l'adversaire, dans l'ordre (coups et états des boules).
+var _file_duel: Array[Dictionary] = []
+var _lance_par_moi: bool = false
+var _attente_etat: float = 0.0
+var _attente_verdict: float = 0.0
+var _verdict_recu: bool = false
 
 
 func construire() -> void:
@@ -41,6 +56,8 @@ func construire() -> void:
 	_construire_monde()
 	_construire_ecran()
 	tree_exiting.connect(_quitter)
+	if duo:
+		_demarrer_duo()
 
 
 func _construire_monde() -> void:
@@ -89,7 +106,8 @@ func _construire_ecran() -> void:
 	_jauge.visible = false
 	bas.add_child(_jauge)
 	_texte_ecran(bas, 20, Palette.TEXTE_DOUX).text = Textes.t("petanque.aide")
-	_construire_choix()
+	if not duo:
+		_construire_choix()
 
 
 func _texte_ecran(parent: Control, taille: int, couleur: Color) -> Label:
@@ -123,6 +141,37 @@ func _construire_choix() -> void:
 	argent.disabled = not EtatJeu.portefeuille.peut_payer(mise_proposee())
 	argent.pressed.connect(commencer.bind(true))
 	vb.add_child(argent)
+	if Compte.en_ligne_actif():
+		_construire_defis(vb)
+
+
+## En ligne : un bouton par joueur connecté pour le défier, avec ou sans mise.
+func _construire_defis(vb: VBoxContainer) -> void:
+	var autres: Array[String] = []
+	for p: Dictionary in Compte.parcelles:
+		if bool(p["en_ligne"]) and str(p["nom"]) != Compte.nom:
+			autres.append(str(p["nom"]))
+	if autres.is_empty():
+		vb.add_child(StyleJeu.label(Textes.t("petanque.sans_joueur"), 22, Palette.TEXTE_DOUX))
+		return
+	_case_mise = CheckButton.new()
+	_case_mise.text = Textes.t("petanque.mise_duo", {"montant": FormatNombres.argent(mise_proposee())})
+	_case_mise.disabled = not EtatJeu.portefeuille.peut_payer(mise_proposee())
+	vb.add_child(_case_mise)
+	for nom in autres:
+		var b := Button.new()
+		b.text = Textes.t("petanque.defier", {"nom": nom})
+		b.pressed.connect(defier.bind(nom))
+		vb.add_child(b)
+
+
+## Envoie le défi puis ferme la fenêtre : la suite (réponse, début de partie) est gérée par DefisPetanque.
+func defier(nom: String) -> void:
+	if phase != Phase.CHOIX:
+		return
+	var mise := mise_proposee() if _case_mise != null and _case_mise.button_pressed else 0.0
+	Compte.envoyer_duel(Protocole.message_defi(nom, mise))
+	annuler()
 
 
 ## Gain d'une victoire pour l'honneur.
@@ -150,15 +199,48 @@ func commencer(pour_argent: bool) -> void:
 	_passer_au_tour()
 
 
+## Début d'une partie à deux : mise payée, graine commune, c'est l'équipe 0 qui engage.
+func _demarrer_duo() -> void:
+	partie.regler_graine(graine)
+	if mise_duo > 0.0:
+		if not EtatJeu.depenser(mise_duo):
+			# Plus assez d'argent (dépensé entre le défi et la réponse) : on s'en va, la partie sera annulée.
+			enjeu = 0.0
+			Compte.envoyer_duel(Protocole.message_petanque_quitter())
+			phase = Phase.FIN
+			_info.text = Textes.t("petanque.pas_assez")
+			_terminer(false, 3.0, true)
+			return
+		enjeu = mise_duo
+	Compte.duel_message.connect(_sur_duel)
+	Input.mouse_mode = Parametres.mode_souris_jeu()
+	EtatJeu.incrementer_stat("petanques_jouees")
+	_bulle.text = Textes.t("petanque.tes_boules_%d" % mon_equipe)
+	_passer_au_tour()
+
+
 func _dire(cle: String) -> void:
-	_bulle.text = Textes.t(cle)
+	if not duo:
+		_bulle.text = Textes.t(cle)
+
+
+func _texte_score(boules: bool = true) -> String:
+	if duo:
+		var autre := 1 - mon_equipe
+		return Textes.t("petanque.score_duo", {"toi": partie.scores[mon_equipe], "nom": adversaire, "autre": partie.scores[autre],
+			"boules": partie.restantes[mon_equipe] if boules else 0, "boules_autre": partie.restantes[autre] if boules else 0})
+	return Textes.t("petanque.score", {"toi": partie.scores[0], "marius": partie.scores[1],
+		"boules": partie.restantes[0] if boules else 0, "boules_marius": partie.restantes[1] if boules else 0})
+
+
+func _mon_tour() -> bool:
+	return partie.tour == (mon_equipe if duo else Petanque.JOUEUR)
 
 
 func _passer_au_tour() -> void:
-	_score.text = Textes.t("petanque.score", {"toi": partie.scores[0], "marius": partie.scores[1],
-		"boules": partie.restantes[0], "boules_marius": partie.restantes[1]})
+	_score.text = _texte_score()
 	_jauge.visible = false
-	if partie.tour == Petanque.JOUEUR:
+	if _mon_tour():
 		phase = Phase.VISE
 		var vers := partie.cochonnet()
 		angle = atan2(vers.x, vers.y)
@@ -166,7 +248,7 @@ func _passer_au_tour() -> void:
 	else:
 		phase = Phase.MARIUS
 		_attente = 1.4
-		_info.text = Textes.t("petanque.a_marius")
+		_info.text = Textes.t("petanque.a_adversaire", {"nom": adversaire}) if duo else Textes.t("petanque.a_marius")
 	_visee.visible = phase == Phase.VISE
 
 
@@ -180,12 +262,17 @@ func changer_mode() -> void:
 		_afficher_mode()
 
 
-func lancer(p_angle: float, p_puissance: float, p_tir: bool) -> void:
+func lancer(p_angle: float, p_puissance: float, p_tir: bool, distant: bool = false) -> void:
 	if partie.lancer(p_angle, p_puissance, p_tir):
 		phase = Phase.ROULE
 		_visee.visible = false
 		_jauge.visible = false
 		_info.text = " "
+		if duo:
+			_lance_par_moi = not distant
+			_attente_etat = 0.0
+			if not distant:
+				Compte.envoyer_duel(Protocole.message_petanque_coup(p_angle, p_puissance, p_tir))
 
 
 func _process(delta: float) -> void:
@@ -199,6 +286,12 @@ func _process(delta: float) -> void:
 					puissance = clampf(puissance, 0.0, 1.0)
 				_jauge.value = puissance
 		Phase.MARIUS:
+			if duo:
+				_attendre_coup_adversaire()
+				_afficher_boules()
+				_visee.rotation.y = -angle
+				_placer_camera(delta)
+				return
 			_attente -= delta
 			if _attente <= 0.0:
 				var coup := partie.coup_marius()
@@ -209,8 +302,13 @@ func _process(delta: float) -> void:
 				lancer(float(coup["angle"]), float(coup["puissance"]), bool(coup["tir"]))
 		Phase.ROULE:
 			partie.avancer(delta)
-			if not partie.en_mouvement():
+			if not partie.en_mouvement() and _coup_termine(delta):
 				_fin_de_coup()
+		Phase.FIN:
+			if duo and not _verdict_recu:
+				_attente_verdict += delta
+				if _attente_verdict >= DonneesReseau.PETANQUE_ATTENTE_VERDICT_S:
+					_conclure({"gagnant": -1, "mise": mise_duo, "annule": false, "abandon": false, "litige": true})
 		Phase.MENE:
 			_attente -= delta
 			if _attente <= 0.0:
@@ -228,10 +326,17 @@ func _fin_de_coup() -> void:
 		_passer_au_tour()
 		return
 	var gagnant := int(r["gagnant"])
-	_info.text = Textes.t("petanque.mene_nulle") if gagnant < 0 else Textes.t(
-		"petanque.mene_toi" if gagnant == Petanque.JOUEUR else "petanque.mene_marius", {"points": r["points"]})
-	_dire("petanque.perd_mene" if gagnant == Petanque.JOUEUR else "petanque.gagne_mene")
-	_score.text = Textes.t("petanque.score", {"toi": partie.scores[0], "marius": partie.scores[1], "boules": 0, "boules_marius": 0})
+	var a_moi := gagnant == (mon_equipe if duo else Petanque.JOUEUR)
+	if gagnant < 0:
+		_info.text = Textes.t("petanque.mene_nulle")
+	elif a_moi:
+		_info.text = Textes.t("petanque.mene_toi", {"points": r["points"]})
+	elif duo:
+		_info.text = Textes.t("petanque.mene_adv", {"nom": adversaire, "points": r["points"]})
+	else:
+		_info.text = Textes.t("petanque.mene_marius", {"points": r["points"]})
+	_dire("petanque.perd_mene" if a_moi else "petanque.gagne_mene")
+	_score.text = _texte_score(false)
 	if partie.terminee():
 		_terminer_partie()
 	else:
@@ -241,6 +346,11 @@ func _fin_de_coup() -> void:
 
 func _terminer_partie() -> void:
 	phase = Phase.FIN
+	if duo:
+		# Le gain ne se paie qu'au verdict du serveur, quand les deux joueurs sont d'accord sur le score.
+		_info.text = Textes.t("petanque.attente_verdict")
+		Compte.envoyer_duel(Protocole.message_petanque_fin(partie.scores[0], partie.scores[1]))
+		return
 	var gagne := partie.scores[Petanque.JOUEUR] > partie.scores[Petanque.MARIUS]
 	var fanny := partie.scores[Petanque.JOUEUR if not gagne else Petanque.MARIUS] == 0
 	if gagne:
@@ -266,6 +376,88 @@ func _vider_boules() -> void:
 	for m in _meshes:
 		m.queue_free()
 	_meshes.clear()
+
+
+## --- Partie à deux ---
+
+## Messages de l'adversaire (le serveur les relaie dans l'ordre) : les coups et états attendent leur tour.
+func _sur_duel(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"petanque_coup", "petanque_etat":
+			_file_duel.append(m)
+		"petanque_fin_ok":
+			_conclure(Protocole.lire_fin_petanque(m))
+
+
+## C'est à l'adversaire : on rejoue son coup dès qu'il arrive.
+func _attendre_coup_adversaire() -> void:
+	for i in _file_duel.size():
+		if str(_file_duel[i].get("t", "")) != "petanque_coup":
+			continue
+		var m: Dictionary = _file_duel.pop_at(i)
+		var coup := Protocole.lire_coup(m)
+		if not coup.is_empty():
+			lancer(float(coup["angle"]), float(coup["puissance"]), bool(coup["tir"]), true)
+		return
+
+
+## Les boules se sont arrêtées : peut-on passer à la suite ? Mon coup : j'envoie l'état final. Coup de l'adversaire :
+## on adopte son état final (il fait foi), en l'attendant quelques secondes au plus.
+func _coup_termine(delta: float) -> bool:
+	if not duo:
+		return true
+	if _lance_par_moi:
+		Compte.envoyer_duel(Protocole.message_petanque_etat(partie.etat()))
+		_lance_par_moi = false
+		return true
+	for i in _file_duel.size():
+		if str(_file_duel[i].get("t", "")) == "petanque_etat":
+			var m: Dictionary = _file_duel.pop_at(i)
+			var boules := Protocole.lire_etat_boules(m)
+			if not boules.is_empty():
+				partie.appliquer_etat(boules)
+			return true
+	_attente_etat += delta
+	return _attente_etat >= DonneesReseau.PETANQUE_ATTENTE_ETAT_S
+
+
+## Verdict du serveur (ou abandon de l'adversaire) : paiement et message final.
+func _conclure(verdict: Dictionary) -> void:
+	if _verdict_recu:
+		return
+	_verdict_recu = true
+	phase = Phase.FIN
+	_visee.visible = false
+	_jauge.visible = false
+	var somme := 0.0
+	var gagne := false
+	if bool(verdict["annule"]) or bool(verdict["litige"]) or int(verdict["gagnant"]) < 0:
+		_rendre_la_mise()
+		_info.text = Textes.t("petanque.litige" if bool(verdict["litige"]) else "petanque.annulee")
+	elif int(verdict["gagnant"]) == mon_equipe:
+		gagne = true
+		somme = enjeu * 2.0
+		if somme > 0.0:
+			EtatJeu.portefeuille.argent += somme
+			EtatJeu.portefeuille.change.emit(EtatJeu.argent, somme)
+		EtatJeu.incrementer_stat("petanques_gagnees")
+		if bool(verdict["abandon"]):
+			_info.text = Textes.t("petanque.adversaire_parti", {"nom": adversaire})
+		elif somme > 0.0:
+			_info.text = Textes.t("petanque.victoire", {"montant": FormatNombres.argent(somme)})
+		else:
+			_info.text = Textes.t("petanque.victoire_honneur", {"nom": adversaire})
+	else:
+		_info.text = Textes.t("petanque.defaite_duo", {"nom": adversaire})
+	enjeu = 0.0
+	_terminer(gagne, 4.0)
+
+
+func _rendre_la_mise() -> void:
+	if enjeu > 0.0:
+		EtatJeu.portefeuille.argent += enjeu
+		EtatJeu.portefeuille.change.emit(EtatJeu.argent, enjeu)
+	enjeu = 0.0
 
 
 ## Terrain vu de derrière le rond : x du modèle vers la droite de l'écran (donc -x dans le monde).
@@ -341,7 +533,16 @@ func entree(event: InputEvent) -> void:
 
 ## Rend la mise si on abandonne avant la fin du premier point, puis la vue au joueur.
 func _quitter() -> void:
-	if enjeu > 0.0 and partie.scores[0] + partie.scores[1] == 0:
+	if duo:
+		if Compte.duel_message.is_connected(_sur_duel):
+			Compte.duel_message.disconnect(_sur_duel)
+		if not _verdict_recu and phase != Phase.FIN:
+			# Je quitte en cours de route : si personne n'a encore lancé, la partie est annulée (mise rendue),
+			# sinon c'est un forfait (la mise est perdue).
+			Compte.envoyer_duel(Protocole.message_petanque_quitter())
+			if partie.boules.size() <= 1:
+				_rendre_la_mise()
+	elif enjeu > 0.0 and partie.scores[0] + partie.scores[1] == 0:
 		EtatJeu.portefeuille.argent += enjeu
 		EtatJeu.portefeuille.change.emit(EtatJeu.argent, enjeu)
 	enjeu = 0.0

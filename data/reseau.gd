@@ -35,6 +35,11 @@ const ENVOI_POSITION_S := 0.1
 const LISSAGE_DISTANT := 12.0
 ## Au-delà de cet écart (m), un joueur distant est « téléporté » plutôt que lissé.
 const SAUT_DISTANT_M := 15.0
+## Pétanque à deux : durée d'un défi sans réponse, et attente maximale de l'état des boules de l'adversaire.
+const DEFI_DUREE_S := 30.0
+const PETANQUE_ATTENTE_ETAT_S := 4.0
+## Attente maximale du verdict du serveur en fin de partie.
+const PETANQUE_ATTENTE_VERDICT_S := 15.0
 ## Fichier local gardant le jeton de session (connexion automatique).
 const FICHIER_SESSION := "user://compte.cfg"
 ## Dossier des sauvegardes locales d'un compte (copie de secours de la sauvegarde en ligne).

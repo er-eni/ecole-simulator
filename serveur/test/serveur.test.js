@@ -231,3 +231,73 @@ test("administrateur : liste, ordre livré en direct ou gardé, suppression qui 
     await serveur.arreter();
   }
 });
+
+test("pétanque à deux : défi, coups relayés, état des boules, résultat validé", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const alice = client(url);
+    await alice.ouvert;
+    alice.envoyer({ t: "inscription", nom: "Alice", mdp: "motdepasse", code: "sesame" });
+    await alice.suivant();
+    const bob = client(url);
+    await bob.ouvert;
+    bob.envoyer({ t: "inscription", nom: "Bob", mdp: "motdepasse", code: "sesame" });
+    await bob.suivant();
+
+    // Cas d'erreur : joueur absent, pas de partie en cours
+    alice.envoyer({ t: "defi", nom: "Personne", mise: 0 });
+    assert.equal((await alice.suivant()).code, "absent");
+    alice.envoyer({ t: "petanque_coup", angle: 0, puissance: 0.5, tir: false });
+    assert.equal((await alice.suivant()).code, "pas_de_partie");
+
+    // Refus
+    alice.envoyer({ t: "defi", nom: "bob", mise: 250 });
+    assert.equal((await alice.suivant()).t, "defi_envoye");
+    assert.deepEqual(await bob.suivant(), { t: "defi", de: "Alice", mise: 250 });
+    bob.envoyer({ t: "defi_reponse", de: "Alice", accepte: false });
+    assert.deepEqual(await alice.suivant(), { t: "defi_refuse", nom: "Bob" });
+
+    // Acceptation
+    alice.envoyer({ t: "defi", nom: "Bob", mise: 250 });
+    await alice.suivant();
+    await bob.suivant();
+    bob.envoyer({ t: "defi_reponse", de: "Alice", accepte: true });
+    const debutA = await alice.suivant();
+    const debutB = await bob.suivant();
+    assert.deepEqual([debutA.t, debutA.adversaire, debutA.equipe, debutA.mise], ["petanque_debut", "Bob", 0, 250]);
+    assert.deepEqual([debutB.adversaire, debutB.equipe], ["Alice", 1]);
+    assert.equal(debutA.graine, debutB.graine, "même graine pour les deux");
+
+    // Un coup d'Alice arrive chez Bob, puis l'état des boules ; un coup truqué est refusé
+    alice.envoyer({ t: "petanque_coup", angle: 0.1, puissance: 0.6, tir: true });
+    assert.deepEqual(await bob.suivant(), { t: "petanque_coup", angle: 0.1, puissance: 0.6, tir: true });
+    alice.envoyer({ t: "petanque_coup", angle: 99, puissance: 0.6, tir: true });
+    assert.equal((await alice.suivant()).code, "format");
+    alice.envoyer({ t: "petanque_etat", boules: [[-1, 0.5, 7, 0], [0, 0.4, 6.9, 0]] });
+    assert.deepEqual((await bob.suivant()).boules, [[-1, 0.5, 7, 0], [0, 0.4, 6.9, 0]]);
+
+    // Fin : les deux rapports concordent
+    alice.envoyer({ t: "petanque_fin", scores: [7, 4] });
+    bob.envoyer({ t: "petanque_fin", scores: [7, 4] });
+    const finA = await alice.suivant();
+    const finB = await bob.suivant();
+    assert.deepEqual([finA.t, finA.gagnant, finA.mise, finA.litige], ["petanque_fin_ok", 0, 250, false]);
+    assert.deepEqual(finB, finA);
+
+    // Nouvelle partie : Bob s'en va en cours de route, Alice gagne
+    bob.envoyer({ t: "defi", nom: "Alice", mise: 0 });
+    await bob.suivant();
+    await alice.suivant();
+    alice.envoyer({ t: "defi_reponse", de: "Bob", accepte: true });
+    await alice.suivant();
+    await bob.suivant();
+    bob.envoyer({ t: "petanque_coup", angle: 0, puissance: 0.5, tir: false });
+    await alice.suivant();
+    bob.ws.close();
+    const abandon = await alice.suivant();
+    assert.deepEqual([abandon.t, abandon.abandon, abandon.annule, abandon.gagnant], ["petanque_fin_ok", true, false, 1], "Bob (équipe 0) part : Alice (équipe 1) gagne");
+    alice.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});

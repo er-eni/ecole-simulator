@@ -22,6 +22,10 @@ var tour: int = JOUEUR
 var engage: int = JOUEUR
 ## Vrai quand Marius vient de rater « à cause du soleil ».
 var coup_de_soleil: bool = false
+## Partie à deux (en ligne) : graine commune aux deux joueurs, d'où sortent les cochonnets de chaque mène
+## (sinon -1 : hasard local). `menes` compte les mènes jouées.
+var graine: int = -1
+var menes: int = 0
 
 
 func _init() -> void:
@@ -30,6 +34,9 @@ func _init() -> void:
 
 
 func nouvelle_mene() -> void:
+	if graine >= 0:
+		rng.seed = graine * 1009 + menes * 7919
+	menes += 1
 	boules.clear()
 	restantes = [Equilibrage.PETANQUE_BOULES, Equilibrage.PETANQUE_BOULES]
 	tour = engage
@@ -38,6 +45,39 @@ func nouvelle_mene() -> void:
 
 func _boule(equipe: int, pos: Vector2) -> Dictionary:
 	return {"equipe": equipe, "pos": pos, "vit": Vector2.ZERO, "vol": 0.0, "depart": pos, "morte": false}
+
+
+## Passe en partie à deux : même graine chez les deux joueurs, donc mêmes cochonnets ; on repart de zéro.
+func regler_graine(p_graine: int) -> void:
+	graine = maxi(p_graine, 0)
+	menes = 0
+	engage = JOUEUR
+	scores = [0, 0]
+	nouvelle_mene()
+
+
+## État figé des boules, à envoyer à l'adversaire : [[équipe, x, y, morte 0|1], ...].
+func etat() -> Array:
+	var liste: Array = []
+	for b in boules:
+		var p: Vector2 = b["pos"]
+		liste.append([int(b["equipe"]), snappedf(p.x, 0.0001), snappedf(p.y, 0.0001), 1 if b["morte"] else 0])
+	return liste
+
+
+## Remplace les boules par l'état reçu (même nombre de boules, mêmes équipes). Renvoie false s'il ne colle pas.
+func appliquer_etat(liste: Array) -> bool:
+	if liste.size() != boules.size():
+		return false
+	for i in boules.size():
+		if int(liste[i][0]) != int(boules[i]["equipe"]):
+			return false
+	for i in boules.size():
+		boules[i]["pos"] = Vector2(float(liste[i][1]), float(liste[i][2]))
+		boules[i]["vit"] = Vector2.ZERO
+		boules[i]["vol"] = 0.0
+		boules[i]["morte"] = int(liste[i][3]) == 1
+	return true
 
 
 func cochonnet() -> Vector2:

@@ -56,6 +56,10 @@ func _ready() -> void:
 		var ordres := OrdresAdmin.new()
 		ordres.joueur = joueur
 		add_child(ordres)
+		var defis := DefisPetanque.new()
+		defis.joueur = joueur
+		defis.ecole = ecole
+		add_child(defis)
 		var conseillere := PnjNiveau.new()
 		conseillere.joueur = joueur
 		conseillere.ecole = ecole
