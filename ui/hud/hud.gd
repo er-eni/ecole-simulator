@@ -55,6 +55,7 @@ func _ready() -> void:
 	_argent_affiche = EtatJeu.argent
 	EtatJeu.argent_change.connect(_sur_argent_change)
 	Sauvegarde.sauvegarde_effectuee.connect(_sur_sauvegarde)
+	Compte.etage_perdu.connect(_sur_etage_perdu)
 	if joueur != null:
 		joueur.interaction_refusee.connect(_sur_interaction_refusee)
 	var m := EtatJeu.ecole()
@@ -366,6 +367,10 @@ func _sur_evenement(type: String, details: Dictionary) -> void:
 	var cle := "evenement.%s_%s" % [type, str(details.get("etat", ""))]
 	var couleur := Palette.DANGER if str(details.get("etat", "")) == "amende" else Palette.ACCENT_2
 	notifier(Textes.t(cle, {"prospects": int(details.get("prospects", 0)), "montant": FormatNombres.argent(float(details.get("montant", 0.0)))}), couleur)
+
+
+func _sur_etage_perdu(etage: int, par: String) -> void:
+	notifier(Textes.t("tour.perdu", {"nom": par, "etage": etage + 1}), Palette.DANGER)
 
 
 func notifier(texte: String, couleur: Color = Palette.TEXTE) -> void:

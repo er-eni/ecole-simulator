@@ -139,17 +139,29 @@ const VOL_TANGAGE_MAX: float = 0.75
 const VOL_ROULIS_MAX: float = 1.5
 const VOL_VIRAGE_G: float = 14.0
 const VOL_GRAVITE_PENTE: float = 7.0
-const VOL_STABILITE_ROULIS: float = 0.35
+const VOL_STABILITE_ROULIS: float = 0.08
 const VOL_VOLETS_DECROCHAGE: float = 0.82
 const HELICO_MONTEE: float = 11.0
-const HELICO_ACCEL_VERTICALE: float = 9.0
+const HELICO_ACCEL_VERTICALE: float = 10.0
+## Hélicoptère façon Arma : pesanteur, vitesse à laquelle le manche penche l'appareil (rad/s), durée de mise en route du
+## rotor, inclinaison maximale du stationnaire automatique et vitesse horizontale au-delà de laquelle on s'écrase en touchant.
+const HELICO_GRAVITE: float = 9.8
+const HELICO_TANGAGE: float = 0.7
+const HELICO_ROULIS: float = 1.1
+const HELICO_DEMARRAGE_S: float = 2.5
+const HELICO_STATIONNAIRE_INCLINAISON: float = 0.3
+const HELICO_ATTERRISSAGE_VMAX: float = 18.0
+## Avion : vitesse de lacet au palonnier (rad/s).
+const VOL_PALONNIER: float = 0.35
 ## L'aide des commandes s'efface au bout de ce temps.
 const VOL_AIDE_S: float = 20.0
 ## Véhicules dehors en même temps, par joueur (voiture de l'école comprise). Même valeur que serveur/src/presence.js.
 const VEHICULES_SORTIS_MAX: int = 4
 # --- Tour de l'hôtel, derrière le casino (en ligne) ---
-## Prix d'un appartement (un par joueur, à l'étage de sa parcelle).
-const APPART_PRIX: float = 500000.0
+## Les étages : prix d'un étage libre ; un étage occupé se rachète à son propriétaire pour SURENCHERE fois ce qu'il a
+## payé, et lui ne touche rien. Mêmes valeurs que serveur/src/etages.js (un test le vérifie).
+const TOUR_ETAGE_PRIX: float = 10000000.0
+const TOUR_ETAGE_SURENCHERE: float = 1.2
 ## Au-delà de cette vitesse (m/s), un appareil casse la tour ; en dessous, elle l'arrête.
 const TOUR_CRASH_VITESSE: float = 15.0
 ## Durée avant reconstruction, et hauteurs entre lesquelles la tour peut casser. Mêmes valeurs que serveur/src/tour.js.

@@ -49,6 +49,14 @@ const TOUCHES_DEFAUT: Dictionary = {
 	"carte": [{"touche": KEY_M}],
 	"parcelle": [{"touche": KEY_H}],
 	# Aux commandes d'un avion : volets et changement de vue ; partout : le menu de mes véhicules.
+	# Pilotage, comme dans Arma 3 : gaz ou collectif, palonniers, stationnaire, regard libre ; R pour sortir (E est un palonnier).
+	"vol_monter": [{"physique": KEY_SHIFT}],
+	"vol_descendre": [{"physique": KEY_Z}],
+	"palonnier_gauche": [{"physique": KEY_Q}],
+	"palonnier_droit": [{"physique": KEY_E}],
+	"vol_stationnaire": [{"physique": KEY_X}],
+	"regard_libre": [{"physique": KEY_ALT}],
+	"vol_sortir": [{"physique": KEY_R}],
 	"volets": [{"physique": KEY_F}],
 	"vue": [{"physique": KEY_V}],
 	"vehicules": [{"touche": KEY_G}],
@@ -116,7 +124,7 @@ func nom_touche(action: String) -> String:
 
 ## Dans le navigateur, Godot ne connaît pas la disposition du clavier : on suppose un clavier français (AZERTY),
 ## jusqu'à ce qu'une frappe prouve le contraire (voir _input).
-const NOMS_AZERTY: Dictionary = {KEY_W: "Z", KEY_A: "Q", KEY_S: "S", KEY_D: "D", KEY_Q: "A", KEY_Z: "W"}
+const NOMS_AZERTY: Dictionary = {KEY_W: "Z", KEY_A: "Q", KEY_S: "S", KEY_D: "D", KEY_Q: "A", KEY_Z: "W", KEY_SHIFT: "Maj"}
 var clavier_azerty_web: bool = true
 
 

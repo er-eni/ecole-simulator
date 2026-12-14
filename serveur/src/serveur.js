@@ -57,6 +57,7 @@ import { Pvp, RAYON_LIBRE_M } from "./pvp.js";
 import { Telephone } from "./telephone.js";
 import { Maisons } from "./maisons.js";
 import { Tour } from "./tour.js";
+import { Etages } from "./etages.js";
 import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
@@ -97,6 +98,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const pvp = new Pvp(config.pvpProtectionMs);
   const telephone = new Telephone();
   const maisons = new Maisons(service.stockage);
+  const etages = new Etages(service.stockage);
   const dernierPnj = new Map(); // id du compte -> date de son dernier passant renversé
   const dernierRecord = new Map(); // id du compte -> date de son dernier record envoyé
   // Une salle de course par circuit : { salle, positions (id du pilote -> [nom, x, z, cap, voiture]), sale }.
@@ -192,6 +194,22 @@ export function demarrerServeur({ config, service, journal = console }) {
   }
 
   // Les 4 meilleurs tours de chaque circuit, envoyés à un joueur qui arrive.
+  async function envoyerEtages(ws) {
+    try {
+      envoyer(ws, { t: "etages_etat", liste: await etages.etat() });
+    } catch (erreur) {
+      journal.error("Envoi des étages impossible :", erreur);
+    }
+  }
+
+  async function diffuserEtages() {
+    try {
+      diffuser({ t: "etages_etat", liste: await etages.etat() });
+    } catch (erreur) {
+      journal.error("Diffusion des étages impossible :", erreur);
+    }
+  }
+
   async function envoyerMaisons(ws) {
     try {
       envoyer(ws, { t: "maisons_etat", liste: await maisons.etat() });
@@ -285,6 +303,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
     envoyerRecords(ws);
     envoyerMaisons(ws);
+    envoyerEtages(ws);
     const chute = tour.etat(Date.now());
     if (chute) envoyer(ws, chute);
     if (presence.vehicules.size > 0) envoyer(ws, presence.instantaneVehiculesSansRaz());
@@ -448,6 +467,18 @@ export function demarrerServeur({ config, service, journal = console }) {
         telephone.terminer(ws.compte.id, message.type);
         return;
       }
+      case "etage_acheter": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const r = await etages.acheter(ws.compte, message.e, message.prix);
+        if (!r.ok) {
+          if (r.raison === "prix") await envoyerEtages(ws);   // qu'il voie le prix à jour
+          throw new ErreurJeu(r.raison === "format" ? "format" : `etage_${r.raison}`);
+        }
+        envoyer(ws, { t: "etage_ok", e: r.e, prix: r.prix });
+        journal.info?.(`[tour] ${ws.compte.nom} achète l'étage ${r.e + 1} pour ${r.prix}${r.ancien ? ` (à ${r.ancien})` : ""}`);
+        await diffuserEtages();
+        return;
+      }
       case "maison_parcelle": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const r = await maisons.acheterParcelle(ws.compte, message.p);
@@ -538,6 +569,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         journal.info?.(`[admin] ${ws.compte.nom} a supprimé le compte de ${cible.nom}`);
         diffuserParcelles();
         diffuserMaisons();   // sa parcelle de maison est de nouveau à vendre
+        diffuserEtages();    // et ses étages aussi
         return envoyer(ws, { t: "admin_ok", action: "supprimer", nom: cible.nom });
       }
       default:

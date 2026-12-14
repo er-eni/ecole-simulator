@@ -24,6 +24,7 @@ var manche: Vector2 = Vector2.ZERO
 var helico: bool = false
 var volets: bool = false
 var freins: bool = false
+var stationnaire: bool = false
 var cockpit: bool = false
 var alerte: String = ""
 var message: String = ""
@@ -52,6 +53,8 @@ func _draw() -> void:
 		etats.append(Textes.t("vol.volets"))
 	if freins:
 		etats.append(Textes.t("vol.freins"))
+	if stationnaire:
+		etats.append(Textes.t("vol.stationnaire"))
 	if not etats.is_empty():
 		_texte(Vector2(c.x - RAYON - 128.0, c.y + 92.0), " · ".join(etats), 20, AMBRE)
 	if alerte != "" and int(Time.get_ticks_msec() / 280) % 2 == 0:

@@ -119,7 +119,8 @@ func test_blocus_ralentit_les_arrivees() -> void:
 func test_touche_telephone() -> void:
 	verifier(InputMap.has_action("telephone"), "action définie")
 	for action: String in InputMap.get_actions():
-		if action == "telephone" or action.begins_with("ui_"):
+		# Aux commandes d'un aéronef le téléphone est désactivé : la touche sert alors de palonnier.
+		if action == "telephone" or action == "palonnier_gauche" or action.begins_with("ui_"):
 			continue
 		for ev: InputEvent in InputMap.action_get_events(action):
 			if ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_Q:

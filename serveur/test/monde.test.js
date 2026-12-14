@@ -379,3 +379,21 @@ test("tour du casino : le choc est diffusé à tous et connu de ceux qui arriven
     await serveur.arreter();
   }
 });
+
+test("tour du casino : un étage acheté puis racheté, tout le monde voit le nouveau propriétaire", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = await inscrit(url, "Alice");
+    const b = await inscrit(url, "Bob");
+    a.envoyer({ t: "etage_acheter", e: 2, prix: 10_000_000 });
+    assert.equal((await a.type("etage_ok")).prix, 10_000_000);
+    b.envoyer({ t: "etage_acheter", e: 2, prix: 12_000_000 });
+    assert.equal((await b.type("etage_ok")).prix, 12_000_000);
+    for (;;) {   // Alice reçoit la liste à jour
+      const liste = (await a.type("etages_etat")).liste;
+      if (liste.length === 1 && liste[0].nom === "Bob") break;
+    }
+  } finally {
+    await serveur.arreter();
+  }
+});

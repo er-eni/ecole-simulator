@@ -32,8 +32,6 @@ var renaissance: Renaissance
 var mobilite: Mobilite
 var peche: Peche
 var aviation: Aviation
-## J'ai un appartement dans la tour derrière le casino (voir TourHotel).
-var appartement: bool = false
 ## Téléphone : messages de la session (pas sauvegardés).
 var telephone: TelephoneJeu
 var perso: Personnalisation
@@ -92,7 +90,6 @@ func reinitialiser() -> void:
 	aviation = Aviation.new(portefeuille)
 	telephone = TelephoneJeu.new(portefeuille)
 	perso = Personnalisation.new(portefeuille)
-	appartement = false
 	arrivee_en_voiture = 0
 	ecoles = {}
 	for id_ecole: String in DonneesEcoles.ORDRE:
@@ -158,7 +155,7 @@ func renaitre() -> int:
 		return 0
 	var ancien := vers_dictionnaire()
 	var garde := {"statistiques": ancien["statistiques"]}
-	for cle: String in ["cartes", "garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso", "peche", "aviation", "appartement"]:
+	for cle: String in ["cartes", "garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso", "peche", "aviation"]:
 		garde[cle] = ancien[cle]
 	# Les menus et les agrandissements se redécouvrent petit à petit, comme au début.
 	Deblocages.nouvelle_vie(garde["statistiques"])
@@ -186,14 +183,6 @@ func demarrer_partie_temporaire() -> void:
 
 func ajouter_argent(montant: float) -> void:
 	portefeuille.ajouter(montant)
-
-
-## Un appartement dans la tour, une fois pour toutes (gardé à la renaissance).
-func acheter_appartement() -> bool:
-	if appartement or not portefeuille.depenser(Equilibrage.APPART_PRIX):
-		return false
-	appartement = true
-	return true
 
 
 ## Dépense si possible. Renvoie false si l'argent est insuffisant.
@@ -231,7 +220,6 @@ func vers_dictionnaire() -> Dictionary:
 		"peche": peche.vers_dictionnaire(),
 		"aviation": aviation.vers_dictionnaire(),
 		"perso": perso.vers_dictionnaire(),
-		"appartement": appartement,
 	}
 
 
@@ -263,8 +251,6 @@ func depuis_dictionnaire(d: Dictionary) -> void:
 		var donnees: Variant = d.get(paire[0], {})
 		if donnees is Dictionary:
 			paire[1].depuis_dictionnaire(donnees)
-	var a_appartement: Variant = d.get("appartement")
-	appartement = a_appartement is bool and a_appartement
 	argent_change.emit(portefeuille.argent, 0.0)
 
 

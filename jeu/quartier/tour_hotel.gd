@@ -1,7 +1,7 @@
 class_name TourHotel
 extends Node3D
-## La tour de l'hôtel, derrière le casino (en ligne). On y achète un appartement (un par joueur, à l'étage de sa
-## parcelle), qu'on rejoint par l'ascenseur. Un aéronef lancé contre elle la casse en deux : le haut s'abat, et tout
+## La tour de l'hôtel, derrière le casino (en ligne). Ses étages s'achètent à la porte, et se rachètent entre joueurs
+## (voir FenetreEtages) ; on les rejoint par l'ascenseur. Un aéronef lancé contre elle la casse en deux : le haut s'abat, et tout
 ## est reconstruit au bout de 3 minutes. Le serveur date le choc : tout le monde voit la même chute.
 
 const COULEUR := Color(0.16, 0.18, 0.3)
@@ -20,7 +20,7 @@ var _debout: Node3D          # la tour entière (null quand elle est à terre)
 var _ruine: Node3D           # le pied cassé
 var _haut: Node3D            # le morceau qui bascule, pivot au bord de la cassure
 var _porte: Interactif
-var _avec_appartement: bool = false
+var _etages_batis: Array[int] = []   # mes appartements, creux dans la tour
 var _temps_chute: float = -1.0   # secondes depuis le choc ; négatif : debout
 var _debut_ms: int = 0           # date du choc (mes Time.get_ticks_msec) : juste même après une pause
 var _h: float = 0.0
@@ -34,22 +34,36 @@ func _ready() -> void:
 	_construire_porte()
 	_construire_debout()
 	Compte.tour_recue.connect(_sur_tour)
+	Compte.etages_changes.connect(_sur_etages)
 	_sur_tour()   # déjà à terre à mon arrivée
 
 
 func _exit_tree() -> void:
 	if Compte.tour_recue.is_connected(_sur_tour):
 		Compte.tour_recue.disconnect(_sur_tour)
+	if Compte.etages_changes.is_connected(_sur_etages):
+		Compte.etages_changes.disconnect(_sur_etages)
 
 
 func a_terre() -> bool:
 	return _temps_chute >= 0.0
 
 
-## Mon étage : un par parcelle, donc jamais deux joueurs au même.
-func etage() -> int:
-	return clampi(Compte.parcelle, 0, ReglesTour.ETAGES - 1)
-
+## Mes étages ont changé : si l'on m'a racheté celui où je me tiens, me voilà en bas.
+func _sur_etages() -> void:
+	var miens := Compte.mes_etages()
+	if miens == _etages_batis or a_terre():
+		return
+	var joueur := _mon_joueur()
+	if joueur != null:
+		var local := to_local(joueur.global_position)
+		if ReglesTour.dans_la_tour(local, 4.0):
+			for e: int in _etages_batis:
+				var y := ReglesTour.plancher(e)
+				if not (e in miens) and local.y > y - 1.0 and local.y < y + ReglesTour.HAUTEUR_ETAGE:
+					descendre(joueur)
+					break
+	_reconstruire_debout()
 
 func _process(delta: float) -> void:
 	if a_terre():
@@ -67,8 +81,8 @@ func _process(delta: float) -> void:
 	_verif -= delta
 	if _verif <= 0.0:
 		_verif = 0.5
-		if not a_terre() and EtatJeu.appartement != _avec_appartement:
-			_reconstruire_debout()
+		if not a_terre() and Compte.mes_etages() != _etages_batis:
+			_sur_etages()
 		_actualiser_porte()
 
 
@@ -77,14 +91,15 @@ func _process(delta: float) -> void:
 func _construire_debout() -> void:
 	_debout = Node3D.new()
 	add_child(_debout)
-	_avec_appartement = EtatJeu.appartement
-	if _avec_appartement:
-		var y := ReglesTour.plancher(etage())
-		_bloc(_debout, 0.0, y)
+	_etages_batis = Compte.mes_etages()
+	var bas := 0.0
+	for e: int in _etages_batis:
+		var y := ReglesTour.plancher(e)
+		if y - bas > 0.01:
+			_bloc(_debout, bas, y)
 		_appartement(_debout, y)
-		_bloc(_debout, y + ReglesTour.HAUTEUR_ETAGE, ReglesTour.HAUTEUR)
-	else:
-		_bloc(_debout, 0.0, ReglesTour.HAUTEUR)
+		bas = y + ReglesTour.HAUTEUR_ETAGE
+	_bloc(_debout, bas, ReglesTour.HAUTEUR)
 	_couronne(_debout, true)
 	_actualiser_porte()
 
@@ -222,14 +237,15 @@ func _meubles(a: Node3D) -> void:
 	Modeles.meuble(a, "rugRectangle", Vector3(-5.2, 0.07, 4.0))
 	Modeles.meuble(a, "rugRectangle", Vector3(0, 0.07, 5.6))
 
-## Dans la tour, à mon étage, face aux baies.
-func monter(joueur: Joueur) -> void:
-	if joueur == null or a_terre() or not _avec_appartement:
+## Dans la tour, à l'un de mes étages, face aux baies.
+func monter(joueur: Joueur, e: int) -> void:
+	if joueur == null or a_terre() or not (e in Compte.mes_etages()):
 		return
-	joueur.global_position = to_global(Vector3(0, ReglesTour.plancher(etage()) + 0.15, 4.5))
+	if not (e in _etages_batis):
+		_reconstruire_debout()
+	joueur.global_position = to_global(Vector3(0, ReglesTour.plancher(e) + 0.15, 4.5))
 	joueur.rotation.y = global_rotation.y
 	joueur.velocity = Vector3.ZERO
-
 
 func descendre(joueur: Joueur) -> void:
 	if joueur == null:
@@ -258,30 +274,19 @@ func _actualiser_porte() -> void:
 		return
 	if a_terre():
 		_porte.texte_action = Textes.t("tour.detruite", {"secondes": ceili(Equilibrage.TOUR_RECONSTRUCTION_S - _temps_chute)})
-	elif EtatJeu.appartement:
-		_porte.texte_action = Textes.t("tour.monter", {"etage": etage() + 1})
 	else:
-		_porte.texte_action = Textes.t("tour.acheter", {"prix": FormatNombres.argent(Equilibrage.APPART_PRIX)})
+		_porte.texte_action = Textes.t("tour.porte")
 
 
 func _refus_porte() -> String:
 	if a_terre():
 		return Textes.t("tour.detruite", {"secondes": ceili(Equilibrage.TOUR_RECONSTRUCTION_S - _temps_chute)})
-	if not EtatJeu.appartement and EtatJeu.argent < Equilibrage.APPART_PRIX:
-		return Textes.t("bloque.argent", {"montant": FormatNombres.argent(Equilibrage.APPART_PRIX - EtatJeu.argent)})
 	return ""
 
 
-func _sur_porte(joueur: Joueur) -> void:
-	if a_terre():
-		return
-	if not EtatJeu.appartement:
-		if EtatJeu.acheter_appartement():
-			_reconstruire_debout()
-			Effets.nombre_flottant(self, to_global(Vector3(0, 3.0, -10.0)), Textes.t("tour.achete"), Palette.ARGENT, 72)
-		return
-	monter(joueur)
-
+func _sur_porte(_joueur: Joueur) -> void:
+	if not a_terre():
+		quartier.ouvrir_etages(self)
 
 # ----- Le choc et la chute -----
 

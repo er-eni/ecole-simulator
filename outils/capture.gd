@@ -353,7 +353,7 @@ func _ready() -> void:
 				appareil.vitesse = 0.0
 				appareil.gaz = 0.0
 				if bool(appareil.donnees["helico"]):
-					Input.action_press("courir", 0.35)
+					Input.action_press("vol_descendre", 0.35)
 			if args.has("parquer"):   # --parquer=x,y,z,tx,ty,tz : l'appareil reste posé ; caméra libre dans son repère
 				appareil.pilote = false
 				appareil._rendre_joueur()
@@ -369,19 +369,23 @@ func _ready() -> void:
 				oeil_p.make_current()
 			if args.has("dos"):   # --dos : sur le dos, le nez un peu levé
 				appareil.transform.basis = Basis(Vector3.BACK, PI) * Basis(Vector3.RIGHT, 0.15)
-	# --appart[=yaw] : j'achète un appartement et je m'y retrouve (yaw en degrés).
+	# --appart[=yaw] : un appartement est à moi et je m'y retrouve (yaw en degrés). --etages : la fenêtre des étages.
 	# --chute_tour=âge : la tour du casino a été percutée il y a « âge » secondes.
-	if args.has("appart") or args.has("chute_tour") or args.has("vue_tour"):
+	if args.has("appart") or args.has("chute_tour") or args.has("vue_tour") or args.has("etages"):
 		await get_tree().process_frame
 		var tour_hotel := get_tree().get_first_node_in_group("tour_hotel") as TourHotel
 		if tour_hotel != null and args.has("appart"):
-			EtatJeu.appartement = true
+			Compte.etages = [{"e": 3, "nom": Compte.nom, "paye": Equilibrage.TOUR_ETAGE_PRIX}]
 			tour_hotel._reconstruire_debout()
 			var moi := scene.get("joueur") as Joueur
-			tour_hotel.monter(moi)
+			tour_hotel.monter(moi, 3)
 			var yaw := str(args["appart"])
 			if yaw.is_valid_float():
 				moi.rotate_y(deg_to_rad(float(yaw)))
+		if tour_hotel != null and args.has("etages"):
+			Compte.etages = [{"e": 3, "nom": Compte.nom, "paye": 10000000.0}, {"e": 6, "nom": "Camille", "paye": 14400000.0}]
+			EtatJeu.argent = 25000000.0
+			tour_hotel.quartier.ouvrir_etages(tour_hotel)
 		if tour_hotel != null and args.has("chute_tour"):
 			tour_hotel.abattre(24.0, 1.0, Vector3(-8.0, 24.0, 0.0), float(args["chute_tour"]))
 		# --vue_tour=x,y,z,tx,ty,tz : caméra libre dans le repère de la tour.

@@ -109,7 +109,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if get_tree().paused or not event.is_action_pressed("telephone"):
+	if get_tree().paused or Aeronef.actif != null or not event.is_action_pressed("telephone"):   # aux commandes, la touche est un palonnier
 		return
 	get_viewport().set_input_as_handled()
 	if visible:

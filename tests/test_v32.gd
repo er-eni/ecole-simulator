@@ -1,7 +1,8 @@
 extends "res://tests/cas_de_test.gd"
-## v0.31 : pilotage façon simulateur, véhicules sortis depuis le menu et vus par les autres.
+## v0.31 et v0.33 : pilotage façon Arma 3, véhicules sortis depuis le menu et vus par les autres.
 
-const ACTIONS := ["avancer", "reculer", "gauche", "droite", "regarder_haut", "regarder_bas", "sauter", "courir"]
+const ACTIONS := ["avancer", "reculer", "gauche", "droite", "regarder_haut", "regarder_bas", "sauter", "courir",
+	"vol_monter", "vol_descendre", "palonnier_gauche", "palonnier_droit"]
 
 
 func avant_chaque() -> void:
@@ -38,9 +39,9 @@ func _voler(a: Aeronef, secondes: float) -> void:
 func test_manette_des_gaz_reste_en_place() -> void:
 	var racine := _monde()
 	var a := _avion(racine, "avion")
-	Input.action_press("avancer")
+	Input.action_press("vol_monter")
 	_voler(a, 1.0)
-	Input.action_release("avancer")
+	Input.action_release("vol_monter")
 	var gaz := a.gaz
 	verifier(gaz > 0.4 and gaz < 0.8, "la manette monte progressivement")
 	var v := a.vitesse
@@ -88,22 +89,82 @@ func test_decrochage_puis_derive_sans_pilote() -> void:
 func test_helicoptere_pas_de_cote_et_arrondi() -> void:
 	var racine := _monde()
 	var a := _avion(racine, "helico")
-	Input.action_press("sauter")
-	_voler(a, 3.0)
-	Input.action_release("sauter")
+	Input.action_press("vol_monter")
+	_voler(a, 4.0)
+	Input.action_release("vol_monter")
 	verifier(a.position.y > 15.0, "il monte")
-	Input.action_press("regarder_droite")
-	_voler(a, 1.5)
-	Input.action_release("regarder_droite")
-	verifier(a.position.x > 2.0, "pas de côté vers la droite")
-	Input.action_press("courir")
-	for i in 900:
+	_voler(a, 2.5)
+	Input.action_press("droite")
+	_voler(a, 0.5)
+	Input.action_release("droite")
+	_voler(a, 1.0)
+	verifier(a.position.x > 2.0, "incliné à droite, il glisse vers la droite")
+	a._stationnaire = true
+	_voler(a, 8.0)
+	verifier(a._vel_h.length() < 1.0, "le stationnaire automatique l'arrête (%.1f m/s)" % a._vel_h.length())
+	Input.action_press("vol_descendre")
+	for i in 1500:
 		a._vol_helico(1.0 / 60.0)
 		if a.au_sol:
 			break
 	verifier(a.au_sol and a.pilote, "posé sans s'écraser, même en tenant la descente")
 	racine.free()
 
+
+func test_helicoptere_garde_son_assiette_et_son_elan() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "helico")
+	a.position.y = 200.0
+	a.au_sol = false
+	Input.action_press("avancer")
+	_voler(a, 0.8)
+	Input.action_release("avancer")
+	var tangage := a.rotation.x
+	verifier(tangage < -0.2, "manche poussé : le nez bascule en avant")
+	_voler(a, 2.0)
+	verifier(a.rotation.x < tangage * 0.7, "manche lâché : il reste penché")
+	verifier(a.vitesse > 8.0, "et il prend de la vitesse (%.1f m/s)" % a.vitesse)
+	verifier_proche(a.position.y, 200.0, 6.0, "en tenant à peu près son altitude")
+	var elan := a.vitesse
+	Input.action_press("reculer")
+	_voler(a, 1.6)
+	Input.action_release("reculer")
+	_voler(a, 1.5)
+	verifier(a.vitesse < elan, "on cabre pour freiner")
+	racine.free()
+
+
+func test_helicoptere_palonnier_et_mise_en_route() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "helico")
+	a._demarrage = Equilibrage.HELICO_DEMARRAGE_S
+	Input.action_press("vol_monter")
+	_voler(a, 1.0)
+	verifier(a.au_sol, "le rotor doit d'abord se lancer")
+	_voler(a, 3.0)
+	verifier(not a.au_sol, "puis il décolle")
+	Input.action_release("vol_monter")
+	Input.action_press("palonnier_droit")
+	_voler(a, 1.0)
+	Input.action_release("palonnier_droit")
+	verifier(a.rotation.y < -0.5, "palonnier droit : il pivote à droite")
+	verifier(a._vel_h.length() < 1.0, "sans avancer")
+	racine.free()
+
+
+func test_palonnier_de_l_avion() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "avion")
+	a.position.y = 150.0
+	a.au_sol = false
+	a.gaz = 0.8
+	a._regime = 0.8
+	a.vitesse = float(a.donnees["vitesse"]) * 0.8
+	Input.action_press("palonnier_droit")
+	_voler(a, 1.0)
+	Input.action_release("palonnier_droit")
+	verifier(a.rotation.y < -0.15, "le palonnier fait tourner le nez à droite")
+	racine.free()
 
 func test_flotte_un_exemplaire_par_modele_vu_a_l_arret() -> void:
 	var racine := _monde()

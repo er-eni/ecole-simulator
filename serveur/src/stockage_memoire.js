@@ -8,6 +8,7 @@ export class StockageMemoire {
     this.prochainId = 1;
     this.records = new Map(); // circuit -> Map(id de compte -> { nom, temps })
     this.maisons = new Map(); // parcelle -> { parcelle, compteId, nom, maison, cible, fin }
+    this.etages = new Map(); // étage de la tour -> { etage, compteId, nom, paye }
   }
 
   async initialiser() {}
@@ -103,6 +104,19 @@ export class StockageMemoire {
     this.sauvegardes.delete(id);
     for (const ligne of this.records.values()) ligne.delete(id);
     for (const [p, m] of [...this.maisons]) if (m.compteId === id) this.maisons.delete(p);
+    for (const [e, l] of [...this.etages]) if (l.compteId === id) this.etages.delete(e);
+  }
+
+  // Les étages occupés de la tour du casino.
+  async listerEtages() {
+    return [...this.etages.values()].map((l) => ({ ...l })).sort((a, b) => a.etage - b.etage);
+  }
+
+  // Change le propriétaire d'un étage, seulement si « ancienPaye » est toujours le bon (0 = libre).
+  async acheterEtage(etage, compteId, nom, ancienPaye, paye) {
+    if ((this.etages.get(etage)?.paye ?? 0) !== ancienPaye) return false;
+    this.etages.set(etage, { etage, compteId, nom, paye });
+    return true;
   }
 
   // Les parcelles de maison achetées.

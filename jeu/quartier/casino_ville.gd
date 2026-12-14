@@ -22,6 +22,7 @@ static func construire(q: Quartier, pos: Vector3, lacet: float) -> void:
 	_machines_a_sous(q, v)
 	_bornes(q, v)
 	_tour(q, v)
+	_jardin(q, v)
 	_bar(q, v)
 	_place(v)
 
@@ -213,6 +214,65 @@ static func _tour(q: Quartier, v: Node3D) -> void:
 	tour.position = Vector3(0.0, 0.0, PROFONDEUR + 16.0)
 	tour.set_meta("mobile", true)
 	v.add_child(tour)
+
+
+## Devant la porte de la tour (entre elle et le casino) : le jardin de la résidence, son allée et son entrée. On y arrive
+## par les deux côtés du casino.
+static func _jardin(q: Quartier, v: Node3D) -> void:
+	var fond := PROFONDEUR + 0.25   # le mur arrière du casino
+	var porte := PROFONDEUR + 8.0   # la façade de la tour
+	var milieu := (fond + porte) * 0.5
+	var pierre := Color(0.82, 0.79, 0.72)
+	var vert := Palette.PLANTE
+	for cote: float in [-1.0, 1.0]:
+		Construction.boite(v, Vector3(11.4, 0.05, porte - fond), Vector3(cote * 7.5, 0.03, milieu), vert)
+		# Haies taillées, contre le casino et de chaque côté de l'entrée.
+		Construction.boite_solide(v, Vector3(10.0, 0.9, 0.6), Vector3(cote * 7.6, 0.45, fond + 0.45), vert.darkened(0.3))
+		Construction.boite_solide(v, Vector3(7.6, 0.7, 0.5), Vector3(cote * 8.4, 0.35, porte - 0.35), vert.darkened(0.3))
+		# Massif de fleurs.
+		Construction.cylindre(v, 1.15, 0.3, Vector3(cote * 7.0, 0.15, 22.2), pierre)
+		Construction.cylindre(v, 1.0, 0.34, Vector3(cote * 7.0, 0.19, 22.2), vert.darkened(0.15))
+		for i in 14:
+			var a := i * 2.4
+			var r := 0.18 + 0.055 * i
+			Construction.sphere(v, 0.12, Vector3(cote * 7.0 + cos(a) * r, 0.45, 22.2 + sin(a) * r),
+				[Color(0.95, 0.25, 0.35), Color(1.0, 0.82, 0.2), Color(0.98, 0.98, 1.0), Color(0.7, 0.35, 0.9)][i % 4])
+		# Arbre taillé en boule.
+		Construction.cylindre(v, 0.18, 2.2, Vector3(cote * 11.2, 1.1, 26.3), Color(0.42, 0.3, 0.2))
+		Construction.sphere(v, 1.15, Vector3(cote * 11.2, 2.9, 26.3), vert)
+		Construction.collision_boite(v, Vector3(0.5, 2.2, 0.5), Vector3(cote * 11.2, 1.1, 26.3))
+		# Banc face au massif.
+		Construction.boite_solide(v, Vector3(2.2, 0.14, 0.6), Vector3(cote * 6.6, 0.45, 26.2), Palette.BOIS)
+		Construction.boite(v, Vector3(2.2, 0.6, 0.1), Vector3(cote * 6.6, 0.85, 26.52), Palette.BOIS)
+		for x: float in [-0.95, 0.95]:
+			Construction.boite(v, Vector3(0.12, 0.42, 0.55), Vector3(cote * 6.6 + x, 0.21, 26.2), Palette.METAL)
+		# Lampadaires.
+		for p: Vector3 in [Vector3(cote * 2.5, 0, 22.0), Vector3(cote * 9.6, 0, 25.4)]:
+			Construction.cylindre(v, 0.07, 2.6, p + Vector3(0, 1.3, 0), Color(0.16, 0.16, 0.2))
+			Construction.boite(v, Vector3(0.34, 0.34, 0.34), p + Vector3(0, 2.75, 0), Color(1.0, 0.85, 0.5), 0.8)
+		# Le portail d'entrée du jardin, sur le côté.
+		for z: float in [22.9, 25.5]:
+			Construction.boite_solide(v, Vector3(0.45, 3.2, 0.45), Vector3(cote * 13.5, 1.6, z), pierre)
+		Construction.boite(v, Vector3(0.5, 0.65, 3.4), Vector3(cote * 13.5, 3.45, 24.2), NOIR)
+		var nom := q.texte_3d(v, Textes.t("tour.residence"), Vector3(cote * 13.78, 3.45, 24.2), 52, OR, cote * PI * 0.5)
+		nom.pixel_size = 0.0058
+		# Panneau côté rue, pour trouver le passage.
+		Construction.cylindre(v, 0.07, 1.9, Vector3(cote * 15.7, 0.95, 0.4), Palette.METAL)
+		Construction.boite(v, Vector3(2.5, 0.8, 0.1), Vector3(cote * 15.7, 2.1, 0.4), NOIR)
+		var fleche := q.texte_3d(v, Textes.t("tour.panneau"), Vector3(cote * 15.7, 2.1, 0.33), 48, OR, PI)
+		fleche.pixel_size = 0.0048
+		# Colonnes de l'entrée, sous le store rouge.
+		Construction.cylindre(v, 0.16, 3.25, Vector3(cote * 2.05, 1.62, porte - 1.25), Color(0.96, 0.94, 0.9))
+		Construction.boite(v, Vector3(0.46, 0.12, 0.46), Vector3(cote * 2.05, 0.1, porte - 1.25), OR, 0.3)
+		Construction.collision_boite(v, Vector3(0.34, 3.25, 0.34), Vector3(cote * 2.05, 1.62, porte - 1.25))
+		# Deux buis en pot de part et d'autre des portes.
+		Construction.cylindre(v, 0.3, 0.55, Vector3(cote * 2.75, 0.28, porte - 0.75), Color(0.5, 0.25, 0.18))
+		Construction.sphere(v, 0.4, Vector3(cote * 2.75, 0.9, porte - 0.75), vert.darkened(0.2))
+	# L'allée centrale, l'allée qui traverse, le parvis et le tapis rouge jusqu'aux portes.
+	Construction.boite(v, Vector3(3.6, 0.07, porte - fond), Vector3(0, 0.04, milieu), pierre)
+	Construction.boite(v, Vector3(28.0, 0.072, 2.2), Vector3(0, 0.041, 24.2), pierre)
+	Construction.boite(v, Vector3(6.4, 0.085, 1.7), Vector3(0, 0.045, porte - 0.85), pierre.lightened(0.25))
+	Construction.boite(v, Vector3(1.6, 0.02, 3.4), Vector3(0, 0.095, porte - 1.7), ROUGE)
 
 
 # ----- Le bar -----

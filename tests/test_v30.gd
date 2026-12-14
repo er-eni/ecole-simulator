@@ -7,7 +7,7 @@ func avant_chaque() -> void:
 
 
 func apres_chaque() -> void:
-	for action: String in ["avancer", "reculer", "gauche", "droite", "regarder_haut", "regarder_bas", "sauter", "courir"]:
+	for action: String in ["avancer", "reculer", "gauche", "droite", "regarder_haut", "regarder_bas", "sauter", "courir", "vol_monter", "vol_descendre"]:
 		Input.action_release(action)
 
 
@@ -144,7 +144,7 @@ func _aeronef(id: String) -> Aeronef:
 
 func test_avion_decolle_et_se_pose() -> void:
 	var a := _aeronef("avion")
-	Input.action_press("avancer")
+	Input.action_press("vol_monter")
 	var decolle := false
 	for i in 60 * 30:
 		if a.vitesse > float(a.donnees["decollage"]) * 1.1:
@@ -156,8 +156,8 @@ func test_avion_decolle_et_se_pose() -> void:
 	verifier(decolle, "décolle une fois la vitesse atteinte")
 	verifier(a.position.x > 0.0 and a.position.x < 200.0, "décolle sur une distance raisonnable (%.0f m)" % a.position.x)
 	Input.action_release("regarder_bas")
-	Input.action_release("avancer")
-	Input.action_press("reculer")   # gaz coupés : ça redescend (décrochage compris) sans jamais s'écraser à vitesse douce
+	Input.action_release("vol_monter")
+	Input.action_press("vol_descendre")   # gaz coupés : ça redescend (décrochage compris) sans jamais s'écraser à vitesse douce
 	var sol := false
 	for i in 60 * 120:
 		a._vol_avion(1.0 / 60.0)
@@ -170,7 +170,7 @@ func test_avion_decolle_et_se_pose() -> void:
 
 func test_avion_trop_lent_ne_decolle_pas() -> void:
 	var a := _aeronef("jet_gros")
-	Input.action_press("avancer")
+	Input.action_press("vol_monter")
 	Input.action_press("regarder_bas")
 	for i in 60 * 3:
 		a._vol_avion(1.0 / 60.0)
@@ -181,12 +181,12 @@ func test_avion_trop_lent_ne_decolle_pas() -> void:
 
 func test_helicoptere_monte_et_stationne() -> void:
 	var a := _aeronef("helico")
-	Input.action_press("sauter")
+	Input.action_press("vol_monter")
 	for i in 60 * 3:
 		a._vol_helico(1.0 / 60.0)
 	verifier(a.position.y > 15.0, "monte à la verticale (%.1f m)" % a.position.y)
-	Input.action_release("sauter")
-	for i in 60:   # le temps de freiner la montée
+	Input.action_release("vol_monter")
+	for i in 60 * 3:   # le temps de freiner la montée
 		a._vol_helico(1.0 / 60.0)
 	var y := a.position.y
 	for i in 60 * 3:

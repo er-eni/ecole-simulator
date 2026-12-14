@@ -299,6 +299,13 @@ func ouvrir_constructeur() -> void:
 	ecole.call("ouvrir_mini_jeu", FenetreConstructeur.new())
 
 
+## Les appartements de la tour derrière le casino.
+func ouvrir_etages(tour: TourHotel) -> void:
+	var f := FenetreEtages.new()
+	f.tour = tour
+	ecole.call("ouvrir_mini_jeu", f)
+
+
 ## La borne devant le salon de l'auto.
 func ouvrir_circuits() -> void:
 	var f := ChoixCircuit.new()

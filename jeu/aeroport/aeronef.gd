@@ -2,13 +2,14 @@ class_name Aeronef
 extends Node3D
 ## Mon exemplaire d'un aéronef, sorti dans le monde (voir Flotte) : il reste là où je le laisse. [E] pour le piloter.
 ##
-## Pilotage façon simulateur. Avion : [avancer/reculer] la manette des gaz, le manche à la souris (ou les flèches et
-## [gauche/droite]) : on tire vers soi pour cabrer, on incline pour virer, avec l'inertie de l'appareil ; trop lent, il
-## décroche ; [volets] abaisse la vitesse de décrochage, [sauter] freine. Hélicoptère : [sauter] monte, [courir] descend,
-## on lâche pour rester en stationnaire ; [avancer/reculer] pencher vers l'avant ou l'arrière, flèches gauche/droite
-## pour glisser de côté, [gauche/droite] ou la souris pour pivoter. [vue] : extérieure ou cockpit. [E] : descendre à
-## terre, ou sauter en vol (l'appareil redescend seul et reste posé). Un écrasement assomme le pilote et détruit
-## l'appareil (on en ressort un depuis le menu des véhicules).
+## Pilotage inspiré d'Arma 3. Le manche est à la souris ou au clavier (piquer [avancer], cabrer [reculer], incliner
+## [gauche/droite]) et l'appareil garde l'assiette qu'on lui donne ; palonniers [palonnier_gauche/droit]. Avion :
+## [vol_monter/vol_descendre] la manette des gaz ; trop lent, il décroche ; [volets] abaisse la vitesse de décrochage,
+## [sauter] freine. Hélicoptère : [vol_monter/vol_descendre] le collectif (lâché, il tient son altitude) ; le rotor porte
+## dans son axe, donc pencher fait avancer ou glisser, avec de l'élan, et il faut cabrer pour freiner ; [vol_stationnaire]
+## stationnaire automatique. [regard_libre] maintenu : tourner la tête. [vue] : extérieure ou cockpit. [vol_sortir] :
+## descendre à terre, ou sauter en vol (l'appareil redescend seul et reste posé). Un écrasement assomme le pilote et
+## détruit l'appareil (on en ressort un depuis le menu des véhicules).
 ## Le nez pointe vers -z (comme le joueur) : le cap envoyé aux autres joueurs est donc rotation.y.
 
 ## Vol quitté à terre ou en l'air : le pilote est rendu au joueur.
@@ -17,7 +18,7 @@ signal quitte
 signal detruit
 
 const SOL_Y := 0.08
-const TOUCHE_SOL := "interagir"
+const TOUCHE_SOL := "vol_sortir"
 ## Altitude (m) où l'avion de largage se stabilise.
 const ALT_LARGAGE := 160.0
 
@@ -75,6 +76,9 @@ var _hud_passager: CanvasLayer
 var _texte_passager: Label
 var _sol: float = SOL_Y   # hauteur de la surface sous l'appareil : le sol, ou un toit où il peut se poser
 var _aide: Label
+var _stationnaire: bool = false    # hélicoptère : stationnaire automatique
+var _demarrage: float = 0.0        # hélicoptère : secondes avant que le rotor porte
+var _tete: Vector2 = Vector2.ZERO  # regard libre : lacet et tangage de la tête (rad)
 
 
 static func creer(parent: Node3D, p_id: String, p_joueur: Joueur = null) -> Aeronef:
@@ -158,6 +162,9 @@ func _arreter() -> void:
 	_manche_souris = Vector2.ZERO
 	_manche_clavier = Vector2.ZERO
 	_decroche = 0.0
+	_stationnaire = false
+	_demarrage = 0.0
+	_tete = Vector2.ZERO
 
 
 # ----- Monter, descendre, sauter -----
@@ -176,6 +183,8 @@ func monter() -> void:
 	_ignorer = true   # la touche qui a ouvert la porte ne doit pas la refermer
 	_en_vol_depuis = 0.0
 	_arreter()
+	if bool(donnees["helico"]) and au_sol:
+		_demarrage = Equilibrage.HELICO_DEMARRAGE_S
 	_construire_hud()
 	_placer_camera(1.0)
 	camera.make_current()
@@ -274,10 +283,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		var m := event as InputEventMouseMotion
 		var k := 0.0035 * Parametres.sensibilite_souris
 		var sens_y := -1.0 if Parametres.inverser_y else 1.0
+		if Input.is_action_pressed("regard_libre"):
+			_tete.x = clampf(_tete.x - m.screen_relative.x * k * 0.7, -2.6, 2.6)
+			_tete.y = clampf(_tete.y - m.screen_relative.y * k * 0.7 * sens_y, -1.2, 1.2)
+			return
 		_manche_souris = (_manche_souris + Vector2(m.screen_relative.x * k, m.screen_relative.y * k * sens_y)).clamp(-Vector2.ONE, Vector2.ONE)
 		_sans_souris = 0.0
 	elif event.is_action_pressed("volets") and not bool(donnees["helico"]):
 		volets = not volets
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("vol_stationnaire") and bool(donnees["helico"]):
+		_stationnaire = not _stationnaire
+		_dire(Textes.t("aero.stationnaire_oui" if _stationnaire else "aero.stationnaire_non"))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("vue"):
 		vue_cockpit = not vue_cockpit
@@ -285,20 +302,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Manche = souris (elle revient doucement au milieu) + flèches et [gauche/droite].
+## Manche = souris (elle revient vite au milieu) + [avancer/reculer] (piquer, cabrer), [gauche/droite] et les flèches.
 func _lire_manche(delta: float) -> void:
 	if _auto:
 		manche = _manche_auto
 		return
 	var clavier := Vector2(
 		clampf(Input.get_axis("gauche", "droite") + Input.get_axis("regarder_gauche", "regarder_droite"), -1.0, 1.0),
-		Input.get_axis("regarder_haut", "regarder_bas"))
+		clampf(Input.get_axis("avancer", "reculer") + Input.get_axis("regarder_haut", "regarder_bas"), -1.0, 1.0))
 	_manche_clavier = _manche_clavier.move_toward(clavier, 4.0 * delta)
 	_sans_souris += delta
-	if _sans_souris > 0.15:
-		_manche_souris = _manche_souris.move_toward(Vector2.ZERO, 0.7 * delta)
+	if _sans_souris > 0.1:
+		_manche_souris = _manche_souris.move_toward(Vector2.ZERO, 1.6 * delta)
 	manche = (_manche_souris + _manche_clavier).clamp(-Vector2.ONE, Vector2.ONE)
-
 
 func _process(delta: float) -> void:
 	_temps += delta
@@ -314,10 +330,12 @@ func _process(delta: float) -> void:
 		return   # au repos : rien à faire à chaque image
 	_regime_affiche = 1.0
 	_tourner_helices(delta)
+	if not Input.is_action_pressed("regard_libre"):
+		_tete = _tete.move_toward(Vector2.ZERO, 6.0 * delta)
 	_placer_camera(1.0 - exp(-6.0 * delta))
 	if _cockpit != null and vue_cockpit:
-		var coll := Input.get_axis("courir", "sauter") if bool(donnees["helico"]) else 0.0
-		_cockpit.actualiser(_instruments.manche if _instruments != null else manche, gaz, coll, delta)
+		var coll := Input.get_axis("vol_descendre", "vol_monter") if bool(donnees["helico"]) else 0.0
+		_cockpit.actualiser(manche, gaz, coll, delta)
 	if _ignorer:
 		_ignorer = Input.is_action_pressed(TOUCHE_SOL) or Input.is_action_pressed("action_principale")
 	elif Input.is_action_just_pressed(TOUCHE_SOL):
@@ -431,13 +449,15 @@ func _vol_avion(delta: float) -> void:
 	if _auto:
 		gaz = _gaz_auto
 	else:
-		gaz = clampf(gaz + Input.get_axis("reculer", "avancer") * 0.6 * delta, 0.0, 1.0)
+		gaz = clampf(gaz + Input.get_axis("vol_descendre", "vol_monter") * 0.6 * delta, 0.0, 1.0)
+	var palonnier := 0.0 if _auto else Input.get_axis("palonnier_gauche", "palonnier_droit")
 	_regime = move_toward(_regime, gaz, 0.8 * delta)
 
 	# Vitesse : poussée contre traînée (la vitesse maximale est atteinte à plein gaz, à plat).
 	var poussee := vmax * float(donnees["accel"])
 	var trainee := poussee / (vmax * vmax) * vitesse * vitesse * (1.5 if volets else 1.0)
-	freins = Input.is_action_pressed("sauter") and not _auto
+	# Freins : la touche dédiée, ou « moins de gaz » maintenu quand ils sont déjà coupés au sol.
+	freins = not _auto and (Input.is_action_pressed("sauter") or (au_sol and gaz <= 0.0 and Input.is_action_pressed("vol_descendre")))
 	if freins:
 		trainee += 14.0 if au_sol else poussee * 0.8
 	if au_sol and gaz < 0.05:
@@ -457,12 +477,14 @@ func _vol_avion(delta: float) -> void:
 		else:
 			_tang = move_toward(_tang, 0.0, 1.0 * delta)
 		# Au sol : direction à la roulette de nez.
-		var braquage := -manche.x * clampf(vitesse / 5.0, 0.0, 1.0) * (1.0 - clampf(vitesse / (v_dec * 1.3), 0.0, 0.7))
+		var braquage := -clampf(manche.x + palonnier, -1.0, 1.0) * clampf(vitesse / 5.0, 0.0, 1.0) * (1.0 - clampf(vitesse / (v_dec * 1.3), 0.0, 0.7))
 		rotation.y += braquage * 0.8 * delta
 		rotation.x = _tang
 		rotation.z = _roul
 	else:
 		_piloter_en_l_air(delta, agilite, efficacite, v_dec)
+		_tourner_autour_de(Vector3.UP, -palonnier * Equilibrage.VOL_PALONNIER * efficacite * delta)
+		_noter_assiette()
 
 	# Décrochage : trop lent, le nez tombe et l'appareil s'enfonce.
 	_decroche = 0.0 if au_sol else clampf(1.0 - vitesse / v_decroche, 0.0, 1.0)
@@ -566,40 +588,67 @@ func _dire(texte: String) -> void:
 
 # ----- Vol : hélicoptère -----
 
+## Le rotor porte dans son axe : penché, il fait avancer ou glisser. L'élan se garde, on cabre pour freiner. En croisière
+## l'inclinaison fait virer et l'appareil suit son nez ; en stationnaire la souris pivote.
 func _vol_helico(delta: float) -> void:
 	_lire_manche(delta)
 	var vmax: float = donnees["vitesse"]
 	var agilite: float = donnees["agilite"]
+	var g := Equilibrage.HELICO_GRAVITE
+	var rapidite := _vel_h.length()
+	var croisiere := clampf((rapidite - 6.0) / 10.0, 0.0, 1.0)
+	var cap := Basis(Vector3.UP, rotation.y)
 
 	# Collectif : monter, descendre ; relâché, l'appareil tient son altitude.
-	var collectif := Input.get_axis("courir", "sauter")
+	_demarrage = maxf(_demarrage - delta, 0.0)
+	var collectif := Input.get_axis("vol_descendre", "vol_monter") if _demarrage <= 0.0 else 0.0
 	var cible_v := collectif * Equilibrage.HELICO_MONTEE * agilite
 	if cible_v < 0.0:
 		# L'arrondi : près du sol la descente ralentit d'elle-même.
-		cible_v = maxf(cible_v, -maxf(2.0, (position.y - _sol) * 0.9))
-	vitesse_verticale = move_toward(vitesse_verticale, cible_v, Equilibrage.HELICO_ACCEL_VERTICALE * delta)
+		cible_v = maxf(cible_v, -maxf(2.5, (position.y - _sol) * 1.1))
 
-	# Cyclique : on penche l'appareil et il part dans ce sens, avec son élan.
-	var avance := clampf(Input.get_axis("reculer", "avancer") + Input.get_axis("regarder_bas", "regarder_haut") - _manche_souris.y, -1.0, 1.0)
-	var cote := Input.get_axis("regarder_gauche", "regarder_droite")
-	var pivot := clampf(Input.get_axis("droite", "gauche") - _manche_souris.x, -1.0, 1.0)
-	_omega_lacet = move_toward(_omega_lacet, pivot * 1.4 * agilite, 4.0 * delta)
-	rotation.y += _omega_lacet * delta
-	var cap := Basis(Vector3.UP, rotation.y)
-	var devant := cap * Vector3(0, 0, -1)
-	var droite := cap * Vector3(1, 0, 0)
-	if not au_sol:
-		_vel_h += (devant * avance * (1.0 if avance >= 0.0 else 0.6) + droite * cote * 0.6) * vmax * 0.45 * delta
-	_vel_h *= exp(-(0.4 if absf(avance) + absf(cote) > 0.1 else 0.9) * delta)
+	# Cyclique : l'assiette reste où on la met (le roulis revient doucement), sauf en stationnaire automatique.
+	var roulis_cmd := clampf(_manche_clavier.x + _manche_souris.x * croisiere, -1.0, 1.0)
 	if au_sol:
-		_vel_h *= exp(-6.0 * delta)
-	_vel_h = _vel_h.limit_length(vmax)
-	vitesse = _vel_h.dot(devant)
+		_tang = move_toward(_tang, 0.0, 1.5 * delta)
+		_roul = move_toward(_roul, 0.0, 1.5 * delta)
+	elif _stationnaire:
+		var frein := (-_vel_h * 0.7).limit_length(g * tan(Equilibrage.HELICO_STATIONNAIRE_INCLINAISON))
+		_tang = move_toward(_tang, -atan(frein.dot(cap * Vector3(0, 0, -1)) / g), 0.8 * delta)
+		_roul = move_toward(_roul, -atan(frein.dot(cap * Vector3(1, 0, 0)) / g), 0.8 * delta)
+	else:
+		_tang = clampf(_tang + manche.y * Equilibrage.HELICO_TANGAGE * agilite * delta, -0.7, 0.7)
+		_roul = clampf(_roul - roulis_cmd * Equilibrage.HELICO_ROULIS * agilite * delta, -0.9, 0.9)
+		if absf(manche.y) < 0.05:
+			_tang = move_toward(_tang, 0.0, 0.03 * delta)
+		if absf(roulis_cmd) < 0.05:
+			_roul = move_toward(_roul, 0.0, 0.3 * delta)
 
-	_tang = move_toward(_tang, 0.0 if au_sol else -avance * 0.26, 0.9 * delta)
-	_roul = move_toward(_roul, 0.0 if au_sol else -cote * 0.24 + _omega_lacet * clampf(vitesse / vmax, 0.0, 1.0) * 0.22, 0.9 * delta)
+	# Lacet : palonniers (moins mordants à grande vitesse), souris en stationnaire, virage incliné en croisière.
+	var palonnier := clampf(Input.get_axis("palonnier_gauche", "palonnier_droit") + _manche_souris.x * (1.0 - croisiere), -1.0, 1.0)
+	var lacet := -palonnier * 1.3 * agilite * (1.0 - 0.6 * clampf(rapidite / vmax, 0.0, 1.0)) + g * tan(_roul) / maxf(rapidite, 12.0) * croisiere
+	_omega_lacet = move_toward(_omega_lacet, 0.0 if au_sol else lacet, 4.0 * delta)
+	rotation.y += _omega_lacet * delta
 	rotation.x = _tang
 	rotation.z = _roul
+
+	# Poussée du rotor : juste ce qu'il faut pour la vitesse verticale voulue, jusqu'à 1,7 g.
+	var haut := transform.basis.y.normalized()
+	# Même en freinant une montée, le rotor porte encore (sinon le manche n'aurait plus aucun effet).
+	var accel_v := clampf((cible_v - vitesse_verticale) * 5.0, -Equilibrage.HELICO_GRAVITE * 0.5, Equilibrage.HELICO_ACCEL_VERTICALE)
+	var poussee := clampf((g + accel_v) / maxf(haut.y, 0.35), 0.0, g * 1.7)
+	if not au_sol or collectif > 0.0:
+		vitesse_verticale += (haut.y * poussee - g) * delta
+	var devant := Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -1)
+	if au_sol:
+		_vel_h *= exp(-6.0 * delta)
+	else:
+		_vel_h += Vector3(haut.x, 0.0, haut.z) * poussee * delta
+		_vel_h -= _vel_h * minf((0.03 + 0.003 * _vel_h.length()) * delta, 1.0)
+		var cote := Basis(Vector3.UP, rotation.y) * Vector3(1, 0, 0)
+		_vel_h -= cote * _vel_h.dot(cote) * minf(0.8 * croisiere * delta, 1.0)
+	_vel_h = _vel_h.limit_length(vmax * 1.25)
+	vitesse = _vel_h.dot(devant)
 
 	position += _vel_h * delta
 	var etait_au_sol := au_sol
@@ -607,12 +656,12 @@ func _vol_helico(delta: float) -> void:
 	au_sol = position.y <= _sol + 0.05
 	if au_sol:
 		if not etait_au_sol:
-			if vitesse_verticale < -Equilibrage.VOL_ECRASEMENT_VITESSE:
+			if vitesse_verticale < -Equilibrage.VOL_ECRASEMENT_VITESSE or _vel_h.length() > Equilibrage.HELICO_ATTERRISSAGE_VMAX \
+					or absf(_roul) > 0.6 or absf(_tang) > 0.6:
 				ecraser()
 				return
 			_toucher(vitesse_verticale)
 		vitesse_verticale = maxf(vitesse_verticale, 0.0)
-
 
 ## Reste dans la carte (mur d'enceinte) et sous le plafond.
 func _limiter_a_la_carte() -> void:
@@ -632,7 +681,7 @@ func _limiter_a_la_carte() -> void:
 func _tourner_helices(delta: float) -> void:
 	var rapide := 0.0
 	if pilote or _auto:
-		rapide = 30.0 if bool(donnees["helico"]) else 8.0 + _regime * 60.0
+		rapide = 30.0 * (1.0 - 0.8 * _demarrage / Equilibrage.HELICO_DEMARRAGE_S) if bool(donnees["helico"]) else 8.0 + _regime * 60.0
 	for n: Node3D in _tournants:
 		n.rotate_object_local(n.get_meta("tourne") as Vector3, rapide * delta)
 
@@ -652,8 +701,9 @@ func _placer_camera(poids: float) -> void:
 	var vmax: float = donnees["vitesse"]
 	var elan := clampf(absf(vitesse) / vmax, 0.0, 1.0)
 	if vue_cockpit:
-		camera.global_transform = Transform3D(global_basis.orthonormalized(), global_transform * _oeil)
-		camera.fov = 75.0 + elan * 8.0
+		var regard := global_basis.orthonormalized() * Basis(Vector3.UP, _tete.x) * Basis(Vector3.RIGHT, _tete.y)
+		camera.global_transform = Transform3D(regard, global_transform * _oeil)
+		camera.fov = 40.0 if pilote and Input.is_action_pressed("viser") else 75.0 + elan * 8.0
 		camera.near = 0.05
 		return
 	var cap := Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -1)
@@ -662,12 +712,13 @@ func _placer_camera(poids: float) -> void:
 	var haut := _envergure * 0.18 + 3.0
 	var recul := -sens * dist + Vector3(0, haut, 0)
 	_recul_camera = recul if poids >= 1.0 or _recul_camera == Vector3.ZERO else _recul_camera.lerp(recul, poids)
-	var oeil := global_position + _recul_camera
+	var tour_de_tete := Basis(Vector3.UP, _tete.x)
+	var oeil := global_position + tour_de_tete * _recul_camera + Vector3(0, -_tete.y * dist * 0.6, 0)
 	oeil.y = maxf(oeil.y, _sol + 1.2)
 	camera.global_position = oeil
 	var haut_cam := Vector3.UP.lerp(global_basis.y.normalized(), 0.25).normalized()
-	camera.look_at(global_position + Vector3(0, haut * 0.25, 0) + sens * dist * 0.35, haut_cam)
-	camera.fov = 66.0 + elan * 14.0
+	camera.look_at(global_position + Vector3(0, haut * 0.25, 0) + tour_de_tete * sens * dist * 0.35, haut_cam)
+	camera.fov = 40.0 if pilote and Input.is_action_pressed("viser") else 66.0 + elan * 14.0
 	camera.near = 0.1
 
 
@@ -687,16 +738,17 @@ func _construire_hud() -> void:
 	_aide.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_aide)
 	var touches := {"av": Parametres.nom_touche("avancer"), "re": Parametres.nom_touche("reculer"), "ga": Parametres.nom_touche("gauche"),
-		"dr": Parametres.nom_touche("droite"), "sa": Parametres.nom_touche("sauter"), "co": Parametres.nom_touche("courir"),
-		"in": Parametres.nom_touche("interagir"), "vo": Parametres.nom_touche("volets"), "vu": Parametres.nom_touche("vue")}
+		"dr": Parametres.nom_touche("droite"), "mo": Parametres.nom_touche("vol_monter"), "de": Parametres.nom_touche("vol_descendre"),
+		"pg": Parametres.nom_touche("palonnier_gauche"), "pd": Parametres.nom_touche("palonnier_droit"),
+		"st": Parametres.nom_touche("vol_stationnaire"), "al": Parametres.nom_touche("regard_libre"), "sa": Parametres.nom_touche("sauter"),
+		"so": Parametres.nom_touche("vol_sortir"), "vo": Parametres.nom_touche("volets"), "vu": Parametres.nom_touche("vue")}
 	_aide.text = Textes.t("aero.aide_helico" if bool(donnees["helico"]) else "aero.aide_avion", touches)
-
 
 func _actualiser_hud() -> void:
 	if _instruments == null:
 		return
 	var monde_avant := MondeJeu.vers_monde(global_position - global_basis.z) - MondeJeu.vers_monde(global_position)
-	_instruments.vitesse_kmh = absf(vitesse) * 3.6
+	_instruments.vitesse_kmh = (_vel_h.length() if bool(donnees["helico"]) else absf(vitesse)) * 3.6
 	_instruments.altitude = maxf(position.y - _sol, 0.0)
 	_instruments.vario = vitesse_verticale
 	_instruments.cap_deg = fposmod(rad_to_deg(atan2(monde_avant.x, monde_avant.z)), 360.0)
@@ -704,7 +756,8 @@ func _actualiser_hud() -> void:
 	_instruments.roulis = _roul
 	_instruments.helico = bool(donnees["helico"])
 	_instruments.gaz = gaz
-	_instruments.manche = _manche_souris if bool(donnees["helico"]) else manche
+	_instruments.manche = manche
+	_instruments.stationnaire = _stationnaire
 	_instruments.volets = volets
 	_instruments.freins = freins and au_sol
 	_instruments.cockpit = vue_cockpit
@@ -715,6 +768,8 @@ func _actualiser_hud() -> void:
 		alerte = Textes.t("aero.redresse")
 	_instruments.alerte = alerte
 	var bas := _message if _message_reste > 0.0 else ""
+	if _demarrage > 0.0:
+		bas = Textes.t("aero.demarrage")
 	if bas == "" and not au_sol and not EtatJeu.aviation.parachute and _en_vol_depuis < 20.0:
 		bas = Textes.t("aero.sans_parachute")
 	_instruments.message = bas

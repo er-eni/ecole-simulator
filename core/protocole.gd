@@ -322,6 +322,41 @@ static func lire_tour(m: Dictionary) -> Dictionary:
 		"age_s": maxf(float(m["age"]) / 1000.0, 0.0)}
 
 
+## J'achète (ou rachète) un étage de la tour, au prix que j'ai vu.
+static func message_etage_acheter(etage: int, prix: float) -> Dictionary:
+	return {"t": "etage_acheter", "e": etage, "prix": roundf(prix)}
+
+
+## « etages_etat » : les étages occupés [{e, nom, paye}]. Tout ce qui est invalide est écarté.
+static func lire_etages(message: Dictionary) -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	var brut: Variant = message.get("liste")
+	if not (brut is Array):
+		return liste
+	for l: Variant in brut:
+		if not (l is Dictionary):
+			continue
+		var d: Dictionary = l
+		if not (_nombre(d.get("e")) and d.get("nom") is String and _nombre(d.get("paye"))):
+			continue
+		var e := int(d["e"])
+		var paye := float(d["paye"])
+		if e < 0 or e >= ReglesTour.ETAGES or paye <= 0.0:
+			continue
+		liste.append({"e": e, "nom": str(d["nom"]).left(DonneesReseau.NOM_MAX), "paye": paye})
+	return liste
+
+
+## « etage_ok » : {e, prix}, ou {} si invalide.
+static func lire_etage_ok(message: Dictionary) -> Dictionary:
+	if not (_nombre(message.get("e")) and _nombre(message.get("prix"))):
+		return {}
+	var e := int(message["e"])
+	if e < 0 or e >= ReglesTour.ETAGES or float(message["prix"]) <= 0.0:
+		return {}
+	return {"e": e, "prix": float(message["prix"])}
+
+
 static func message_maison_parcelle(p: int) -> Dictionary:
 	return {"t": "maison_parcelle", "p": p}
 

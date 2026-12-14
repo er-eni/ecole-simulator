@@ -62,6 +62,12 @@ export class StockagePg {
         cible       TEXT,
         fin         BIGINT NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS etages (
+        etage       INTEGER PRIMARY KEY,
+        compte_id   INTEGER NOT NULL REFERENCES comptes(id) ON DELETE CASCADE,
+        nom         TEXT NOT NULL,
+        paye        BIGINT NOT NULL
+      );
     `);
   }
 
@@ -194,6 +200,20 @@ export class StockagePg {
   // Démolit la maison du compte et lance le chantier de « cible » (terminé à « fin »).
   async lancerChantier(compteId, cible, fin) {
     await this.pool.query("UPDATE maisons SET maison = NULL, cible = $2, fin = $3 WHERE compte_id = $1", [compteId, cible, fin]);
+  }
+
+  // Les étages occupés de la tour du casino.
+  async listerEtages() {
+    const r = await this.pool.query("SELECT etage, compte_id, nom, paye FROM etages ORDER BY etage");
+    return r.rows.map((l) => ({ etage: l.etage, compteId: l.compte_id, nom: l.nom, paye: Number(l.paye) }));
+  }
+
+  // Change le propriétaire d'un étage, seulement si « ancienPaye » est toujours le bon (0 = libre).
+  async acheterEtage(etage, compteId, nom, ancienPaye, paye) {
+    const r = ancienPaye > 0
+      ? await this.pool.query("UPDATE etages SET compte_id = $2, nom = $3, paye = $4 WHERE etage = $1 AND paye = $5 RETURNING 1", [etage, compteId, nom, paye, ancienPaye])
+      : await this.pool.query("INSERT INTO etages (etage, compte_id, nom, paye) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING 1", [etage, compteId, nom, paye]);
+    return r.rowCount > 0;
   }
 
   async fermer() {

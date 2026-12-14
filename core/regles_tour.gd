@@ -16,6 +16,29 @@ static func plancher(etage: int) -> float:
 	return 7.6 + clampi(etage, 0, ETAGES - 1) * HAUTEUR_ETAGE
 
 
+## Ce qu'il faut payer pour un étage : « paye » est ce que son propriétaire actuel a payé (0 s'il est libre).
+static func prix_achat(paye: float) -> float:
+	return roundf(paye * Equilibrage.TOUR_ETAGE_SURENCHERE) if paye > 0.0 else Equilibrage.TOUR_ETAGE_PRIX
+
+
+## L'entrée [{e, nom, paye}] d'un étage, ou {} s'il est libre.
+static func entree(etages: Array[Dictionary], etage: int) -> Dictionary:
+	for l: Dictionary in etages:
+		if int(l["e"]) == etage:
+			return l
+	return {}
+
+
+## Les étages d'un joueur, du plus bas au plus haut.
+static func etages_de(etages: Array[Dictionary], nom: String) -> Array[int]:
+	var liste: Array[int] = []
+	for l: Dictionary in etages:
+		if str(l["nom"]) == nom:
+			liste.append(int(l["e"]))
+	liste.sort()
+	return liste
+
+
 ## « marge » : place que prend ce qui s'approche (voir marge()).
 static func dans_la_tour(local: Vector3, marge_autour: float) -> bool:
 	return absf(local.x) < DEMI + marge_autour and absf(local.z) < DEMI + marge_autour \

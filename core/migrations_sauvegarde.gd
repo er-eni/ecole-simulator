@@ -21,8 +21,10 @@ extends RefCounted
 ##   v13 : renaissances, trottinette/chariot, personnalisation, événements (sections vides).
 ##   v14 : canne à pêche et carnet des poissons (section vide).
 ##   v15 : aéroport (aéronefs et parachute : section vide).
+##   v16 : appartement dans la tour.
+##   v17 : les étages de la tour sont tenus par le serveur (ancien appartement remboursé).
 
-const VERSION_ACTUELLE := 16
+const VERSION_ACTUELLE := 17
 
 ## Prix payés au format v10, pour le remboursement (figé).
 const _PRIX_ARMES_V10: Dictionary = {"glock": 3000.0, "ak47": 14000.0}
@@ -76,6 +78,8 @@ static func migrer(donnees: Dictionary) -> Dictionary:
 				d = _v14_vers_v15(d)
 			15:
 				d = _v15_vers_v16(d)
+			16:
+				d = _v16_vers_v17(d)
 			_:
 				return {}
 		v += 1
@@ -290,4 +294,15 @@ static func _v15_vers_v16(d: Dictionary) -> Dictionary:
 	var etat: Variant = d.get("etat", {})
 	if etat is Dictionary:
 		etat.merge({"appartement": false})
+	return d
+
+## v16 -> v17 : les étages sont désormais vendus par le serveur ; l'ancien appartement (500 000 €) est remboursé.
+static func _v16_vers_v17(d: Dictionary) -> Dictionary:
+	var etat: Variant = d.get("etat", {})
+	if etat is Dictionary:
+		var argent: Variant = etat.get("argent", 0.0)
+		var avait: Variant = etat.get("appartement", false)
+		if avait is bool and avait and (argent is int or argent is float):
+			etat["argent"] = float(argent) + 500000.0
+		etat.erase("appartement")
 	return d

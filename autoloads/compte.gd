@@ -42,6 +42,12 @@ var protege_fin_s: float = 0.0
 signal records_changes(circuit: String)
 ## Les parcelles de maison ont changé (achat, début ou fin de chantier d'un joueur).
 signal maisons_changees
+## Les étages de la tour ont changé de mains.
+signal etages_changes
+## Réponse à mon achat d'étage : {"t": "etage_ok", e, prix} ou {"t": "etage_erreur", code}.
+signal etage_message(message: Dictionary)
+## Un autre joueur vient de me racheter un étage.
+signal etage_perdu(etage: int, par: String)
 ## La tour derrière le casino vient d'être percutée (ou était déjà à terre à mon arrivée).
 signal tour_recue
 ## Dernier choc contre la tour : {h, cote, px, pz, debut_ms (mes Time.get_ticks_msec)}, ou {}.
@@ -55,6 +61,8 @@ var pnj_morts: Dictionary = {}
 ## Meilleurs temps : circuit -> [{nom, temps}] (les 4 premiers).
 var records: Dictionary = {}
 var maisons: Array[Dictionary] = []
+## Les étages occupés de la tour [{e, nom, paye}].
+var etages: Array[Dictionary] = []
 ## {nom: [{v, pos (monde), cap}]} : les véhicules laissés par les joueurs, moi compris.
 var vehicules: Dictionary = {}
 ## Écart entre l'horloge du serveur et la mienne, en secondes (serveur - moi).
@@ -179,6 +187,7 @@ func _oublier_monde() -> void:
 	parcelle = -1
 	parcelles = []
 	vehicules = {}
+	etages = []
 	tour = {}
 	est_admin = false
 	ordres_en_attente = []
@@ -233,6 +242,56 @@ func _sur_maison_ok(ok: Dictionary) -> void:
 	if not EtatJeu.depenser(prix):
 		EtatJeu.portefeuille.argent = 0.0
 	maison_message.emit({"t": "maison_ok", "action": ok["action"], "maison": ok.get("maison", ""), "p": ok.get("p", -1), "fin": ok.get("fin", 0.0)})
+
+
+## Mes étages dans la tour.
+func mes_etages() -> Array[int]:
+	return ReglesTour.etages_de(etages, nom)
+
+
+## Achète un étage libre, ou le rachète à son propriétaire. Rien n'est débité avant la confirmation du serveur.
+## Renvoie la raison du refus, ou "" si la demande est partie.
+func acheter_etage(e: int) -> String:
+	if e < 0 or e >= ReglesTour.ETAGES:
+		return "reseau.erreur.format"
+	var occupant := ReglesTour.entree(etages, e)
+	if not occupant.is_empty() and str(occupant["nom"]) == nom:
+		return "reseau.erreur.etage_deja"
+	var prix := ReglesTour.prix_achat(float(occupant.get("paye", 0.0)))
+	if EtatJeu.argent < prix:
+		return "bloque.argent"
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_etage_acheter(e, prix))
+	else:   # hors ligne : le marché reste dans la partie
+		var liste: Array[Dictionary] = []
+		for l: Dictionary in etages:
+			if int(l["e"]) != e:
+				liste.append(l)
+		liste.append({"e": e, "nom": nom, "paye": prix})
+		etages = liste
+		_sur_etage_ok({"e": e, "prix": prix})
+		etages_changes.emit()
+	return ""
+
+
+## Le serveur a accepté : on paie.
+func _sur_etage_ok(ok: Dictionary) -> void:
+	if ok.is_empty():
+		return
+	if not EtatJeu.depenser(float(ok["prix"])):
+		EtatJeu.portefeuille.argent = 0.0
+	etage_message.emit({"t": "etage_ok", "e": ok["e"], "prix": ok["prix"]})
+
+
+## Nouvelle liste des étages : si l'un des miens a changé de mains, je le signale.
+func _recevoir_etages(liste: Array[Dictionary]) -> void:
+	var avant := mes_etages()
+	etages = liste
+	for e: int in avant:
+		var occupant := ReglesTour.entree(etages, e)
+		if not occupant.is_empty() and str(occupant["nom"]) != nom:
+			etage_perdu.emit(e, str(occupant["nom"]))
+	etages_changes.emit()
 
 
 ## La tour est-elle encore à terre ?
@@ -409,6 +468,10 @@ func _sur_message(m: Dictionary) -> void:
 			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
 		"tour":
 			_recevoir_tour(Protocole.lire_tour(m))
+		"etages_etat":
+			_recevoir_etages(Protocole.lire_etages(m))
+		"etage_ok":
+			_sur_etage_ok(Protocole.lire_etage_ok(m))
 		"maisons_etat":
 			maisons = Protocole.lire_maisons(m)
 			maisons_changees.emit()
@@ -435,6 +498,7 @@ func _sur_bienvenue(m: Dictionary) -> void:
 	var etait_connecte := etat == Etat.CONNECTE
 	# Une nouvelle session : la liste des véhicules garés ne suit que s'il y en a.
 	vehicules = {}
+	etages = []
 	vehicules_recus.emit()
 	nom = str(m.get("nom", ""))
 	jeton = str(m.get("jeton", ""))
@@ -464,6 +528,9 @@ func _sur_erreur(m: Dictionary) -> void:
 		return
 	if pour.begins_with("defi") or pour.begins_with("petanque"):
 		duel_message.emit({"t": "duel_erreur", "code": code, "pour": pour})
+		return
+	if pour.begins_with("etage_"):
+		etage_message.emit({"t": "etage_erreur", "code": code})
 		return
 	if pour.begins_with("maison_"):
 		maison_message.emit({"t": "maison_erreur", "code": code})
