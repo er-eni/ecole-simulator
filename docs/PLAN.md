@@ -163,3 +163,8 @@ ecords, serveur/src/circuits.js). (3) PNJ du centre à leur place (Personnage.cr
 - Château et palace redessinés (`FacadesNobles`).
 - Pêche : ombres des poissons (`OmbrePoisson`), coups dans le bouchon puis vraie touche, petite phrase à la prise.
 - Décors fixes fusionnés (`FusionDecor`, les maillages sans index sont indexés avant fusion) ; Échap dans le navigateur.
+
+## v0.31.1
+
+- Correctif : la version web se figeait après la mort d'un tueur à gages ou au départ de l'équipe (personnage supprimé resté
+  en liste). Même code corrigé dans le blocus.

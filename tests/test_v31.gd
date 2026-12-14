@@ -144,6 +144,48 @@ func test_blocus_scene_et_brigade() -> void:
 	MondeJeu.regler_solo()
 
 
+func test_tueurs_abattus_ou_partis_ne_restent_pas_en_liste() -> void:
+	# Régression : garder un personnage supprimé dans une liste figeait la version web.
+	var hote := _hote()
+	var joueur_fictif := (load("res://jeu/joueur/joueur.tscn") as PackedScene).instantiate() as Joueur
+	hote.add_child(joueur_fictif)
+	var equipe := EquipeTueurs.creer(hote, joueur_fictif)
+	for i in 200:
+		equipe._process(0.1)
+		if ActeursTirables.entrees.size() == Equilibrage.TUEURS_VOITURES * Equilibrage.TUEURS_PAR_VOITURE:
+			break
+	verifier_egal(equipe._tireurs.size(), 4)
+	var cible: Dictionary = ActeursTirables.entrees[0]
+	var mort: Personnage = cible["suivi"]
+	for i in Equilibrage.TUEUR_VIE:
+		ActeursTirables.toucher(cible)
+	verifier_egal(equipe._tireurs.size(), 3)
+	mort.free()
+	equipe._process(0.1)
+	# Le temps est écoulé : ceux qui restent repartent et sortent de la liste.
+	equipe._temps = Equilibrage.TUEUR_DUREE_S
+	equipe._process(0.1)
+	verifier_egal(equipe._tireurs.size(), 0)
+	verifier_egal(ActeursTirables.vivants(), 0)
+	hote.free()
+
+
+func test_bloqueur_touche_sort_de_la_liste() -> void:
+	MondeJeu.regler_en_ligne(0)
+	var hote := _hote()
+	var b := BlocusCollectif.creer(hote)
+	var cible: Dictionary = ActeursTirables.entrees[0]
+	var mort: Personnage = cible["suivi"]
+	ActeursTirables.toucher(cible)
+	verifier_egal(b.bloqueurs.size(), Equilibrage.BLOCUS_BLOQUEURS - 1)
+	mort.free()
+	for i in 80:
+		b._process(0.1)
+	verifier_egal(b.restants(), Equilibrage.BLOCUS_BLOQUEURS - 1)
+	hote.free()
+	MondeJeu.regler_solo()
+
+
 func test_blocus_devant_l_ecole_et_dans_la_zone_de_tir() -> void:
 	MondeJeu.regler_en_ligne(0)
 	var p := BlocusCollectif.point_devant_ecole()

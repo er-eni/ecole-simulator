@@ -117,6 +117,9 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
   Les décors fixes faits de nombreuses pièces (façades, parcelles des autres) passent par `FusionDecor.fusionner` (un maillage par matériau).
 
 ## Pièges connus
+- **Personnage ou nœud supprimé (queue_free) gardé dans une liste** : dans la version web, le convertir (`as`) ou l'affecter à une
+  variable typée plante le moteur (« memory access out of bounds », jeu figé), même avec un `is_instance_valid` juste après.
+  Le retirer de la liste dès qu'il meurt ou part ; tester la validité sur la valeur brute, avant toute conversion.
 - Inférence `:=` interdite sur une valeur Variant (accès Dictionary, `pick_random()`) : typer explicitement.
 - `const X := UneClasse` (alias de classe) est refusé : écrire le nom de la classe en entier.
 - Les lambdas capturent les variables locales PAR VALEUR : passer un Dictionary pour un état mutable.

@@ -14,7 +14,9 @@ static var grace_jusqu_a: int = 0
 var joueur: Joueur
 
 var _voitures: Array[Dictionary] = []     # {noeud, arrivee, garee}
-var _tireurs: Array[Dictionary] = []      # {perso, entree, prochain, voiture}
+# Les tueurs encore debout, et eux seuls : {perso, entree, prochain, voiture}. Un personnage supprimé ne doit jamais
+# rester dans une liste : dans la version web, s'en resservir plante le moteur (le jeu reste figé).
+var _tireurs: Array[Dictionary] = []
 var _temps: float = 0.0
 var _depart: bool = false
 var _fini: bool = false
@@ -100,9 +102,9 @@ func _eligible() -> bool:
 
 func _tirer(delta: float) -> void:
 	for t in _tireurs:
-		var p := t["perso"] as Personnage
-		if not is_instance_valid(p) or not t.has("entree"):
+		if not is_instance_valid(t["perso"]):
 			continue
+		var p := t["perso"] as Personnage
 		t["prochain"] = float(t["prochain"]) - delta
 		if not p.en_marche():
 			p.orienter_vers(joueur.global_position)
@@ -130,13 +132,12 @@ func _toucher() -> void:
 
 
 func _sur_mort(p: Personnage) -> void:
-	for t in _tireurs:
-		if t["perso"] == p:
-			t.erase("entree")
+	for i in range(_tireurs.size() - 1, -1, -1):
+		if _tireurs[i]["perso"] == p:
+			_tireurs.remove_at(i)
 	OutilsEvenements.faire_tomber(p, 4.0)
-	for t in _tireurs:
-		if t.has("entree"):
-			return
+	if not _tireurs.is_empty():
+		return
 	# Toute l'équipe est à terre : prime, et les voitures s'en vont.
 	EtatJeu.portefeuille.ajouter(Equilibrage.TUEUR_PRIME)
 	Effets.nombre_flottant(self, joueur.global_position + Vector3(0, 2.2, 0), "+%d €" % int(Equilibrage.TUEUR_PRIME), Palette.ARGENT, 80)
@@ -147,11 +148,10 @@ func _sur_mort(p: Personnage) -> void:
 func _partir() -> void:
 	_depart = true
 	for t in _tireurs:
-		var p := t["perso"] as Personnage
-		if is_instance_valid(p) and t.has("entree"):
-			ActeursTirables.retirer(t["entree"])
-			t.erase("entree")
-			p.queue_free()
+		ActeursTirables.retirer(t["entree"])
+		if is_instance_valid(t["perso"]):
+			(t["perso"] as Personnage).queue_free()
+	_tireurs.clear()
 
 
 func _clore(neutralisee: bool) -> void:
@@ -165,5 +165,4 @@ func _clore(neutralisee: bool) -> void:
 
 func _exit_tree() -> void:
 	for t in _tireurs:
-		if t.has("entree"):
-			ActeursTirables.retirer(t["entree"])
+		ActeursTirables.retirer(t["entree"])

@@ -11,7 +11,7 @@ const COULEURS_DRAPEAUX: Array[Color] = [Color(0.78, 0.1, 0.12), Color(0.1, 0.45
 const MOTIFS: Array[String] = ["etoile", "bande", "rond", "croix"]
 const BLOQUEURS_MODELES: Array[String] = ["character-male-b", "character-female-c", "character-male-f", "character-female-d", "character-male-a"]
 
-var bloqueurs: Array[Personnage] = []
+var bloqueurs: Array[Personnage] = []   # ceux encore là : un bloqueur touché en sort (sinon le web plante)
 var brigade_en_route: bool = false
 var fini: bool = false
 
@@ -98,6 +98,7 @@ func restants() -> int:
 
 func _sur_mort(p: Personnage) -> void:
 	_entrees.erase(p)
+	bloqueurs.erase(p)
 	OutilsEvenements.faire_tomber(p, 4.0)
 	Effets.nombre_flottant(self, p.global_position + Vector3(0, 2.0, 0), Textes.t("blocus.touche"), Palette.DANGER, 56)
 	if restants() == 0:
@@ -115,7 +116,7 @@ func _process(delta: float) -> void:
 	_temps += delta
 	if _phase_brigade == 0:
 		_prochain_slogan -= delta
-		if _prochain_slogan <= 0.0:
+		if _prochain_slogan <= 0.0 and not bloqueurs.is_empty():
 			_prochain_slogan = randf_range(4.0, 7.0)
 			var p: Personnage = bloqueurs[randi() % bloqueurs.size()]
 			if is_instance_valid(p) and _entrees.has(p):
