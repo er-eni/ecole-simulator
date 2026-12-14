@@ -3,7 +3,8 @@ extends RefCounted
 ## Fusionne les volumes fixes d'un décor (boîtes et cylindres de Construction) en un seul maillage par matériau :
 ## même apparence, beaucoup moins d'appels de rendu (les façades des dix écoles comptent des centaines de pièces).
 ## À n'appliquer qu'à un décor qui ne bouge plus : les pièces d'origine sont supprimées. Les nœuds qui ont des
-## enfants, les textes et les modèles importés (sans matériau imposé) restent tels quels.
+## enfants, les textes et les modèles importés (sans matériau imposé) restent tels quels. Un nœud marqué « mobile »
+## (ou « tourne ») n'est pas touché, ni ses enfants : il peut bouger ; on le fusionne à part au besoin.
 
 
 static func fusionner(racine: Node3D) -> void:
@@ -15,7 +16,7 @@ static func fusionner(racine: Node3D) -> void:
 		var noeud: Node = element[0]
 		var repere: Transform3D = element[1]
 		for enfant in noeud.get_children():
-			if not enfant is Node3D or not (enfant as Node3D).visible:
+			if not enfant is Node3D or not (enfant as Node3D).visible or enfant.has_meta("mobile") or enfant.has_meta("tourne"):
 				continue
 			var place := repere * (enfant as Node3D).transform
 			pile.append([enfant, place])

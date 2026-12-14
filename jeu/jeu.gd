@@ -48,6 +48,9 @@ func _ready() -> void:
 	tablette.joueur = joueur
 	add_child(tablette)
 	add_child(MenuPause.new())
+	var reprise := RepriseVue.new()
+	reprise.joueur = joueur
+	add_child(reprise)
 	guide = Guide.new()
 	guide.joueur = joueur
 	add_child(guide)

@@ -27,6 +27,12 @@ static func construire(parent: Node3D, id: String) -> Node3D:
 		"jet_gros": _jet_gros(n, b)
 		"chasseur": _chasseur(n, b)
 		"gros_porteur": _gros_porteur(n, b)
+	# Des dizaines de pièces par appareil : un seul maillage par couleur (les hélices et rotors à part).
+	# (On liste les rotors avant de fusionner : la fusion supprime des pièces.)
+	var tournants: Array = n.find_children("*", "Node3D", true, false).filter(func(x: Node) -> bool: return x.has_meta("tourne"))
+	for tournant: Node3D in tournants:
+		FusionDecor.fusionner(tournant)
+	FusionDecor.fusionner(n)
 	return n
 
 

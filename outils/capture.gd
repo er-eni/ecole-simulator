@@ -468,12 +468,32 @@ func _ready() -> void:
 			await get_tree().process_frame
 		print("MESURE : %.0f images/s, %.0f appels de rendu, %.0f noeuds" % [200.0 / ((Time.get_ticks_usec() - debut) / 1e6),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+	if args.has("compte"):
+		_compter(get_tree().current_scene, "", 0, int(args["compte"]))
 	var image := get_viewport().get_texture().get_image()
 	var chemin := sortie if sortie.is_absolute_path() else ProjectSettings.globalize_path("res://").path_join(sortie)
 	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())
 	var erreur := image.save_png(chemin)
 	print("Capture : ", chemin, " (", image.get_width(), "x", image.get_height(), ") ", error_string(erreur))
 	get_tree().quit(0 if erreur == OK else 1)
+
+
+## [--compte=3] : nombre de surfaces dessinables sous chaque nœud, jusqu'à cette profondeur (chasse aux appels de rendu).
+func _compter(n: Node, chemin: String, niveau: int, maxi_niveau: int) -> void:
+	for enfant: Node in n.get_children():
+		var total := 0
+		var pile: Array[Node] = [enfant]
+		while not pile.is_empty():
+			var x: Node = pile.pop_back()
+			pile.append_array(x.get_children())
+			var mi := x as MeshInstance3D
+			if mi != null and mi.mesh != null and mi.is_visible_in_tree():
+				total += mi.mesh.get_surface_count()
+		if total >= 40:
+			var script := enfant.get_script() as Script
+			print("COMPTE %s%s%s : %d" % ["  ".repeat(niveau), enfant.name, " (%s)" % script.resource_path.get_file() if script != null else "", total])
+			if niveau + 1 < maxi_niveau:
+				_compter(enfant, chemin, niveau + 1, maxi_niveau)
 
 
 func _lire_arguments() -> Dictionary:

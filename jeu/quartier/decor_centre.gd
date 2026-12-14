@@ -24,6 +24,8 @@ static func construire(q: Quartier) -> void:
 	_panneaux(q, racine)
 	for a: Vector2 in ARBRES:
 		_arbre(racine, Vector3(a.x, 0.0, a.y))
+	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
+	FusionDecor.fusionner(racine)
 
 
 ## Une route le long de l'axe x (le pivot la tourne pour l'autre).

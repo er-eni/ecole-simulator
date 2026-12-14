@@ -308,6 +308,8 @@ const TEXTES: Dictionary = {
 	# --- Tablette ---
 	"tablette.titre": "Tablette de gestion",
 	"tablette.retour": "← Retour",
+	"tablette.fermer_avec": "Appuie sur {touche} pour fermer et reprendre le jeu",
+	"souris.reprendre": "Clique pour reprendre la vue",
 	"tablette.boosts": "Mes boosts",
 	"tuile.acheter": "Acheter",
 	"tuile.equipe": "Équipe",

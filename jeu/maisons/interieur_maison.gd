@@ -9,6 +9,8 @@ const HAUTEUR := 3.3
 const DALLE := 0.25
 const NIVEAU := HAUTEUR + DALLE
 const LARGEUR_ESCALIER := 1.5
+## Au-delà de cette distance, on ne dessine plus les meubles (on ne les voit pas par les fenêtres).
+const VUE_MEUBLES := 45.0
 
 ## Style de chaque modèle : couleurs, canapé et téléviseur, poutres apparentes, accent (rideaux, tableaux), et « niveau »
 ## de détail (0 à 5) qui suit le prix : plus la maison est chère, plus elle est décorée (voir _decorer).
@@ -70,6 +72,11 @@ static func construire(parent: Node3D, id: String, complet: bool = true) -> Dict
 	var l_esc := longueur_escalier(d)
 	var z_bas := -d * 0.5 + 1.0
 	var z_haut := z_bas + l_esc
+	# Les meubles et les décorations ne se voient que de près : un nœud à part, masqué au loin.
+	var meubles := Node3D.new()
+	meubles.name = "Meubles"
+	meubles.set_meta("mobile", true)
+	racine.add_child(meubles)
 	for k in n:
 		var y := k * NIVEAU
 		_sol(racine, w, d, y, k, z_bas, z_haut)
@@ -80,13 +87,18 @@ static func construire(parent: Node3D, id: String, complet: bool = true) -> Dict
 			lampe.omni_range = maxf(w, d) * 0.9
 			lampe.light_energy = 1.1 * Ambiance.facteur_rendu()
 			lampe.light_color = Ambiance.LAMPE
+			lampe.distance_fade_enabled = true
+			lampe.distance_fade_begin = VUE_MEUBLES
 			racine.add_child(lampe)
-			_meubler(racine, w, d, y, k, n, id)
-			_decorer(racine, w, d, y, k, n)
+			_meubler(meubles, w, d, y, k, n, id)
+			_decorer(meubles, w, d, y, k, n)
 		if k < n - 1:
 			_escalier(racine, w, d, y, k, z_bas, z_haut)
 	# Plafond du dernier niveau
 	Construction.boite_solide(racine, Vector3(w, DALLE, d), Vector3(0, (n - 1) * NIVEAU + HAUTEUR + DALLE * 0.5, 0), _s["plafond"])
+	FusionDecor.fusionner(meubles)
+	for piece: Node in meubles.find_children("*", "GeometryInstance3D", true, false):
+		(piece as GeometryInstance3D).visibility_range_end = VUE_MEUBLES
 	return {"racine": racine, "depart": Vector3(0, 0.15, -d * 0.5 + 1.8), "sortie": Vector3(0, 1.0, -d * 0.5 + 0.35)}
 
 

@@ -26,6 +26,8 @@ func _ready() -> void:
 	_anneau(DonneesReseau.RAYON_ROUTE - demi, DonneesReseau.RAYON_ROUTE + demi, 0.02, COULEUR_ROUTE)
 	_pointilles()
 	_mur()
+	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
+	FusionDecor.fusionner(self)
 
 
 ## Le sol : un grand disque, plein (on marche et on roule dessus).

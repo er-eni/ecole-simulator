@@ -67,6 +67,7 @@ func _poser_parcelle(p: int) -> void:
 	ligne.name = "Ligne"
 	numero.name = "Numero"
 	_panneaux.append(titre)
+	FusionDecor.fusionner(n)
 
 
 ## Met à jour chaque parcelle d'après la liste du serveur et l'heure (avancement des chantiers).

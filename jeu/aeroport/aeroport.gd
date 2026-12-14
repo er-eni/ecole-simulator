@@ -32,6 +32,8 @@ func _ready() -> void:
 	_terminal()
 	_tour()
 	_manche_a_air()
+	# Le décor ne bouge pas : des centaines de pièces deviennent quelques dizaines de maillages.
+	FusionDecor.fusionner(self)
 	_stands()
 
 
@@ -232,8 +234,10 @@ func _comptoir(pos: Vector3) -> void:
 	t.outline_size = 8
 	var vendeuse := Personnage.creer(c, Vector3(0, 0, 1.9), "character-female-b", c)
 	vendeuse.rotation.y = PI
+	vendeuse.set_meta("mobile", true)
 	# Le parachute exposé : sac orange et voile
 	var expose := Node3D.new()
+	expose.set_meta("mobile", true)   # surligné quand on le vise
 	expose.position = Vector3(-2.2, 1.2, 0.0)
 	c.add_child(expose)
 	Construction.boite(expose, Vector3(0.6, 0.8, 0.3), Vector3(0, 0.4, 0), Color(0.95, 0.5, 0.1))

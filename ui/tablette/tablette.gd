@@ -149,11 +149,14 @@ func _input(event: InputEvent) -> void:
 			ouvrir()
 	elif visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		# Échap revient d'abord à l'accueil, puis ferme.
-		if _page == ACCUEIL:
-			fermer()
-		else:
+		# Échap revient d'abord à l'accueil, puis ferme. Dans un navigateur, une fermeture par Échap ne rend pas la
+		# souris au jeu (seule une autre touche ou un clic le peut) : on demande alors la touche de la tablette.
+		if _page != ACCUEIL:
 			_afficher_page(ACCUEIL)
+		elif OS.has_feature("web"):
+			_lbl_info.text = Textes.t("tablette.fermer_avec", {"touche": Parametres.nom_touche("tablette")})
+		else:
+			fermer()
 
 
 func ouvrir() -> void:

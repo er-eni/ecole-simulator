@@ -66,6 +66,8 @@ static func construire(parent: Node3D, id: String, progression: float) -> Node3D
 	for i in ouvriers:
 		var o := Personnage.creer(h, Vector3(-2.0 + i * 3.0, 0.0, maxf(z0 - 2.0, 3.0)), "character-worker", h)
 		o.rotation.y = 0.4 * (i + 1)
+		o.set_meta("mobile", true)
+	FusionDecor.fusionner(h)
 	return h
 
 
@@ -152,6 +154,7 @@ static func pelleteuse(h: Node3D, pos: Vector3, lacet: float, active: bool) -> v
 	_b(e, Vector3(1.9, 0.9, 0.9), Vector3(0, 1.7, -1.1), Palette.METAL)
 	# Bras : la flèche, le balancier et le godet tournent chacun autour de leur articulation
 	var fleche := Node3D.new()
+	fleche.set_meta("mobile", true)
 	fleche.position = Vector3(-0.5, 1.6, 0.9)
 	fleche.rotation_degrees.x = -35.0
 	e.add_child(fleche)
@@ -210,11 +213,13 @@ static func toupie(h: Node3D, pos: Vector3) -> void:
 	pivot.rotation_degrees.x = -75.0
 	c.add_child(pivot)
 	var tambour := Node3D.new()
+	tambour.set_meta("mobile", true)
 	pivot.add_child(tambour)
 	Construction.cylindre(tambour, 1.2, 3.8, Vector3.ZERO, Color(0.9, 0.9, 0.92), 0.6)
 	for k in 4:
 		var a := TAU * k / 4.0
 		_b(tambour, Vector3(0.14, 3.6, 0.14), Vector3(cos(a) * 1.0, 0.0, sin(a) * 1.0), ORANGE)
+	FusionDecor.fusionner(tambour)
 	if c.is_inside_tree():
 		tambour.create_tween().set_loops().tween_property(tambour, "rotation:y", TAU, 5.0).from(0.0)
 	Construction.collision_boite(c, Vector3(2.4, 3.0, 6.0), Vector3(0, 1.5, 0))
@@ -231,6 +236,7 @@ static func grue(h: Node3D, pos: Vector3, hauteur: float) -> void:
 		_b(g, Vector3(0.9, 0.1, 0.9), Vector3(0, 1.0 + k * 2.0, 0), JAUNE.darkened(0.25))
 	Construction.collision_boite(g, Vector3(1.0, hauteur, 1.0), Vector3(0, hauteur * 0.5, 0))
 	var tete := Node3D.new()
+	tete.set_meta("mobile", true)
 	tete.position = Vector3(0, hauteur, 0)
 	g.add_child(tete)
 	_b(tete, Vector3(0.9, 0.9, 0.9), Vector3(0, 0.45, 0), JAUNE)
@@ -241,6 +247,7 @@ static func grue(h: Node3D, pos: Vector3, hauteur: float) -> void:
 	_b(tete, Vector3(0.04, 0.04, 0.04), Vector3(7.0, 0.5, 0), PNEU)
 	_b(tete, Vector3(0.05, 5.0, 0.05), Vector3(7.0, -1.3, 0), PNEU)
 	_b(tete, Vector3(1.5, 0.8, 1.5), Vector3(7.0, -4.2, 0), BETON)
+	FusionDecor.fusionner(tete)
 	if g.is_inside_tree():
 		tete.create_tween().set_loops().tween_property(tete, "rotation:y", TAU, 90.0).from(0.0)
 

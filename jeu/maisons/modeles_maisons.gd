@@ -118,6 +118,7 @@ static func construire(parent: Node3D, id: String, interieur: bool = true) -> No
 	if id == "manoir" or id == "chateau":
 		for s: float in [-1.0, 1.0]:
 			Construction.sphere(h, 0.5, Vector3(s * 2.6, 0.9, z0 - 1.2), Palette.PLANTE.darkened(0.2))
+	FusionDecor.fusionner(h)
 	return h
 
 
