@@ -232,7 +232,7 @@ static func lire_vehicules(message: Dictionary) -> Dictionary:
 		if not (joueur is Array) or (joueur as Array).size() < 2 or not (joueur[0] is String) or not (joueur[1] is Array):
 			continue
 		var liste: Array[Dictionary] = []
-		for e: Variant in (joueur[1] as Array).slice(0, 16):
+		for e: Variant in (joueur[1] as Array).slice(0, Equilibrage.VEHICULES_SORTIS_MAX):
 			if not (e is Array) or (e as Array).size() < 5 or not (e[0] is String) or not _nombre(e[1]) or not _nombre(e[2]) \
 					or not _nombre(e[3]) or not _nombre(e[4]):
 				continue
@@ -306,6 +306,21 @@ static func lire_records(message: Dictionary) -> Dictionary:
 
 
 ## --- Maisons du centre ---
+
+## Mon appareil percute la tour : hauteur, côté de chute, point d'impact (coordonnées de la tour).
+static func message_tour_crash(h: float, cote: float, px: float, pz: float) -> Dictionary:
+	return {"t": "tour_crash", "h": snappedf(h, 0.1), "s": int(cote), "px": snappedf(px, 0.1), "pz": snappedf(pz, 0.1)}
+
+
+## « tour » : {h, cote, px, pz, age_s}, ou {} si invalide. Les valeurs sont bornées.
+static func lire_tour(m: Dictionary) -> Dictionary:
+	for cle: String in ["age", "h", "s", "px", "pz"]:
+		if not _nombre(m.get(cle)) or not is_finite(float(m[cle])):
+			return {}
+	return {"h": ReglesTour.hauteur_cassure(float(m["h"])), "cote": -1.0 if float(m["s"]) < 0.0 else 1.0,
+		"px": clampf(float(m["px"]), -ReglesTour.DEMI, ReglesTour.DEMI), "pz": clampf(float(m["pz"]), -ReglesTour.DEMI, ReglesTour.DEMI),
+		"age_s": maxf(float(m["age"]) / 1000.0, 0.0)}
+
 
 static func message_maison_parcelle(p: int) -> Dictionary:
 	return {"t": "maison_parcelle", "p": p}

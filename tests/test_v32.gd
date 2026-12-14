@@ -129,6 +129,26 @@ func test_flotte_un_exemplaire_par_modele_vu_a_l_arret() -> void:
 	racine.free()
 
 
+func test_quatre_vehicules_dehors_au_maximum() -> void:
+	var racine := _monde()
+	var joueur: Joueur = (load("res://jeu/joueur/joueur.tscn") as PackedScene).instantiate()
+	racine.add_child(joueur)
+	var flotte := Flotte.new()
+	flotte.joueur = joueur
+	racine.add_child(flotte)
+	var modeles: Array[String] = ["ulm", "avion", "helico", "chasseur", "jet_petit"]
+	for i in Equilibrage.VEHICULES_SORTIS_MAX:
+		flotte.sortir_aeronef(modeles[i], Vector3(30.0 * i, 0, 0), 0.0)
+	verifier_egal(flotte.nombre_sortis(), Equilibrage.VEHICULES_SORTIS_MAX)
+	EtatJeu.aviation.possedes.append("jet_petit")
+	verifier_egal(flotte.faire_venir("jet_petit"), "vehicules.plein")
+	verifier(flotte.sortir_sur_piste("jet_petit") == null, "ni par la piste de l'aéroport")
+	verifier(flotte.a_de_la_place("ulm"), "celui qui est déjà dehors peut être rappelé")
+	flotte.ranger("ulm")
+	verifier(flotte.a_de_la_place("jet_petit"), "une place libérée")
+	racine.free()
+
+
 func test_message_des_vehicules() -> void:
 	var m := Protocole.message_vehicules([{"v": "air_ulm", "pos": Vector3(1, 2, 3), "cap": 0.5}])
 	verifier_egal(m["t"], "vehicules")

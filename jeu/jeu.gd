@@ -97,8 +97,15 @@ func _ready() -> void:
 	capturer_souris()
 	# Windows peut refuser la capture si la fenêtre n'a pas encore le focus : on réessaie.
 	get_tree().create_timer(0.5).timeout.connect(capturer_souris)
-	# Retire l'écran de chargement une fois la scène dessinée (sans effet s'il n'y en a pas).
-	EcranChargement.masquer_apres_frames(get_tree())
+	# Retire l'écran de chargement une fois la scène dessinée (sans effet s'il n'y en a pas). Derrière lui, on fait d'abord
+	# tout voir une fois à l'affichage, pour éviter les à-coups ensuite (les outils n'ont pas d'écran : rien de tout ça).
+	if EcranChargement.plein_affiche() and MondeJeu.en_ligne:
+		var chauffe := Prechauffage.new()
+		chauffe.scene = self
+		chauffe.joueur = joueur
+		add_child(chauffe)
+	else:
+		EcranChargement.masquer_apres_frames(get_tree())
 
 
 ## (Re)capture la souris pour la vue à la première personne, sauf si une interface est ouverte.

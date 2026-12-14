@@ -145,6 +145,17 @@ const HELICO_MONTEE: float = 11.0
 const HELICO_ACCEL_VERTICALE: float = 9.0
 ## L'aide des commandes s'efface au bout de ce temps.
 const VOL_AIDE_S: float = 20.0
+## Véhicules dehors en même temps, par joueur (voiture de l'école comprise). Même valeur que serveur/src/presence.js.
+const VEHICULES_SORTIS_MAX: int = 4
+# --- Tour de l'hôtel, derrière le casino (en ligne) ---
+## Prix d'un appartement (un par joueur, à l'étage de sa parcelle).
+const APPART_PRIX: float = 500000.0
+## Au-delà de cette vitesse (m/s), un appareil casse la tour ; en dessous, elle l'arrête.
+const TOUR_CRASH_VITESSE: float = 15.0
+## Durée avant reconstruction, et hauteurs entre lesquelles la tour peut casser. Mêmes valeurs que serveur/src/tour.js.
+const TOUR_RECONSTRUCTION_S: float = 180.0
+const TOUR_CASSURE_MIN: float = 14.0
+const TOUR_CASSURE_MAX: float = 34.0
 ## Chute : au-delà de cette vitesse verticale (m/s) l'atterrissage sans parachute assomme (comme une voiture : voir DonneesReseau.PVP_ASSOMME_S).
 ## 22 m/s = environ 15 m de chute libre : les toits des maisons restent sans danger.
 const CHUTE_DEGATS_VITESSE: float = 22.0

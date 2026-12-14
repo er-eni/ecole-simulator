@@ -208,36 +208,11 @@ static func _zone_table(q: Quartier, v: Node3D, jeu: String, pos: Vector3, taill
 # ----- La tour de l'hôtel -----
 
 static func _tour(q: Quartier, v: Node3D) -> void:
-	var centre := Vector3(0.0, 0.0, PROFONDEUR + 16.0)
-	Construction.boite_solide(v, Vector3(16.0, 46.0, 16.0), centre + Vector3(0, 23.0, 0), Color(0.16, 0.18, 0.3))
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	var fenetre := BoxMesh.new()
-	fenetre.size = Vector3(1.8, 1.7, 0.12)
-	multi.mesh = fenetre
-	var places: Array[Transform3D] = []
-	for etage in 11:
-		var y := 9.0 + etage * 3.4
-		for col in 5:
-			var d := -6.0 + col * 3.0
-			places.append(Transform3D(Basis.IDENTITY, centre + Vector3(d, y, -8.05)))
-			places.append(Transform3D(Basis(Vector3.UP, PI * 0.5), centre + Vector3(8.05, y, d)))
-			places.append(Transform3D(Basis(Vector3.UP, PI * 0.5), centre + Vector3(-8.05, y, d)))
-	multi.instance_count = places.size()
-	for i in places.size():
-		multi.set_instance_transform(i, places[i])
-	var fenetres := MultiMeshInstance3D.new()
-	fenetres.multimesh = multi
-	fenetres.material_override = Construction.materiau(Color(1.0, 0.85, 0.5), 0.5, 1.5)
-	fenetres.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	v.add_child(fenetres)
-	Construction.boite(v, Vector3(17.0, 1.2, 17.0), centre + Vector3(0, 46.6, 0), OR, 0.6)
-	Construction.boite_solide(v, Vector3(11.0, 5.0, 11.0), centre + Vector3(0, 49.7, 0), Color(0.12, 0.13, 0.24))
-	Construction.cylindre(v, 0.12, 9.0, centre + Vector3(0, 56.7, 0), Palette.METAL)
-	Construction.boite(v, Vector3(0.4, 0.4, 0.4), centre + Vector3(0, 61.4, 0), Color(1.0, 0.1, 0.1), 3.0)
-	var hotel := q.texte_3d(v, Textes.t("casino.hotel"), centre + Vector3(0, 49.7, -5.6), 160, OR, PI)
-	hotel.pixel_size = 0.018
-	hotel.outline_size = 24
+	var tour := TourHotel.new()
+	tour.quartier = q
+	tour.position = Vector3(0.0, 0.0, PROFONDEUR + 16.0)
+	tour.set_meta("mobile", true)
+	v.add_child(tour)
 
 
 # ----- Le bar -----

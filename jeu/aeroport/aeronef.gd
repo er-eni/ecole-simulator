@@ -292,12 +292,15 @@ func _physics_process(delta: float) -> void:
 		if not au_sol:
 			_deriver(delta)
 		return
+	var avant := global_position
 	if bool(donnees["helico"]):
 		_vol_helico(delta)
 	else:
 		_vol_avion(delta)
 	if not pilote:
 		return   # écrasé pendant ce pas
+	if _heurter_tour(avant, delta):
+		return
 	_limiter_a_la_carte()
 	if joueur != null:
 		joueur.global_position = global_position
@@ -306,6 +309,7 @@ func _physics_process(delta: float) -> void:
 
 ## Sans pilote en l'air : l'appareil se remet à plat, ralentit et redescend jusqu'au sol, où il reste.
 func _deriver(delta: float) -> void:
+	var avant := global_position
 	_noter_assiette()
 	_tang = move_toward(_tang, 0.0, 0.6 * delta)
 	_roul = move_toward(_roul, 0.0, 0.8 * delta)
@@ -315,9 +319,31 @@ func _deriver(delta: float) -> void:
 	vitesse_verticale = move_toward(vitesse_verticale, -20.0, 12.0 * delta)
 	position += Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -vitesse * delta)
 	position.y = maxf(position.y + vitesse_verticale * delta, SOL_Y)
+	if _heurter_tour(avant, delta):
+		return
 	_limiter_a_la_carte()
 	if position.y <= SOL_Y + 0.001:
 		poser(position, rotation.y)
+
+
+## La tour derrière le casino est le seul bâtiment qu'on percute : lancé, l'appareil la casse et s'écrase avec elle ;
+## doucement, elle l'arrête. Vrai si l'appareil est détruit.
+func _heurter_tour(avant: Vector3, delta: float) -> bool:
+	var tour := get_tree().get_first_node_in_group("tour_hotel") as TourHotel
+	if tour == null or not tour.touchee_par(global_position, _envergure) or tour.touchee_par(avant, _envergure):
+		return false
+	var trajet := global_position - avant
+	if trajet.length() >= Equilibrage.TOUR_CRASH_VITESSE * delta:
+		tour.percuter(global_position, trajet.normalized())
+		ecraser()
+		return true
+	global_position = avant
+	vitesse = 0.0
+	_vel_h = Vector3.ZERO
+	vitesse_verticale = minf(vitesse_verticale, 0.0)
+	if pilote and joueur != null:
+		joueur.global_position = global_position
+	return false
 
 
 # ----- Vol : avion -----

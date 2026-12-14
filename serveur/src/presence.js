@@ -16,7 +16,7 @@ const Z_MIN = -700;
 const Z_MAX = 700;
 
 // Véhicules laissés dans le monde (un par modèle : 9 aéronefs et quelques voitures).
-export const VEHICULES_MAX = 16;
+export const VEHICULES_MAX = 4; // comme Equilibrage.VEHICULES_SORTIS_MAX (un test le vérifie)
 
 function nombre(v) {
   return typeof v === "number" && Number.isFinite(v);

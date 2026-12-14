@@ -141,6 +141,12 @@ func _regler_detail() -> void:
 		m.cast_shadow = ombre
 
 
+## Préchauffage de l'affichage : montrer le modèle même très loin ; le niveau de détail sera recalculé ensuite.
+func tout_montrer() -> void:
+	modele.visible = true
+	_niveau = -1
+
+
 ## Suit une liste de points (au sol). Le signal « arrive » est émis au dernier point.
 func aller(points: Array[Vector3], p_vitesse: float = Equilibrage.PNJ_VITESSE_MARCHE) -> void:
 	_chemin = points.duplicate()

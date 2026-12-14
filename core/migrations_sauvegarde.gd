@@ -22,7 +22,7 @@ extends RefCounted
 ##   v14 : canne à pêche et carnet des poissons (section vide).
 ##   v15 : aéroport (aéronefs et parachute : section vide).
 
-const VERSION_ACTUELLE := 15
+const VERSION_ACTUELLE := 16
 
 ## Prix payés au format v10, pour le remboursement (figé).
 const _PRIX_ARMES_V10: Dictionary = {"glock": 3000.0, "ak47": 14000.0}
@@ -74,6 +74,8 @@ static func migrer(donnees: Dictionary) -> Dictionary:
 				d = _v13_vers_v14(d)
 			14:
 				d = _v14_vers_v15(d)
+			15:
+				d = _v15_vers_v16(d)
 			_:
 				return {}
 		v += 1
@@ -282,4 +284,10 @@ static func _v14_vers_v15(d: Dictionary) -> Dictionary:
 	var etat: Variant = d.get("etat", {})
 	if etat is Dictionary:
 		etat.merge({"aviation": {}})
+	return d
+
+static func _v15_vers_v16(d: Dictionary) -> Dictionary:
+	var etat: Variant = d.get("etat", {})
+	if etat is Dictionary:
+		etat.merge({"appartement": false})
 	return d

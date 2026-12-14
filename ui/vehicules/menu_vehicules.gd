@@ -11,6 +11,7 @@ var flotte: Flotte
 var _racine: Control
 var _liste: VBoxContainer
 var _info: Label
+var _compte: Label
 
 
 func _ready() -> void:
@@ -38,6 +39,9 @@ func _ready() -> void:
 	var titre := StyleJeu.label(Textes.t("vehicules.titre"), 40, Palette.ACCENT, true)
 	titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entete.add_child(titre)
+	_compte = StyleJeu.label(" ", 24, Palette.ACCENT_2, true)
+	entete.add_child(_compte)
+	entete.add_child(StyleJeu.label("   ", 22, Palette.TEXTE_DOUX))
 	entete.add_child(StyleJeu.label(Textes.t("tablette.fermer", {"touche": Parametres.nom_touche("vehicules")}), 22, Palette.TEXTE_DOUX))
 	var defilement := ScrollContainer.new()
 	defilement.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -115,6 +119,7 @@ func _dessiner() -> void:
 		_liste.remove_child(n)
 		n.queue_free()
 	var liste := possedes()
+	_compte.text = Textes.t("vehicules.compte", {"n": flotte.nombre_sortis() if flotte != null else 0, "max": Equilibrage.VEHICULES_SORTIS_MAX})
 	if liste.is_empty():
 		var vide := StyleJeu.label(Textes.t("vehicules.aucun"), 26, Palette.TEXTE_DOUX)
 		vide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -163,4 +168,4 @@ func _faire_venir(id: String) -> void:
 	if refus == "":
 		fermer()
 		return
-	_info.text = Textes.t(refus)
+	_info.text = Textes.t(refus, {"max": Equilibrage.VEHICULES_SORTIS_MAX})

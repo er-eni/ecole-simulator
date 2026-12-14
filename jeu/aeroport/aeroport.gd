@@ -348,6 +348,9 @@ func _actualiser_expositions() -> void:
 
 func _verifier_expo(id: String) -> String:
 	if EtatJeu.aviation.possede(id):
+		var flotte := get_tree().get_first_node_in_group("flotte") as Flotte
+		if flotte != null and not flotte.a_de_la_place(id):
+			return Textes.t("vehicules.plein", {"max": Equilibrage.VEHICULES_SORTIS_MAX})
 		return "" if Aeronef.actif == null else "-"
 	if EtatJeu.aviation.refus(id) == "argent":
 		return Textes.t("bloque.argent", {"montant": FormatNombres.argent(Aviation.prix(id) - EtatJeu.argent)})
@@ -362,4 +365,5 @@ func _sur_expo(id: String) -> void:
 	if flotte == null:
 		return
 	var a := flotte.sortir_sur_piste(id)
-	a.monter()
+	if a != null:
+		a.monter()

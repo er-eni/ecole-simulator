@@ -42,6 +42,10 @@ var protege_fin_s: float = 0.0
 signal records_changes(circuit: String)
 ## Les parcelles de maison ont changé (achat, début ou fin de chantier d'un joueur).
 signal maisons_changees
+## La tour derrière le casino vient d'être percutée (ou était déjà à terre à mon arrivée).
+signal tour_recue
+## Dernier choc contre la tour : {h, cote, px, pz, debut_ms (mes Time.get_ticks_msec)}, ou {}.
+var tour: Dictionary = {}
 ## Réponse à une demande de visite : {p, nom, ecole, theme, etat} (voir Protocole.lire_visite).
 signal visite_recue(visite: Dictionary)
 ## Réponse du serveur à un achat ou un chantier : {"t": "maison_ok", ...} ou {"t": "maison_erreur", "code"}.
@@ -175,6 +179,7 @@ func _oublier_monde() -> void:
 	parcelle = -1
 	parcelles = []
 	vehicules = {}
+	tour = {}
 	est_admin = false
 	ordres_en_attente = []
 
@@ -228,6 +233,27 @@ func _sur_maison_ok(ok: Dictionary) -> void:
 	if not EtatJeu.depenser(prix):
 		EtatJeu.portefeuille.argent = 0.0
 	maison_message.emit({"t": "maison_ok", "action": ok["action"], "maison": ok.get("maison", ""), "p": ok.get("p", -1), "fin": ok.get("fin", 0.0)})
+
+
+## La tour est-elle encore à terre ?
+func tour_a_terre() -> bool:
+	return not tour.is_empty() and Time.get_ticks_msec() - int(tour["debut_ms"]) < int(Equilibrage.TOUR_RECONSTRUCTION_S * 1000.0)
+
+
+## Mon appareil a percuté la tour. En ligne, c'est le serveur qui la fait tomber pour tout le monde.
+func signaler_tour(h: float, cote: float, px: float, pz: float) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_tour_crash(h, cote, px, pz))
+	elif not tour_a_terre():
+		_recevoir_tour({"h": h, "cote": cote, "px": px, "pz": pz, "age_s": 0.0})
+
+
+func _recevoir_tour(t: Dictionary) -> void:
+	if t.is_empty():
+		return
+	tour = t.duplicate()
+	tour["debut_ms"] = Time.get_ticks_msec() - int(float(t["age_s"]) * 1000.0)
+	tour_recue.emit()
 
 
 func envoyer_pnj_ecrase(numero: int) -> void:
@@ -381,6 +407,8 @@ func _sur_message(m: Dictionary) -> void:
 				tel_reponse.emit(str(m.get("t")) == "tel_ok", str(tel["genre"]), str(tel["type"]), str(tel["raison"]), str(tel["a"]))
 		"pvp_protege":
 			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
+		"tour":
+			_recevoir_tour(Protocole.lire_tour(m))
 		"maisons_etat":
 			maisons = Protocole.lire_maisons(m)
 			maisons_changees.emit()

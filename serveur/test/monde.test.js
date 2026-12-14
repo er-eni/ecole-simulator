@@ -361,3 +361,21 @@ test("présence : l'aéroport (à l'est, jusqu'à 320 m d'altitude) est dans la 
   assert.equal(p.placer(compte, { x: 0, y: 0, z: 0, r: 0, v: "air_Jet!" }), true);
   assert.equal(p.joueurs.get(1).v, "", "identifiant invalide : à pied");
 });
+
+test("tour du casino : le choc est diffusé à tous et connu de ceux qui arrivent après", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = await inscrit(url, "Alice");
+    const b = await inscrit(url, "Bob");
+    a.envoyer({ t: "tour_crash", h: 25, s: -1, px: 8, pz: 1 });
+    const chezB = await b.type("tour");
+    assert.deepEqual([chezB.h, chezB.s, chezB.px, chezB.pz], [25, -1, 8, 1]);
+    assert.ok(chezB.age < 1000);
+    await a.type("tour");
+    const c = await inscrit(url, "Chloe");
+    assert.equal((await c.type("tour")).h, 25);
+    for (const x of [a, b, c]) x.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});

@@ -1,8 +1,8 @@
 class_name Flotte
 extends Node3D
 ## Mes véhicules sortis dans le monde : un exemplaire de chaque aéronef possédé et de chaque voiture possédée au
-## maximum (en plus de la voiture garée devant l'école). On les fait venir depuis le menu des véhicules ; ils restent
-## là où on les laisse et les autres joueurs les voient (voir garees()).
+## maximum. On les fait venir depuis le menu des véhicules ; ils restent là où on les laisse et les autres joueurs les
+## voient (voir garees()). Pas plus de VEHICULES_SORTIS_MAX dehors à la fois, voiture de l'école comprise.
 
 var joueur: Joueur
 var route: RouteEcole
@@ -26,6 +26,25 @@ func _sans_doublon() -> void:
 	var v := _voiture_ecole()
 	if v != null and voitures.has(v.id):
 		ranger(v.id)
+	_respecter_limite()
+
+
+## Nombre de mes véhicules dehors.
+func nombre_sortis() -> int:
+	return aeronefs.size() + voitures.size() + (1 if _voiture_ecole() != null else 0)
+
+
+## Vrai si ce véhicule peut être dehors : il y est déjà, ou il reste une place.
+func a_de_la_place(id: String) -> bool:
+	return est_sorti(id) or nombre_sortis() < Equilibrage.VEHICULES_SORTIS_MAX
+
+
+## La voiture de l'école vient d'apparaître en plus : on range le plus ancien de ceux que personne ne conduit.
+func _respecter_limite() -> void:
+	for id: String in aeronefs.keys() + voitures.keys():
+		if nombre_sortis() <= Equilibrage.VEHICULES_SORTIS_MAX:
+			return
+		ranger(id)
 
 
 # ----- Faire venir et ranger -----
@@ -48,6 +67,8 @@ func faire_venir(id: String) -> String:
 		return "vehicules.a_pied"
 	if not _dehors():
 		return "vehicules.dehors"
+	if not a_de_la_place(id):
+		return "vehicules.plein"
 	var avion := Equilibrage.AERONEFS.has(id)
 	var taille := Vector3(1.9, 1.1, 3.6)
 	var decalage_z := 0.0
@@ -107,7 +128,10 @@ func sortir_voiture(id: String, point: Vector3, cap: float) -> Voiture:
 
 
 ## Mon aéronef posé sur la piste de l'aéroport, prêt à décoller (à côté d'un autre des miens s'il y en a un).
+## null si trop de mes véhicules sont déjà dehors.
 func sortir_sur_piste(id: String) -> Aeronef:
+	if not a_de_la_place(id):
+		return null
 	var e: Array = DonneesAeroport.EMPREINTES[id]
 	var longueur: float = e[2]
 	var z := -DonneesAeroport.PISTE_DEMI_LONGUEUR + longueur * 0.5 + 8.0

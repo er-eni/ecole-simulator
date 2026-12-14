@@ -56,6 +56,7 @@ import { PnjMonde } from "./pnj.js";
 import { Pvp, RAYON_LIBRE_M } from "./pvp.js";
 import { Telephone } from "./telephone.js";
 import { Maisons } from "./maisons.js";
+import { Tour } from "./tour.js";
 import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
 const DELAI_IDENTIFICATION_MS = 30_000;
@@ -92,6 +93,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const duels = new Duels();
   const linkedin = new FilLinkedin();
   const pnj = new PnjMonde();
+  const tour = new Tour();
   const pvp = new Pvp(config.pvpProtectionMs);
   const telephone = new Telephone();
   const maisons = new Maisons(service.stockage);
@@ -283,6 +285,8 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
     envoyerRecords(ws);
     envoyerMaisons(ws);
+    const chute = tour.etat(Date.now());
+    if (chute) envoyer(ws, chute);
     if (presence.vehicules.size > 0) envoyer(ws, presence.instantaneVehiculesSansRaz());
     diffuserParcelles();
   }
@@ -332,6 +336,12 @@ export function demarrerServeur({ config, service, journal = console }) {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         presence.garer(ws.compte, message);
         return;
+      case "tour_crash": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const maintenant = Date.now();
+        if (tour.percuter(message, maintenant)) for (const autre of sessions.values()) envoyer(autre, tour.etat(maintenant));
+        return;
+      }
       case "defi": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const cible = trouverEnLigne(message.nom);

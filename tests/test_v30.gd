@@ -83,12 +83,12 @@ func test_donnees_invalides_ignorees() -> void:
 
 func test_migration_v14_vers_v15() -> void:
 	var d := MigrationsSauvegarde.migrer({"version": 14, "etat": {"argent": 5.0, "peche": {}}})
-	verifier_egal(int(d["version"]), 15)
+	verifier_egal(int(d["version"]), MigrationsSauvegarde.VERSION_ACTUELLE)
 	verifier(d["etat"].has("aviation"), "section aviation ajoutée")
 	verifier(d["etat"].has("peche"), "la pêche est conservée")
 	var ancien := MigrationsSauvegarde.migrer({"version": 13, "etat": {}})
 	verifier(ancien["etat"].has("aviation") and ancien["etat"].has("peche"), "une v13 passe par les deux")
-	verifier_egal(MigrationsSauvegarde.VERSION_ACTUELLE, 15)
+	verifier(MigrationsSauvegarde.VERSION_ACTUELLE >= 15)
 
 
 func test_aeroport_dans_la_carte() -> void:

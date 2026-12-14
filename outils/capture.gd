@@ -329,7 +329,29 @@ func _ready() -> void:
 			appareil.vitesse = float(appareil.donnees["vitesse"]) * 0.75
 			if args.has("dos"):   # --dos : sur le dos, le nez un peu levé
 				appareil.transform.basis = Basis(Vector3.BACK, PI) * Basis(Vector3.RIGHT, 0.15)
-	# --menu-vehicules : ouvre le menu des véhicules avec quelques possessions.
+	# --appart[=yaw] : j'achète un appartement et je m'y retrouve (yaw en degrés).
+	# --chute_tour=âge : la tour du casino a été percutée il y a « âge » secondes.
+	if args.has("appart") or args.has("chute_tour") or args.has("vue_tour"):
+		await get_tree().process_frame
+		var tour_hotel := get_tree().get_first_node_in_group("tour_hotel") as TourHotel
+		if tour_hotel != null and args.has("appart"):
+			EtatJeu.appartement = true
+			tour_hotel._reconstruire_debout()
+			var moi := scene.get("joueur") as Joueur
+			tour_hotel.monter(moi)
+			var yaw := str(args["appart"])
+			if yaw.is_valid_float():
+				moi.rotate_y(deg_to_rad(float(yaw)))
+		if tour_hotel != null and args.has("chute_tour"):
+			tour_hotel.abattre(24.0, 1.0, Vector3(-8.0, 24.0, 0.0), float(args["chute_tour"]))
+		# --vue_tour=x,y,z,tx,ty,tz : caméra libre dans le repère de la tour.
+		if tour_hotel != null and args.has("vue_tour"):
+			var vt := str(args["vue_tour"]).split_floats(",")
+			var oeil_tour := Camera3D.new()
+			oeil_tour.far = 4000.0
+			scene.add_child(oeil_tour)
+			oeil_tour.look_at_from_position(tour_hotel.to_global(Vector3(vt[0], vt[1], vt[2])), tour_hotel.to_global(Vector3(vt[3], vt[4], vt[5])))
+			oeil_tour.make_current()	# --menu-vehicules : ouvre le menu des véhicules avec quelques possessions.
 	if args.has("menu-vehicules"):
 		await get_tree().process_frame
 		EtatJeu.garage.voitures.append("tacot")
