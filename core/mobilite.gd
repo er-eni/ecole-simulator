@@ -53,6 +53,21 @@ func basculer() -> String:
 	return actif
 
 
+## Monte sur cette monture (ou la range si on y est déjà). Sans effet si elle n'est pas achetée.
+func choisir(id: String) -> void:
+	if not possede(id):
+		return
+	actif = "" if actif == id else id
+	change.emit()
+
+
+func ranger() -> void:
+	if actif == "":
+		return
+	actif = ""
+	change.emit()
+
+
 func facteur_vitesse() -> float:
 	return float(Equilibrage.MOBILITES[actif]["vitesse"]) if actif != "" else 1.0
 

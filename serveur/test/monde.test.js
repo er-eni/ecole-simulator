@@ -260,7 +260,7 @@ test("pvp : à l'arrivée le joueur reçoit sa protection et ne peut pas être a
     a.envoyer({ t: "position", x: 10, y: 0, z: 10, r: 0, v: "" });
     b.envoyer({ t: "position", x: 12, y: 0, z: 10, r: 0, v: "" });
     const liste = await a.type("joueurs");
-    assert.ok(liste.j.every((e) => e.length === 8 && (e[7] & 2) === 2), "les deux sont protégés dans la liste des joueurs");
+    assert.ok(liste.j.every((e) => e.length === 9 && (e[7] & 2) === 2), "les deux sont protégés dans la liste des joueurs");
     a.envoyer({ t: "pvp_touche", cible: "Bob", mode: "voiture" });
     await new Promise((r) => setTimeout(r, 300));
     a.ws.close();

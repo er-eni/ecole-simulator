@@ -17,6 +17,7 @@ var _depuis_envoi: float = 0.0
 var _derniere_position: Vector3 = Vector3.INF
 var _dernier_cap: float = 0.0
 var _derniere_voiture: String = ""
+var _dernier_objet: String = ""
 var _liste: Label
 var _protection: Label
 ## Joueur contre joueur : temps d'assommage restant (0 : debout), écran affiché, date du dernier coup par joueur.
@@ -106,7 +107,8 @@ func actualiser_parcelles() -> void:
 			var avant: Dictionary = existante["entree"]
 			if avant == entree:
 				continue
-			var meme_ecole: bool = avant.get("nom") == entree.get("nom") and avant.get("ecole") == entree.get("ecole")
+			var meme_ecole: bool = avant.get("nom") == entree.get("nom") and avant.get("ecole") == entree.get("ecole") \
+				and avant.get("lac", false) == entree.get("lac", false)
 			# Même école, ou je suis en train de la visiter : on ne reconstruit pas les murs autour de moi.
 			if meme_ecole or (_visites != null and _visites.parcelle_chargee() == p):
 				ParcelleDistante.changer_panneau(existante["noeud"], entree)
@@ -281,14 +283,17 @@ func _envoyer_position() -> void:
 	var position_locale: Vector3 = voiture.global_position if voiture != null else joueur.global_position
 	var cap: float = voiture.rotation.y if voiture != null else joueur.rotation.y
 	var id_voiture: String = voiture.id if voiture != null else ""
+	var objets := get_tree().get_first_node_in_group("objets_en_main") as ObjetsEnMain
+	var objet: String = objets.en_main() if objets != null and voiture == null else ""
 	if position_locale.distance_to(_derniere_position) < 0.02 and absf(angle_difference(cap, _dernier_cap)) < 0.01 \
-			and id_voiture == _derniere_voiture:
+			and id_voiture == _derniere_voiture and objet == _dernier_objet:
 		return
+	_dernier_objet = objet
 	_derniere_position = position_locale
 	_dernier_cap = cap
 	_derniere_voiture = id_voiture
 	var monde := MondeJeu.vers_monde(position_locale)
-	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture))
+	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture, objet))
 
 
 # ----- Les autres joueurs -----
@@ -307,6 +312,7 @@ func _sur_joueurs(liste: Array) -> void:
 		d["cible"] = cible
 		d["cap"] = MondeJeu.cap_vers_local(float(e["r"]))
 		_regler_voiture(d, str(e["v"]))
+		_regler_objet(d, str(e.get("o", "")))
 		VisuelJoueur.regler(d, int(e.get("e", 0)))
 	for nom: String in _distants.keys():
 		if not presents.has(nom):
@@ -357,6 +363,17 @@ func _regler_voiture(d: Dictionary, id_voiture: String) -> void:
 		(d["etiquette"] as Label3D).position.y = 2.4
 	else:
 		(d["etiquette"] as Label3D).position.y = Personnage.HAUTEUR + 0.45
+
+
+## Ce que l'autre joueur tient (arme, canne à pêche) ou chevauche (trottinette, chariot).
+func _regler_objet(d: Dictionary, objet: String) -> void:
+	if str(d.get("objet", "")) == objet:
+		return
+	d["objet"] = objet
+	var ancien: Variant = d.get("objet_visuel")
+	if ancien is Node3D and is_instance_valid(ancien):
+		(ancien as Node3D).queue_free()
+	d["objet_visuel"] = VisuelJoueur.objet(d["racine"] as Node3D, objet)
 
 
 ## Rapproche chaque joueur distant de sa dernière position connue (les positions arrivent 10 fois par seconde).

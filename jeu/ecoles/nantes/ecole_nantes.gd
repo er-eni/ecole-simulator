@@ -36,6 +36,10 @@ var route: RouteEcole
 var quartier: Quartier
 var passants: Passants
 var porte_armes: PorteArmes
+var porte_canne: PorteCanne
+var objets: ObjetsEnMain
+## Le lac derrière l'école, une fois débloqué.
+var lac: LacEcole
 var _agent: Personnage
 var _zone_agent: Interactif
 var _manif_eleves: Node3D
@@ -88,6 +92,15 @@ func _ready() -> void:
 	porte_armes.joueur = joueur
 	porte_armes.passants = passants
 	add_child(porte_armes)
+	porte_canne = PorteCanne.new()
+	porte_canne.joueur = joueur
+	add_child(porte_canne)
+	objets = ObjetsEnMain.new()
+	objets.joueur = joueur
+	objets.porte_armes = porte_armes
+	objets.porte_canne = porte_canne
+	add_child(objets)
+	_actualiser_lac()
 	var limites := Limites.new()
 	limites.joueur = joueur
 	limites.route = route
@@ -285,6 +298,14 @@ func _construire_tableaux() -> void:
 		zone.interaction_terminee.connect(_sur_lancer_cours.bind(s))
 		_tableaux.append({"racine": tableau, "visuel": visuel, "gribouillis": gribouillis, "diapo": diapo,
 			"diapo_titre": diapo_titre, "diapo_texte": diapo_texte, "texte": texte, "zone": zone, "etape": 0, "minuteur": 0.0})
+
+
+## Le lac apparaît derrière l'école dès qu'il est débloqué (boost de renaissance).
+func _actualiser_lac() -> void:
+	if lac != null or not EtatJeu.renaissance.lac_debloque():
+		return
+	lac = LacEcole.construire(self, PlanNantes.SALLES.size())
+	lac.ouvrir_cabane()
 
 
 func _construire_accueil() -> void:
@@ -512,6 +533,7 @@ func _creer_fumee(parent: Node3D, position_locale: Vector3) -> CPUParticles3D:
 # =====================================================================
 
 func _process(delta: float) -> void:
+	_actualiser_lac()
 	# Barres d'XP des élèves (absents de la salle quand ils manifestent)
 	for cle: int in _eleves:
 		var eleve: Personnage = _eleves[cle]

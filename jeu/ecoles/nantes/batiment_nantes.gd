@@ -157,7 +157,7 @@ static func _exterieur(racine: Node3D) -> void:
 	var cote := PlanNantes.X_BORD + 4.0
 	var derriere := PlanNantes.Z_FOND - 3.0
 	for pos: Vector3 in [Vector3(-19.5, 0, 11), Vector3(19.5, 0, 10), Vector3(-cote, 0, -4), Vector3(cote, 0, -6),
-			Vector3(9, 0, 22), Vector3(-20, 0, 19), Vector3(-7, 0, derriere), Vector3(5, 0, derriere - 1.0),
+			Vector3(9, 0, 22), Vector3(-20, 0, 19), Vector3(-13, 0, derriere), Vector3(-16, 0, derriere - 7.0),
 			Vector3(40, 0, 10), Vector3(-40, 0, 19)]:
 		# En ligne, ceux qui tomberaient sur la route circulaire sont retirés.
 		if MondeJeu.en_ligne and (absf(pos.x) > 30.0 or pos.z > 18.0):

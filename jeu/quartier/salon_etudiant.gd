@@ -3,7 +3,7 @@ extends RefCounted
 ## Le salon étudiant : un hall ouvert sur la route, les stands des autres écoles sur les côtés et le nôtre au fond,
 ## au bout du tapis rouge. À la borne du stand, maintenir [E] pour payer l'emplacement : les arrivées d'étudiants sont
 ## multipliées un moment (EvenementsEcole.acheter_stand). Une explication animée s'ouvre à la première visite.
-## Présent en ligne seulement (au nord-ouest du carrefour, derrière les commerces). Ce qui bouge : SalonVivant.
+## Présent en ligne seulement (au bord du boulevard nord, juste après le carrefour). Ce qui bouge : SalonVivant.
 
 const LARGEUR := 32.0
 const PROFONDEUR := 22.0
@@ -30,6 +30,8 @@ static func construire(q: Quartier, pos: Vector3, lacet: float) -> void:
 ## Sol, murs, façade vitrée, toit et enseigne.
 static func _hall(q: Quartier, b: Node3D, decor: Node3D) -> void:
 	var milieu := PROFONDEUR * 0.5 - 2.0
+	# Parvis jusqu'au trottoir de la route.
+	Construction.boite(decor, Vector3(LARGEUR, 0.035, 3.2), Vector3(0, 0.02, -3.4), Color(0.78, 0.76, 0.72))
 	Construction.boite(decor, Vector3(LARGEUR, 0.06, PROFONDEUR), Vector3(0, 0.03, milieu), Color(0.55, 0.6, 0.72))
 	# Le tapis rouge guide de l'entrée jusqu'à la borne.
 	Construction.boite(decor, Vector3(3.6, 0.02, 18.0), Vector3(0, 0.07, 6.0), ROUGE)

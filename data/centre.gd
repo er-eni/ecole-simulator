@@ -13,7 +13,8 @@ const LONGUEUR_BRAS := 143.0
 ## Distance au centre de l'axe d'une route à partir de laquelle les façades se tiennent (trottoir compris + marge).
 const FACADE := 7.5
 
-## Lieu -> [décalage x, décalage z, lacet]. Lacet 0 : façade côté sud (au nord de la route) ; lacet PI : façade côté nord.
+## Lieu -> [décalage x, décalage z, lacet]. Lacet 0 : façade côté sud (au nord de la route) ; lacet PI : façade côté nord ;
+## lacet -PI/2 : façade côté est (à l'ouest de la route nord-sud).
 const LIEUX: Dictionary = {
 	"armurerie": [-46.0, 10.2, 0.0],
 	"boulangerie": [-33.0, 10.2, 0.0],
@@ -22,7 +23,8 @@ const LIEUX: Dictionary = {
 	"concession": [36.0, 11.5, 0.0],
 	"constructeur": [56.5, 10.2, 0.0],
 	"boutique": [-11.5, 10.2, 0.0],
-	"salon_etudiant": [-30.0, 22.0, 0.0],
+	# Au bord du boulevard nord, côté ouest : toute la façade donne sur le trottoir.
+	"salon_etudiant": [-11.5, 33.0, -PI * 0.5],
 	"basket": [24.0, 34.0, 0.0],
 	"essais": [13.0, -8.6, PI],
 	"salon": [33.0, -18.5, PI],

@@ -57,15 +57,15 @@ static func message_sauvegarde(donnees: Dictionary) -> Dictionary:
 
 
 ## Ma position dans le monde (x en coordonnées « monde », voir MondeJeu) ; v = id de la voiture conduite, "" à pied.
-static func message_position(x: float, y: float, z: float, r: float, v: String) -> Dictionary:
-	return {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v}
+static func message_position(x: float, y: float, z: float, r: float, v: String, o: String = "") -> Dictionary:
+	return {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v, "o": o}
 
 
 ## Drapeaux d'un joueur (colonne « e » de la liste) : assommé, protégé.
 const ETAT_ASSOMME := 1
 const ETAT_PROTEGE := 2
 
-## Les autres joueurs : message « joueurs » du serveur -> [{nom, parcelle, x, y, z, r, v, e}], entrées invalides ignorées.
+## Les autres joueurs : message « joueurs » du serveur -> [{nom, parcelle, x, y, z, r, v, e, o}], entrées invalides ignorées.
 static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
 	var resultat: Array[Dictionary] = []
 	var liste: Variant = message.get("j")
@@ -79,11 +79,12 @@ static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
 				or not _nombre(e[5]) or not (e[6] is String):
 			continue
 		resultat.append({"nom": e[0], "parcelle": int(e[1]), "x": float(e[2]), "y": float(e[3]), "z": float(e[4]),
-			"r": float(e[5]), "v": e[6], "e": int(e[7]) if e.size() > 7 and _nombre(e[7]) else 0})
+			"r": float(e[5]), "v": e[6], "e": int(e[7]) if e.size() > 7 and _nombre(e[7]) else 0,
+			"o": e[8] if e.size() > 8 and e[8] is String else ""})
 	return resultat
 
 
-## Les panneaux : message « parcelles » du serveur -> [{p, nom, ecole, en_ligne}].
+## Les panneaux : message « parcelles » du serveur -> [{p, nom, ecole, en_ligne, lac}].
 static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 	var resultat: Array[Dictionary] = []
 	var liste: Variant = message.get("liste")
@@ -97,7 +98,7 @@ static func lire_parcelles(message: Dictionary) -> Array[Dictionary]:
 			continue
 		var ecole: Variant = entree.get("ecole")
 		resultat.append({"p": p, "nom": entree["nom"], "ecole": ecole if ecole is String else "",
-			"en_ligne": bool(entree.get("en_ligne", false))})
+			"en_ligne": bool(entree.get("en_ligne", false)), "lac": bool(entree.get("lac", false))})
 	return resultat
 
 

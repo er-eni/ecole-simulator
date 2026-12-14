@@ -53,6 +53,11 @@ function etatVisible(m) {
     employes,
   };
 }
+// Le lac derrière l'école est débloqué par un boost de renaissance : les voisins doivent le voir.
+function aLeLac(etat) {
+  return Number(etat?.renaissance?.boosts?.lac) > 0;
+}
+
 export class Service {
   constructor(stockage, config, horloge = () => Date.now()) {
     this.stockage = stockage;
@@ -189,13 +194,16 @@ export class Service {
     });
   }
 
-  // Un panneau par parcelle occupée : [{ p, nom, ecole }].
+  // Un panneau par parcelle occupée : [{ p, nom, ecole, lac }].
   async listerParcelles() {
-    const comptes = await this.stockage.lister();
-    return comptes
-      .filter((c) => c.parcelle != null)
-      .map((c) => ({ p: c.parcelle, nom: c.nom, ecole: c.ecole }))
-      .sort((a, b) => a.p - b.p);
+    const comptes = (await this.stockage.lister()).filter((c) => c.parcelle != null);
+    const liste = await Promise.all(
+      comptes.map(async (c) => {
+        const s = await this.lireSauvegarde(c.id);
+        return { p: c.parcelle, nom: c.nom, ecole: c.ecole, lac: aLeLac(s?.donnees?.etat) };
+      }),
+    );
+    return liste.sort((a, b) => a.p - b.p);
   }
 
   // Visite de l'école d'un autre joueur : ce qu'il faut pour la montrer comme la sienne (salles, postes, élèves,
@@ -242,6 +250,8 @@ export class Service {
       await this.stockage.majEcole(compte.id, ecole);
       compte.ecole = ecole;
     }
+    // Noté en mémoire pour prévenir les voisins quand le lac apparaît (voir serveur.js).
+    compte.lac = aLeLac(donnees.etat);
     if (maintenant - compte.activite >= this.config.activiteMinMs) {
       await this.stockage.majActivite(compte.id, maintenant);
       compte.activite = maintenant;

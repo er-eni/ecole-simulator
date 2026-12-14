@@ -16,6 +16,8 @@ const SENSIBILITE_BASE := 0.0022   # radians par pixel à sensibilité 1
 var controles_actifs: bool = true
 ## Une arme en main : le clic tire au lieu d'interagir ([E] interagit toujours).
 var arme_en_main: bool = false
+## La canne à pêche en main : le clic lance la ligne.
+var canne_en_main: bool = false
 ## Ralentit le regard à la souris (lunette du fusil de précision).
 var facteur_regard: float = 1.0
 ## Objet interactif actuellement visé (null si aucun).
@@ -44,11 +46,6 @@ func _appliquer_parametres() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if controles_actifs and event.is_action_pressed("mobilite"):
-		var m := EtatJeu.mobilite.basculer()
-		Effets.nombre_flottant(get_parent(), global_position + Vector3(0, 2.0, 0) - global_transform.basis.z * 1.2,
-			Textes.t("mobilite.etat_" + (m if m != "" else "pied")), Palette.ACCENT, 48)
-		return
 	if not controles_actifs or not (event is InputEventMouseMotion):
 		return
 	var mm := event as InputEventMouseMotion
@@ -183,7 +180,7 @@ func _mettre_a_jour_cible() -> void:
 func _gerer_interaction(delta: float) -> void:
 	if cible == null or not controles_actifs:
 		return
-	var clic := not arme_en_main
+	var clic := not arme_en_main and not canne_en_main
 	var appui := Input.is_action_pressed("interagir") or (clic and Input.is_action_pressed("action_principale"))
 	var appui_initial := Input.is_action_just_pressed("interagir") or (clic and Input.is_action_just_pressed("action_principale"))
 	if attendre_relachement:

@@ -6,7 +6,7 @@ extends Node3D
 ## MondeJeu : une seule parcelle en solo, toute la rangée de parcelles en ligne.
 
 ## Derrière les écoles en U, dont les salles d'angle vont jusqu'à z = -38.
-const Z_MIN := -48.0
+const Z_MIN := -72.0
 const Z_MAX := 58.0
 const HAUTEUR_MUR := 8.0
 const CHUTE_Y := -6.0

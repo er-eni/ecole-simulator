@@ -178,6 +178,21 @@ const MAINTIEN_PRIX: Array[float] = [80.0, 300.0, 1200.0, 5000.0]
 const PRIME_PRIX: Array[float] = [3000.0]
 const PRIME_VITESSE: float = 2.0
 
+# --- Pêche (lac débloqué par la renaissance) ---
+## Prix de la canne à la cabane, puis de chacune de ses améliorations.
+const PECHE_CANNE_PRIX: float = 4000000.0
+const PECHE_AMELIORATIONS_PRIX: Array[float] = [2000000.0, 5000000.0, 12000000.0, 30000000.0, 75000000.0]
+## Poids du tirage par rareté avec la canne de base, puis ce que chaque amélioration ajoute.
+const PECHE_POIDS: Dictionary = {"commun": 70.0, "peu_commun": 22.0, "rare": 7.0, "legendaire": 1.0}
+const PECHE_POIDS_PAR_NIVEAU: Dictionary = {"commun": 0.0, "peu_commun": 2.0, "rare": 2.0, "legendaire": 1.5}
+## Attente avant que ça morde (au hasard entre les deux), puis temps pour ferrer.
+const PECHE_ATTENTE_MIN_S: float = 2.5
+const PECHE_ATTENTE_MAX_S: float = 7.0
+const PECHE_FERRAGE_S: float = 1.2
+## Distance maximale d'un lancer.
+const PECHE_PORTEE_M: float = 14.0
+## Rayon du lac derrière l'école.
+const PECHE_LAC_RAYON_M: float = 9.0
 # --- Post LinkedIn (ordinateur du bureau, à partir de la 2e ville) ---
 const LINKEDIN_PROSPECTS: int = 6
 const LINKEDIN_RECHARGE_S: float = 150.0

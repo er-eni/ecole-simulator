@@ -1,10 +1,10 @@
 // Présence en ligne : où sont les joueurs connectés sur la carte partagée.
 // Logique pure (sans réseau) : le serveur envoie régulièrement l'instantané à tous.
 //
-// Un joueur est décrit par { nom, parcelle, x, y, z, r, v } :
+// Un joueur est décrit par { nom, parcelle, x, y, z, r, v, o } :
 //   (x, y, z) est la position dans le MONDE : une carte ronde dont le centre (le quartier commun) est en (0, 0),
 //   les parcelles étant sur un cercle de 160 m autour ; r est le cap en radians (dans le monde), v l'id de la
-//   voiture conduite ("" à pied).
+//   voiture conduite ("" à pied), o ce qu'il tient ou chevauche (arme, canne, trottinette, chariot ou "").
 
 // Limites du monde (mètres) : au-delà, la position est refusée (client truqué ou erreur).
 const X_MIN = -300;
@@ -30,6 +30,7 @@ export class Presence {
     if (!nombre(m.x) || !nombre(m.y) || !nombre(m.z) || !nombre(m.r)) return false;
     if (m.x < X_MIN || m.x > X_MAX || m.y < Y_MIN || m.y > Y_MAX || m.z < Z_MIN || m.z > Z_MAX) return false;
     const v = typeof m.v === "string" && /^[a-z0-9_]{0,24}$/.test(m.v) ? m.v : "";
+    const o = typeof m.o === "string" && /^[a-z0-9_]{0,24}$/.test(m.o) ? m.o : "";
     this.joueurs.set(compte.id, {
       nom: compte.nom,
       parcelle: compte.parcelle,
@@ -38,6 +39,7 @@ export class Presence {
       z: Math.round(m.z * 100) / 100,
       r: Math.round((m.r % (2 * Math.PI)) * 100) / 100,
       v,
+      o,
     });
     this.sale = true;
     return true;
@@ -58,7 +60,7 @@ export class Presence {
     this.sale = false;
     return {
       t: "joueurs",
-      j: [...this.joueurs.entries()].map(([id, j]) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v, drapeaux(id)]),
+      j: [...this.joueurs.entries()].map(([id, j]) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v, drapeaux(id), j.o]),
     };
   }
 }

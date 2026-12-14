@@ -23,6 +23,12 @@ static func construire(parent: Node3D, parcelle: int, entree: Dictionary) -> Nod
 		_ecole(silhouette, str(entree.get("ecole", "")))
 	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
 	FusionDecor.fusionner(silhouette)
+	# Le lac reste visible même quand la façade laisse la place à la vraie école (visite).
+	if bool(entree.get("lac", false)):
+		var ville := str(entree.get("ecole", ""))
+		if not DonneesEcoles.ECOLES.has(ville):
+			ville = "nantes"
+		LacEcole.construire(racine, (DonneesEcoles.definition(ville)["salles"] as Array).size())
 	panneau(racine, entree).name = "Panneau"
 	return racine
 

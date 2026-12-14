@@ -1,6 +1,6 @@
 class_name PorteArmes
 extends Node
-## L'arme du joueur : touche 1 pour la sortir (puis passer à la suivante), 2 pour les mains,
+## L'arme du joueur : touche 1 pour la sortir (puis passer à la suivante), 2 pour les mains (voir ObjetsEnMain),
 ## clic pour tirer, clic droit pour la lunette. Les balles ne touchent que les passants et les
 ## cibles du stand ; les élèves, le personnel et les commerçants ne sont jamais concernés.
 ## Dans l'enceinte de l'école, l'arme est rangée d'office.
@@ -15,32 +15,12 @@ var _attente: float = 0.0
 var _detente: bool = false
 var _visuel: Node3D
 var _visuel_id: String = ""
-var _etiquette: Label
 var _lunette: bool = false
 
 
 func _ready() -> void:
-	var couche := CanvasLayer.new()
-	couche.layer = 11
-	add_child(couche)
-	_etiquette = StyleJeu.label("", 28, Palette.TEXTE, true)
-	_etiquette.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_etiquette.offset_top = -60.0
-	_etiquette.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_etiquette.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.12))
-	_etiquette.add_theme_constant_override("outline_size", 8)
-	couche.add_child(_etiquette)
 	EtatJeu.arsenal.change.connect(_actualiser)
 	_actualiser()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if joueur == null or not joueur.controles_actifs or event.is_echo():
-		return
-	if event.is_action_pressed("arme"):
-		sortir()
-	elif event.is_action_pressed("mains"):
-		ranger()
 
 
 ## Sort l'arme choisie ; si elle est déjà dehors, passe à la suivante.
@@ -73,7 +53,6 @@ func _process(delta: float) -> void:
 	if actif:
 		zoom = float(Equilibrage.ARMES[EtatJeu.arsenal.choisie]["zoom"])
 	_regler_lunette(zoom if zoom > 0.0 and Input.is_action_pressed("viser") else 0.0)
-	_etiquette.visible = joueur.controles_actifs and not EtatJeu.arsenal.armes.is_empty()
 	if not actif or not Input.is_action_pressed("action_principale"):
 		_detente = false
 		if not actif:
@@ -168,9 +147,7 @@ func _actualiser() -> void:
 		return
 	var id := EtatJeu.arsenal.choisie if sortie else ""
 	joueur.arme_en_main = sortie
-	_etiquette.text = Textes.t("armes.barre", {
-		"arme": Textes.t("armes." + EtatJeu.arsenal.choisie) if EtatJeu.arsenal.choisie != "" else "",
-		"a": "▶ " if sortie else "", "m": "" if sortie else "▶ "})
+
 	if id == _visuel_id:
 		return
 	_visuel_id = id

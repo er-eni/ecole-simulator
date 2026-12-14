@@ -549,13 +549,14 @@ func _armes(q: Quartier) -> void:
 	var touche := InputEventKey.new()
 	touche.physical_keycode = KEY_1
 	touche.pressed = true
-	porte._unhandled_input(touche)
+	var objets: ObjetsEnMain = _ecole.objets
+	objets._unhandled_input(touche)
 	_verifier(porte.sortie and joueur.arme_en_main, "1 : arme en main")
 	var premiere := EtatJeu.arsenal.choisie
-	porte._unhandled_input(touche)
+	objets._unhandled_input(touche)
 	_verifier(EtatJeu.arsenal.choisie != premiere, "1 encore : arme suivante")
 	touche.physical_keycode = KEY_2
-	porte._unhandled_input(touche)
+	objets._unhandled_input(touche)
 	_verifier(not porte.sortie and not joueur.arme_en_main, "2 : les mains")
 
 	porte.sortir()

@@ -198,6 +198,15 @@ test("l'école actuelle est lue dans la sauvegarde et refusée si elle est bizar
   assert.equal((await service.listerParcelles())[0].ecole, "rennes");
 });
 
+test("le lac débloqué se voit sur la parcelle", async () => {
+  const { service } = creer();
+  const { compte } = await service.inscription({ nom: "Alice", mdp: "motdepasse", code: "sesame", ip: "1" });
+  assert.equal((await service.listerParcelles())[0].lac, false);
+  await service.sauvegarder(compte, { version: 14, etat: { ecole_actuelle: "nantes", renaissance: { boosts: { lac: 1 } } } });
+  assert.equal((await service.listerParcelles())[0].lac, true);
+  assert.equal(compte.lac, true);
+});
+
 test("administrateur : le compte nommé ADMIN_NOM l'est, jamais purgé, les autres sont refusés", async () => {
   const { service, stockage, horloge } = creer({ ADMIN_NOM: "Chef", MAX_COMPTES: "5" });
   const chef = (await service.inscription({ nom: "chef", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;

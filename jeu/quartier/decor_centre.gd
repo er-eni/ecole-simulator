@@ -7,7 +7,7 @@ const ASPHALTE := Color(0.3, 0.31, 0.35)
 const TROTTOIR := Color(0.78, 0.76, 0.72)
 const LAMPE := Color(1.0, 0.9, 0.6)
 const ARBRES: Array[Vector2] = [Vector2(-11.0, 15.0), Vector2(22.0, 16.0), Vector2(-57.0, 15.0), Vector2(60.0, 16.0),
-	Vector2(-12.0, 28.0), Vector2(46.0, 30.0)]
+	Vector2(-12.0, 56.0), Vector2(46.0, 30.0)]
 
 
 static func construire(q: Quartier) -> void:

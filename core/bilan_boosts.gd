@@ -63,6 +63,9 @@ static func _personnage() -> Array[String]:
 		lignes.append(Textes.t("perso.mains_etat", {"valeur": roundi((Equilibrage.MAINTIEN_FACTEURS[0] / p.facteur_maintien() - 1.0) * 100.0)}))
 	if p.niveau("prime") > 0:
 		lignes.append(Textes.t("boosts.prime"))
+	if EtatJeu.peche.possede_canne():
+		lignes.append(Textes.t("boosts.canne", {"niveau": EtatJeu.peche.canne,
+			"chance": CarnetPeche.pourcent(Peche.chance("legendaire", EtatJeu.peche.niveau()))}))
 	if not EtatJeu.garage.voitures.is_empty():
 		lignes.append(Textes.t("boosts.voitures", {"nombre": EtatJeu.garage.voitures.size(),
 			"valeur": roundi((EtatJeu.garage.multiplicateur() - 1.0) * 100.0)}))

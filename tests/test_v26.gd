@@ -110,5 +110,5 @@ func test_remise_sur_la_montee() -> void:
 
 func test_migration_v12_vers_v13() -> void:
 	var d := MigrationsSauvegarde.migrer({"version": 12, "etat": {"argent": 5.0}})
-	verifier_egal(int(d["version"]), 13)
+	verifier_egal(int(d["version"]), MigrationsSauvegarde.VERSION_ACTUELLE)
 	verifier(d["etat"].has("renaissance"), "section renaissance ajoutée")

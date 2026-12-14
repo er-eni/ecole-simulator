@@ -12,9 +12,11 @@ func test_centre_les_lieux_bordent_les_routes() -> void:
 		verifier(absf(decalage.y) >= DonneesCentre.FACADE, "%s : pas sur la route est-ouest" % lieu)
 		verifier(absf(decalage.x) >= DonneesCentre.FACADE + 4.0, "%s : pas sur la route nord-sud" % lieu)
 		verifier(decalage.length() <= rayon_place, "%s : dans la place du centre" % lieu)
-		# Les façades regardent la route : lacet 0 au nord de la route, PI au sud
+		# Les façades regardent la route : lacet 0 au nord de la route, PI au sud, -PI/2 à l'ouest de la route nord-sud
 		var lacet: float = e["lacet"]
-		if lacet == 0.0:
+		if is_equal_approx(lacet, -PI * 0.5):
+			verifier(decalage.x < 0.0, "%s : à l'ouest, façade vers l'est" % lieu)
+		elif lacet == 0.0:
 			verifier(decalage.y > 0.0, "%s : au nord, façade vers le sud" % lieu)
 		else:
 			verifier(decalage.y < 0.0, "%s : au sud, façade vers le nord" % lieu)

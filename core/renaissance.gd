@@ -71,6 +71,10 @@ func bonus(effet: String) -> float:
 	return _effet(effet) if DonneesRenaissance.EFFETS_MODELE.has(effet) else 0.0
 
 
+func lac_debloque() -> bool:
+	return niveau("lac") > 0
+
+
 ## Postes déjà installés à Nantes au début de chaque vie.
 func postes_offerts() -> int:
 	return int(_effet("postes"))

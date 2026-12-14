@@ -295,8 +295,9 @@ export function demarrerServeur({ config, service, journal = console }) {
         if (maintenant - ws.derniereSauvegarde < SAUVEGARDE_MIN_MS) throw new ErreurJeu("trop_rapide");
         ws.derniereSauvegarde = maintenant;
         const ecoleAvant = ws.compte.ecole;
+        const lacAvant = !!ws.compte.lac;
         const maj = await service.sauvegarder(ws.compte, message.donnees);
-        if (ws.compte.ecole !== ecoleAvant) diffuserParcelles();
+        if (ws.compte.ecole !== ecoleAvant || !!ws.compte.lac !== lacAvant) diffuserParcelles();
         return envoyer(ws, { t: "sauvegarde_ok", maj });
       }
       case "visite": {

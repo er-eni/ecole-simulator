@@ -19,7 +19,9 @@ extends Node
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
 ##   [--lieu=salon_etudiant --vue-lieu=0,4,-12,0,3,10] : avec --monde, caméra dans le repère d'un lieu du quartier
 ##   [--explication=1] : explication du salon étudiant, à cette étape ; [--boosts] : cartes et boosts fictifs
-## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
+##   [--lac] : lac débloqué ; [--vue-lac=x,y,z,tx,ty,tz] : caméra dans le repère du lac ; [--carnet] : carnet de pêche
+##   [--prise=carpe_doree] : affichage d'une prise ; [--montures] : trottinette et chariot achetés ; [--objet=canne]
+##   [--tenus=pistolet,sniper,canne,trottinette] : des joueurs fictifs tiennent ces objets## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
 func _ready() -> void:
@@ -55,6 +57,15 @@ func _ready() -> void:
 			EtatJeu.garage.active = str(args["voiture"])
 			if args.has("conduite"):
 				EtatJeu.arrivee_en_voiture = 1
+		if args.has("lac"):
+			EtatJeu.renaissance.nombre = maxi(EtatJeu.renaissance.nombre, 1)
+			EtatJeu.renaissance.boosts["lac"] = 1
+			EtatJeu.peche.canne = 1
+			EtatJeu.peche.enregistrer("gardon", 0.4)
+			EtatJeu.peche.enregistrer("carpe", 6.2)
+			EtatJeu.peche.enregistrer("carpe_doree", 12.0)
+		if args.has("montures"):
+			EtatJeu.mobilite.possedes.assign(Equilibrage.MOBILITES_ORDRE)
 		var m := EtatJeu.ecole()
 		if args.has("salle2"):
 			m.salles_debloquees[1] = true
@@ -343,6 +354,41 @@ func _ready() -> void:
 		scene.add_child(vue)
 		vue.look_at_from_position(oeil, cible)
 		vue.make_current()
+	if args.has("objet"):
+		await get_tree().process_frame
+		var objets: ObjetsEnMain = scene.get("ecole").get("objets")
+		match str(args["objet"]):
+			"canne":
+				objets.prendre_canne()
+			"arme":
+				objets.prendre_arme()
+			var monture:
+				objets.monter(monture)
+	if args.has("tenus"):
+		await get_tree().process_frame
+		var liste_tenus: Array = []
+		var tenus := str(args["tenus"]).split(",")
+		for i in tenus.size():
+			var pos := MondeJeu.vers_monde(Vector3(-3.0 + i * 2.0, 0.0, 12.0))
+			liste_tenus.append({"nom": "Ami%d" % i, "parcelle": i, "x": pos.x, "y": pos.y, "z": pos.z,
+				"r": MondeJeu.cap_vers_monde(PI - 0.6), "v": "", "o": tenus[i]})
+		Compte.joueurs_recus.emit(liste_tenus)
+	if args.has("vue-lac"):
+		await get_tree().process_frame
+		var mon_lac: LacEcole = scene.get("ecole").get("lac")
+		var w := str(args["vue-lac"]).split_floats(",")
+		var oeil_lac := Camera3D.new()
+		oeil_lac.fov = 70.0
+		scene.add_child(oeil_lac)
+		oeil_lac.look_at_from_position(mon_lac.to_global(Vector3(w[0], w[1], w[2])), mon_lac.to_global(Vector3(w[3], w[4], w[5])))
+		oeil_lac.make_current()
+	if args.has("carnet"):
+		await get_tree().process_frame
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		scene.add_child(CarnetPeche.new())
+	if args.has("prise"):
+		await get_tree().process_frame
+		scene.add_child(AffichagePrise.new({"id": str(args["prise"]), "kg": 12.4, "nouveau": true}))
 	if args.has("vue-lieu"):
 		await get_tree().process_frame
 		var lieu: Node3D = (scene.get("ecole").get("quartier") as Quartier).ancres[str(args["lieu"])]

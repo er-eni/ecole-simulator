@@ -30,6 +30,7 @@ var startup: Startup
 var fast_food: FastFood
 var renaissance: Renaissance
 var mobilite: Mobilite
+var peche: Peche
 var perso: Personnalisation
 ## Vrai quand on arrive dans une ville au volant (non sauvegardé). -1 ou 1 : sens de la route.
 var arrivee_en_voiture: int = 0
@@ -82,6 +83,7 @@ func reinitialiser() -> void:
 	fast_food = FastFood.new()
 	renaissance = Renaissance.new()
 	mobilite = Mobilite.new(portefeuille)
+	peche = Peche.new(portefeuille)
 	perso = Personnalisation.new(portefeuille)
 	arrivee_en_voiture = 0
 	ecoles = {}
@@ -148,7 +150,7 @@ func renaitre() -> int:
 		return 0
 	var ancien := vers_dictionnaire()
 	var garde := {"statistiques": ancien["statistiques"]}
-	for cle: String in ["cartes", "garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso"]:
+	for cle: String in ["cartes", "garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso", "peche"]:
 		garde[cle] = ancien[cle]
 	# Les menus et les agrandissements se redécouvrent petit à petit, comme au début.
 	Deblocages.nouvelle_vie(garde["statistiques"])
@@ -210,6 +212,7 @@ func vers_dictionnaire() -> Dictionary:
 		"fast_food": fast_food.vers_dictionnaire(),
 		"renaissance": renaissance.vers_dictionnaire(),
 		"mobilite": mobilite.vers_dictionnaire(),
+		"peche": peche.vers_dictionnaire(),
 		"perso": perso.vers_dictionnaire(),
 	}
 
@@ -238,7 +241,7 @@ func depuis_dictionnaire(d: Dictionary) -> void:
 		garage.depuis_dictionnaire(donnees_garage)
 	for paire: Array in [["cartes", cartes], ["pauses", pauses], ["casino", casino], ["aides", aides],
 			["boulangerie", boulangerie], ["startup", startup],
-			["fast_food", fast_food], ["arsenal", arsenal], ["renaissance", renaissance], ["mobilite", mobilite], ["perso", perso]]:
+			["fast_food", fast_food], ["arsenal", arsenal], ["renaissance", renaissance], ["mobilite", mobilite], ["perso", perso], ["peche", peche]]:
 		var donnees: Variant = d.get(paire[0], {})
 		if donnees is Dictionary:
 			paire[1].depuis_dictionnaire(donnees)

@@ -163,6 +163,13 @@ test("présence : parcelles annoncées, positions diffusées à tous, départ si
     const apres = await a.suivantType("joueurs");
     assert.deepEqual(apres.j[0].slice(0, 3), ["Bob", 1, 102]);
     assert.equal(apres.j[0][6], "");
+    assert.equal(apres.j[0][8], "");
+
+    // L'objet tenu en main est relayé aux autres ; un nom bizarre est effacé.
+    b.envoyer({ t: "position", x: 103, y: 0, z: 12, r: 0, v: "", o: "canne" });
+    assert.equal((await a.suivantType("joueurs")).j[0][8], "canne");
+    b.envoyer({ t: "position", x: 104, y: 0, z: 12, r: 0, v: "", o: "<b>" });
+    assert.equal((await a.suivantType("joueurs")).j[0][8], "");
 
     // Bob part : le panneau de sa parcelle passe « hors ligne ».
     b.ws.close();

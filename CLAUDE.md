@@ -135,3 +135,9 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Renaissance (v0.27) : `cartes` est gardé ; les conditions de `Deblocages` comptent depuis la dernière renaissance ;
   niveaux de boosts bornés par `des` / `par` (data/renaissance.gd). Tout nouveau bonus permanent doit apparaître dans
   `BilanBoosts` (onglet « Mes boosts »).
+- Objets en main (v0.28) : `ObjetsEnMain` (jeu/joueur) est le seul endroit qui lit les touches 1 à 5 et C ; une seule chose à
+  la fois. `en_main()` part avec la position (`o`), `VisuelJoueur.objet` le dessine chez les autres : tout nouvel objet
+  tenu doit passer par les deux.
+- Lac (v0.28) : `LacEcole` (jeu/monde) est construit derrière l'école (`centre_local` selon le nombre de salles), chez
+  moi (cabane et zones, groupe `mon_lac`) et sur les parcelles des voisins qui ont `lac` (décor). Règles : `Peche` (core/),
+  poissons dans `data/poissons.gd`. Rien d'autre ne doit être placé derrière les écoles.

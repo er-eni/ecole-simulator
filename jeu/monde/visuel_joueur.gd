@@ -4,10 +4,34 @@ extends RefCounted
 ## ou protégé (bulle bleue qui pulse). Le dictionnaire « d » est celui de MondePartage (racine, perso, voiture…).
 
 
+## L'objet d'un autre joueur, accroché à son personnage (« parent » regarde vers -z). Null s'il n'en a pas.
+static func objet(parent: Node3D, id: String) -> Node3D:
+	var n := Node3D.new()
+	if Equilibrage.ARMES.has(id):
+		n.position = Vector3(0.4, 0.74, -0.46)
+		n.scale = Vector3.ONE * 1.8   # bien visible, même de loin
+		Armurerie.modele_arme(n, id)
+	elif id == "canne":
+		n.position = Vector3(0.32, 0.82, -0.2)
+		PorteCanne.modele(n)
+	elif Equilibrage.MOBILITES.has(id):
+		n.position = ObjetsEnMain.place_monture(id)
+		BoutiqueMobilite.modele(n, id)
+	else:
+		n.free()
+		return null
+	parent.add_child(n)
+	return n
+
+
 ## Règle l'état visuel d'un joueur distant d'après les drapeaux du serveur (Protocole.ETAT_*).
 static func regler(d: Dictionary, drapeaux: int) -> void:
 	_assomme(d, (drapeaux & Protocole.ETAT_ASSOMME) != 0)
 	_protege(d, (drapeaux & Protocole.ETAT_PROTEGE) != 0)
+	# Un joueur à terre lâche ce qu'il tenait.
+	var tenu: Variant = d.get("objet_visuel")
+	if tenu is Node3D and is_instance_valid(tenu):
+		(tenu as Node3D).visible = not bool(d.get("assomme", false))
 
 
 ## À appeler à chaque image : les étoiles tournent, la bulle respire.
