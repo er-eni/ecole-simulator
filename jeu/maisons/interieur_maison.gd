@@ -1,8 +1,9 @@
 class_name InterieurMaison
 extends RefCounted
-## L'intérieur d'une maison : rez-de-chaussée et étages meublés, escaliers (rampes), fenêtres et lumières. Il est
-## construit loin de la carte (voir EntreeMaison) et ne dépend que du modèle de maison. Origine = milieu de la façade,
-## au sol du rez-de-chaussée ; la porte est sur le mur z = -D/2, le salon donne sur la porte.
+## La maison elle-même, pièce par pièce : rez-de-chaussée et étages meublés, escaliers (rampes), fenêtres vitrées, lumières.
+## La porte est ouverte : on entre à pied, sans écran ni clic, comme à l'école (ModelesMaisons ajoute le toit et le
+## jardin). Origine = centre de la maison au sol du rez-de-chaussée ; la porte est sur le mur z = -D/2, le salon donne
+## sur la porte.
 
 const HAUTEUR := 3.3
 const DALLE := 0.25
@@ -13,25 +14,25 @@ const LARGEUR_ESCALIER := 1.5
 ## de détail (0 à 5) qui suit le prix : plus la maison est chère, plus elle est décorée (voir _decorer).
 const STYLES: Dictionary = {
 	"petite": {"mur": Color(0.95, 0.91, 0.8), "plinthe": Color(0.55, 0.42, 0.3), "sol": Color(0.74, 0.58, 0.4), "plafond": Color(0.97, 0.97, 0.94),
-		"canape": "loungeSofa", "tele": "televisionVintage", "accent": Color(0.85, 0.5, 0.3), "niveau": 0, "poutres": false},
+		"canape": "loungeSofa", "tele": "televisionVintage", "accent": Color(0.85, 0.5, 0.3), "niveau": 0, "poutres": false, "ext": Color(0.94, 0.87, 0.72), "toit": Color(0.52, 0.3, 0.22), "forme": "pente"},
 	"pavillon": {"mur": Color(0.9, 0.93, 0.96), "plinthe": Color(0.7, 0.7, 0.72), "sol": Color(0.8, 0.72, 0.58), "plafond": Color(0.98, 0.98, 0.98),
-		"canape": "loungeDesignSofa", "tele": "televisionModern", "accent": Color(0.35, 0.55, 0.8), "niveau": 0, "poutres": false},
+		"canape": "loungeDesignSofa", "tele": "televisionModern", "accent": Color(0.35, 0.55, 0.8), "niveau": 0, "poutres": false, "ext": Color(0.93, 0.93, 0.9), "toit": Color(0.25, 0.28, 0.34), "forme": "pente"},
 	"bretonne": {"mur": Color(0.88, 0.86, 0.8), "plinthe": Color(0.3, 0.3, 0.38), "sol": Color(0.5, 0.36, 0.25), "plafond": Color(0.93, 0.92, 0.88),
-		"canape": "loungeSofaLong", "tele": "televisionAntenna", "accent": Color(0.25, 0.4, 0.65), "niveau": 1, "poutres": true},
+		"canape": "loungeSofaLong", "tele": "televisionAntenna", "accent": Color(0.25, 0.4, 0.65), "niveau": 1, "poutres": true, "ext": Color(0.8, 0.78, 0.72), "toit": Color(0.25, 0.28, 0.34), "forme": "pente"},
 	"etage": {"mur": Color(0.88, 0.94, 0.86), "plinthe": Color(0.45, 0.4, 0.33), "sol": Color(0.7, 0.52, 0.34), "plafond": Color(0.97, 0.97, 0.94),
-		"canape": "loungeSofa", "tele": "televisionModern", "accent": Color(0.35, 0.6, 0.4), "niveau": 1, "poutres": false},
+		"canape": "loungeSofa", "tele": "televisionModern", "accent": Color(0.35, 0.6, 0.4), "niveau": 1, "poutres": false, "ext": Color(0.84, 0.9, 0.78), "toit": Color(0.55, 0.3, 0.22), "forme": "pente"},
 	"longere": {"mur": Color(0.78, 0.72, 0.64), "plinthe": Color(0.4, 0.3, 0.22), "sol": Color(0.72, 0.4, 0.28), "plafond": Color(0.9, 0.88, 0.82),
-		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.35, 0.25), "niveau": 2, "poutres": true},
+		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.35, 0.25), "niveau": 2, "poutres": true, "ext": Color(0.68, 0.62, 0.54), "toit": Color(0.6, 0.3, 0.2), "forme": "pente"},
 	"moderne": {"mur": Color(0.96, 0.96, 0.97), "plinthe": Color(0.2, 0.2, 0.24), "sol": Color(0.6, 0.6, 0.63), "plafond": Color(1.0, 1.0, 1.0),
-		"canape": "loungeDesignSofaCorner", "tele": "televisionModern", "accent": Color(0.15, 0.15, 0.2), "niveau": 2, "poutres": false},
+		"canape": "loungeDesignSofaCorner", "tele": "televisionModern", "accent": Color(0.15, 0.15, 0.2), "niveau": 2, "poutres": false, "ext": Color(0.96, 0.96, 0.97), "toit": Color(0.2, 0.22, 0.26), "forme": "plat"},
 	"piscine": {"mur": Color(0.88, 0.96, 0.96), "plinthe": Color(0.25, 0.6, 0.65), "sol": Color(0.82, 0.86, 0.84), "plafond": Color(1.0, 1.0, 1.0),
-		"canape": "loungeDesignSofaCorner", "tele": "televisionModern", "accent": Color(0.15, 0.7, 0.75), "niveau": 3, "poutres": false},
+		"canape": "loungeDesignSofaCorner", "tele": "televisionModern", "accent": Color(0.15, 0.7, 0.75), "niveau": 3, "poutres": false, "ext": Color(0.92, 0.97, 0.96), "toit": Color(0.3, 0.32, 0.36), "forme": "plat"},
 	"manoir": {"mur": Color(0.62, 0.25, 0.28), "plinthe": Color(0.28, 0.17, 0.12), "sol": Color(0.4, 0.26, 0.17), "plafond": Color(0.92, 0.88, 0.8),
-		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.8, 0.65, 0.25), "niveau": 3, "poutres": true},
+		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.8, 0.65, 0.25), "niveau": 3, "poutres": true, "ext": Color(0.66, 0.4, 0.3), "toit": Color(0.25, 0.28, 0.34), "forme": "pente"},
 	"chateau": {"mur": Color(0.68, 0.66, 0.64), "plinthe": Color(0.3, 0.28, 0.27), "sol": Color(0.52, 0.5, 0.5), "plafond": Color(0.78, 0.76, 0.72),
-		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.15, 0.2), "niveau": 4, "poutres": true},
+		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.15, 0.2), "niveau": 4, "poutres": true, "ext": Color(0.64, 0.62, 0.6), "toit": Color(0.4, 0.4, 0.44), "forme": "crenele"},
 	"palace": {"mur": Color(0.97, 0.94, 0.86), "plinthe": Color(0.85, 0.68, 0.25), "sol": Color(0.9, 0.9, 0.88), "plafond": Color(1.0, 0.99, 0.95),
-		"canape": "loungeSofaLong", "tele": "televisionModern", "accent": Color(0.85, 0.68, 0.22), "niveau": 5, "poutres": false},
+		"canape": "loungeSofaLong", "tele": "televisionModern", "accent": Color(0.85, 0.68, 0.22), "niveau": 5, "poutres": false, "ext": Color(0.97, 0.96, 0.92), "toit": Color(0.88, 0.7, 0.25), "forme": "plat"},
 }
 const OR := Color(0.88, 0.7, 0.25)
 
@@ -41,8 +42,8 @@ static var _s: Dictionary = STYLES["petite"]
 ## id -> [largeur, profondeur, étages]. Plus grandes que les gabarits extérieurs, pour que ce soit à l'échelle.
 const PLANS: Dictionary = {
 	"petite": [9.0, 8.0, 1], "pavillon": [14.0, 9.0, 1], "bretonne": [12.0, 9.0, 2], "etage": [12.0, 9.0, 2],
-	"longere": [18.0, 8.0, 1], "moderne": [15.0, 10.0, 2], "piscine": [15.0, 10.0, 2], "manoir": [22.0, 12.0, 3],
-	"chateau": [18.0, 12.0, 3], "palace": [26.0, 14.0, 3],
+	"longere": [18.0, 8.0, 1], "moderne": [16.0, 10.0, 2], "piscine": [16.0, 10.0, 2], "manoir": [26.0, 13.0, 3],
+	"chateau": [24.0, 14.0, 3], "palace": [27.0, 16.0, 3],
 }
 
 
@@ -56,7 +57,8 @@ static func longueur_escalier(profondeur: float) -> float:
 
 
 ## Construit l'intérieur sous « parent » ; renvoie {"racine", "depart" (Vector3 local), "sortie" (Vector3 local)}.
-static func construire(parent: Node3D, id: String) -> Dictionary:
+## « complet » faux : seulement la coque (maquettes et aperçus), sans meubles ni lumières.
+static func construire(parent: Node3D, id: String, complet: bool = true) -> Dictionary:
 	var plan: Array = PLANS.get(id, PLANS["petite"])
 	_s = STYLES.get(id, STYLES["petite"])
 	var w: float = plan[0]
@@ -72,17 +74,17 @@ static func construire(parent: Node3D, id: String) -> Dictionary:
 		var y := k * NIVEAU
 		_sol(racine, w, d, y, k, z_bas, z_haut)
 		_murs(racine, w, d, y, k == 0)
-		var lampe := OmniLight3D.new()
-		lampe.position = Vector3(0, y + HAUTEUR - 0.4, 0)
-		lampe.omni_range = maxf(w, d) * 0.9
-		lampe.light_energy = 1.1 * Ambiance.facteur_rendu()
-		lampe.light_color = Ambiance.LAMPE
-		racine.add_child(lampe)
-		_meubler(racine, w, d, y, k, n, id)
-		_decorer(racine, w, d, y, k, n)
+		if complet:
+			var lampe := OmniLight3D.new()
+			lampe.position = Vector3(0, y + HAUTEUR - 0.4, 0)
+			lampe.omni_range = maxf(w, d) * 0.9
+			lampe.light_energy = 1.1 * Ambiance.facteur_rendu()
+			lampe.light_color = Ambiance.LAMPE
+			racine.add_child(lampe)
+			_meubler(racine, w, d, y, k, n, id)
+			_decorer(racine, w, d, y, k, n)
 		if k < n - 1:
 			_escalier(racine, w, d, y, k, z_bas, z_haut)
-	_dehors(racine, w, d)
 	# Plafond du dernier niveau
 	Construction.boite_solide(racine, Vector3(w, DALLE, d), Vector3(0, (n - 1) * NIVEAU + HAUTEUR + DALLE * 0.5, 0), _s["plafond"])
 	return {"racine": racine, "depart": Vector3(0, 0.15, -d * 0.5 + 1.8), "sortie": Vector3(0, 1.0, -d * 0.5 + 0.35)}
@@ -111,46 +113,46 @@ static func _sol(racine: Node3D, w: float, d: float, y: float, k: int, z_bas: fl
 
 
 static func _murs(racine: Node3D, w: float, d: float, y: float, rez: bool) -> void:
-	var cy := y + HAUTEUR * 0.5
-	# Fond et côtés percés de deux fenêtres chacun.
-	_mur_fenetres(racine, Vector3(0, 0, d * 0.5), 0.0, w, y, w * 0.28)
-	for x: float in [-w * 0.5, w * 0.5]:
-		_mur_fenetres(racine, Vector3(x, 0, 0), -PI * 0.5, d, y, d * 0.25)
-	if rez:
-		# Mur de façade avec la porte (1,4 m) au milieu.
-		var reste := (w - 1.4) * 0.5
-		for cote: float in [-1.0, 1.0]:
-			Construction.boite_solide(racine, Vector3(reste, HAUTEUR, 0.2), Vector3(cote * (0.7 + reste * 0.5), cy, -d * 0.5), _s["mur"])
-		Construction.boite_solide(racine, Vector3(1.4, HAUTEUR - 2.2, 0.2), Vector3(0, y + 2.2 + (HAUTEUR - 2.2) * 0.5, -d * 0.5), _s["mur"])
-		Construction.boite(racine, Vector3(1.4, 2.2, 0.08), Vector3(0, y + 1.1, -d * 0.5 - 0.02), Palette.BOIS)
-	else:
-		Construction.boite_solide(racine, Vector3(w, HAUTEUR, 0.2), Vector3(0, cy, -d * 0.5), _s["mur"])
+	# Fond et côtés percés de deux fenêtres chacun ; « cote » = côté extérieur dans le repère local du mur.
+	_mur(racine, Vector3(0, 0, d * 0.5), 0.0, w, y, w * 0.28, 1.0, false)
+	_mur(racine, Vector3(-w * 0.5, 0, 0), -PI * 0.5, d, y, d * 0.25, 1.0, false)
+	_mur(racine, Vector3(w * 0.5, 0, 0), -PI * 0.5, d, y, d * 0.25, -1.0, false)
+	# Façade côté route : deux fenêtres et, au rez-de-chaussée, la porte (1,4 m) laissée ouverte.
+	_mur(racine, Vector3(0, 0, -d * 0.5), 0.0, w, y, w * 0.3, -1.0, rez)
 	for x: float in [-w * 0.5 + 0.11, w * 0.5 - 0.11]:   # plinthes
 		Construction.boite(racine, Vector3(0.04, 0.12, d), Vector3(x, y + 0.06, 0), _s["plinthe"])
 
 
-## Un mur plein pour la collision, percé de deux fenêtres à « ecart » de son milieu. « angle » oriente sa longueur.
-static func _mur_fenetres(racine: Node3D, centre: Vector3, angle: float, longueur: float, y: float, ecart: float) -> void:
+## Un mur de 0,2 m : collision pleine (percée de la porte si « porte »), face extérieure à la couleur de la façade et
+## face intérieure à celle des pièces, avec deux fenêtres à « ecart » du milieu. « angle » oriente sa longueur.
+static func _mur(racine: Node3D, centre: Vector3, angle: float, longueur: float, y: float, ecart: float, cote: float, porte: bool) -> void:
 	var noeud := Node3D.new()
 	noeud.position = centre
 	noeud.rotation.y = angle
 	racine.add_child(noeud)
-	Construction.collision_boite(noeud, Vector3(longueur, HAUTEUR, 0.2), Vector3(0, y + HAUTEUR * 0.5, 0))
 	var trous: Array[Rect2] = [Rect2(-ecart - 0.9, y + 1.05, 1.8, 1.3), Rect2(ecart - 0.9, y + 1.05, 1.8, 1.3)]
-	Construction.mur_perce(noeud, -longueur * 0.5, longueur * 0.5, y, y + HAUTEUR, 0.2, trous, _s["mur"])
+	var haut := y + HAUTEUR
+	if porte:
+		var reste := (longueur - 1.4) * 0.5
+		for s: float in [-1.0, 1.0]:
+			Construction.collision_boite(noeud, Vector3(reste, HAUTEUR, 0.2), Vector3(s * (0.7 + reste * 0.5), y + HAUTEUR * 0.5, 0))
+		Construction.collision_boite(noeud, Vector3(1.4, HAUTEUR - 2.2, 0.2), Vector3(0, y + 2.2 + (HAUTEUR - 2.2) * 0.5, 0))
+		trous.append(Rect2(-0.7, y, 1.4, 2.2))
+	else:
+		Construction.collision_boite(noeud, Vector3(longueur, HAUTEUR, 0.2), Vector3(0, y + HAUTEUR * 0.5, 0))
+	Construction.mur_perce(noeud, -longueur * 0.5, longueur * 0.5, y, haut, 0.12, trous, _s["ext"], cote * 0.04)
+	Construction.mur_perce(noeud, -longueur * 0.5, longueur * 0.5, y, haut, 0.08, trous, _s["mur"], -cote * 0.06)
 	for t: Rect2 in trous:
-		Construction.fenetre(noeud, t, 0.2, _s["plinthe"])
+		if t.size.y < 2.0:   # fenêtres (pas la porte)
+			Construction.fenetre(noeud, t, 0.2, Color(0.97, 0.97, 0.95))
+	if porte:
+		for s: float in [-1.0, 1.0]:   # chambranles
+			Construction.boite(noeud, Vector3(0.1, 2.25, 0.26), Vector3(s * 0.72, y + 1.12, 0), Palette.BOIS)
+		Construction.boite(noeud, Vector3(1.54, 0.1, 0.26), Vector3(0, y + 2.25, 0), Palette.BOIS)
+		var vantail := Construction.boite(noeud, Vector3(0.06, 2.1, 0.9), Vector3(-0.72, y + 1.05, cote * 0.5), Palette.BOIS)
+		vantail.name = "Vantail"   # ouvert vers l'extérieur, le long du mur
 	FusionDecor.fusionner(noeud)
 
-
-## Ce qu'on voit par les fenêtres : une pelouse et des arbres autour de la maison.
-static func _dehors(racine: Node3D, w: float, d: float) -> void:
-	Construction.boite(racine, Vector3(w + 300.0, 0.1, d + 300.0), Vector3(0, -0.4, 0), Color(0.45, 0.72, 0.38))
-	var x := w * 0.5 + 6.0
-	var z := d * 0.5 + 7.0
-	for p: Vector3 in [Vector3(-x, 0, -3), Vector3(-x - 3.0, 0, 5), Vector3(x, 0, 2), Vector3(x + 4.0, 0, -6),
-			Vector3(-w * 0.3, 0, z), Vector3(w * 0.25, 0, z + 3.0), Vector3(w * 0.8, 0, z - 1.0)]:
-		BatimentNantes._arbre(racine, p)
 
 ## Volée de l'étage k vers k+1 : rampe praticable + marches visibles, puis un palier plat de 0,6 m (le joueur ne
 ## monte pas de marche : il doit arriver au niveau de la dalle). k pair à gauche (vers +z), k impair à droite (vers -z).

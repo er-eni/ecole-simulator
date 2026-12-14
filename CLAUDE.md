@@ -70,7 +70,10 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   MondePartage signale pvp_touche (voiture) et PorteArmes (balle) ; serveur/src/pvp.js valide (portée, hors écoles, cadence, pas déjà assommé) et
   envoie pvp_assomme à la victime (EcranAssomme, 5 s, contrôles coupés). **Circuits** : DonneesCircuits (data/, piste et grand, ce dernier en
   ligne seulement), Circuit.id_circuit, une salle de course par circuit côté serveur (course_rejoindre porte circuit), tableau des 4 meilleurs temps
-  (ecord_envoi -> ecords, table ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js doivent rester ceux de DonneesCircuits.
+  (
+ecord_envoi -> 
+ecords, table 
+ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js doivent rester ceux de DonneesCircuits.
   **Détail** : Personnage baisse le niveau de détail selon la distance à la caméra (Equilibrage.PNJ_LOD_*).- Centre en ligne (v0.22) : **deux routes qui se croisent** au centre du monde (`DecorCentre`, `DonneesCentre` : position + lacet de chaque lieu,
   façades vers la route). Chaque lieu est un nœud posé par `Quartier._poser_lieu(id, pos, lacet)` (tout y est en coordonnées du lieu, personnages
   créés avec ce nœud comme repère) ; `Quartier.terrain_de(id)` donne position et lacet (pétanque, basket). Le solo garde les positions historiques.
@@ -123,8 +126,8 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Le dossier `user://` est partagé entre l'éditeur et l'exe : les tests n'écrivent que dans
   `user://tests_sauvegarde` (jamais dans les vrais emplacements).
 
-- v0.26 : intérieurs de maison (`jeu/maisons/interieur_maison.gd`, `entree_maison.gd`) construits à (4000,0,4000), très loin
-  du monde : le tir y est refusé par `Balistique.dans_l_ecole`. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
+- v0.29 : les maisons sont praticables sur la parcelle (`jeu/maisons/interieur_maison.gd` + `modeles_maisons.gd`), plus aucune téléportation ;
+  le tir y reste permis comme dehors. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
 - Fenêtres transparentes (v0.26) : `Construction.vitre` (verre `jeu/verre.gdshader` ; `plein = true` sur un mur plein :
   `verre_plein.gdshader` simule une pièce), `Construction.mur_perce` + `fenetre` pour percer un mur (la collision reste pleine).
   Les reflets suivent l'heure (`CycleJour` -> `Construction.eclairer_verres`). Ne plus poser de vitre opaque.

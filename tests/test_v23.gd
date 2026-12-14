@@ -35,7 +35,7 @@ func test_parcelles_bien_placees() -> void:
 		var e: Array = DonneesMaisons.PARCELLES[p]
 		var lacet := float(e[2])
 		var pts := PackedVector2Array()
-		for c: Vector2 in [Vector2(-12, 0), Vector2(12, 0), Vector2(12, 30), Vector2(-12, 30)]:
+		for c: Vector2 in [Vector2(-DonneesMaisons.LARGEUR * 0.5, 0), Vector2(DonneesMaisons.LARGEUR * 0.5, 0), Vector2(DonneesMaisons.LARGEUR * 0.5, DonneesMaisons.PROFONDEUR), Vector2(-DonneesMaisons.LARGEUR * 0.5, DonneesMaisons.PROFONDEUR)]:
 			var x := float(e[0]) + c.x * cos(lacet) + c.y * sin(lacet)
 			var z := float(e[1]) - c.x * sin(lacet) + c.y * cos(lacet)
 			pts.append(Vector2(x, z))
@@ -116,7 +116,7 @@ func test_modeles_se_construisent() -> void:
 	for id in DonneesMaisons.IDS:
 		var racine := Node3D.new()
 		var maison := ModelesMaisons.construire(racine, id)
-		verifier(maison.get_child_count() > 10, "%s : la maison a des éléments" % id)
+		verifier(maison.get_child_count() > 5, "%s : la maison a des éléments" % id)
 		racine.free()
 	# Les prismes de toit sont mis en cache et ont des normales vers l'extérieur
 	var m := ModelesMaisons._mesh_prisme(8.0, 6.0, 2.0)

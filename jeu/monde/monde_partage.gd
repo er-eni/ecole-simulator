@@ -243,8 +243,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _retour_parcelle() -> void:
 	if joueur == null or not joueur.controles_actifs or _conduit():
 		return
-	# Depuis une maison, on en sort d'abord (sinon le jeu nous croirait toujours dedans).
-	EntreeMaison.sortir(joueur)
 	var apparition := ecole.get_node_or_null("PointApparition") as Node3D
 	if apparition != null:
 		joueur.global_transform = apparition.global_transform

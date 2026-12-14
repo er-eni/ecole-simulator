@@ -637,8 +637,6 @@ const TEXTES: Dictionary = {
 	"fiche.quartier.texte": "Traverse la route : de nouveaux lieux t'attendent, et il en ouvre d'autres de ville en ville.\nLeurs panneaux disent quoi faire, et Échap permet toujours de sortir.",
 	"action.boulangerie": "Regarder la vitrine",
 	"visite.titre": "École de {nom} : {eleves} élève(s)",
-	"maison.entrer": "Entrer dans ma maison",
-	"maison.sortir": "Sortir",
 	"evenement.po_titre": "Portes ouvertes",
 	"evenement.po_desc": "Missionne jusqu'à {guides} élèves pour présenter l'école pendant {secondes} s : leur formation est suspendue, mais des visiteurs deviennent prospects.",
 	"evenement.po_lancer": "Lancer les portes ouvertes",

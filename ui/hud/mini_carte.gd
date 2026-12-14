@@ -105,7 +105,7 @@ func _placer() -> void:
 
 
 func _process(delta: float) -> void:
-	var cache := Tablette.ouverte or EntreeMaison.dedans or joueur == null or not is_instance_valid(joueur)
+	var cache := Tablette.ouverte or joueur == null or not is_instance_valid(joueur)
 	_cadre.visible = not cache
 	if cache:
 		_vue.render_target_update_mode = SubViewport.UPDATE_DISABLED

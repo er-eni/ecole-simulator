@@ -13,7 +13,7 @@ extends Node
 ##   [--tablette --onglet=3 --defiler --prestige=4] : tablette ouverte, page défilée en bas, renaissance possible
 ##   [--visite=paris:12:7] : avec --monde, école voisine construite en entier (ville, places, élèves) ; la caméra
 ##     --vue-visite=x,y,z,tx,ty,tz est dans son repère (--a-pied met le joueur à la place de la caméra)
-##   [--maison=etage] : entre dans l'intérieur de ce modèle de maison
+##   [--devant=0:6] : se place à 6 m devant la maison de la parcelle 0 (avec --monde et --maisons), face à elle
 ##   [--heure=22] : heure du jour (cycle jour/nuit)
 ##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
@@ -277,9 +277,14 @@ func _ready() -> void:
 			scene.add_child(oeil_visite)
 			oeil_visite.look_at_from_position(racine_voisine.to_global(Vector3(w[0], w[1], w[2])), racine_voisine.to_global(Vector3(w[3], w[4], w[5])))
 			oeil_visite.make_current()
-	if args.has("maison") and scene.get("joueur") is Joueur:   # --maison=etage : intérieur de ce modèle (--position pour un étage)
+	if args.has("devant") and scene.get("joueur") is Joueur:   # --devant=0:6 : à 6 m devant la maison de la parcelle 0, face à elle
+		var dv := str(args["devant"]).split(":")
 		await get_tree().process_frame
-		EntreeMaison.entrer(scene.get("joueur") as Joueur, str(args["maison"]))
+		var parcelle := scene.find_child("Parcelle%d" % int(dv[0]), true, false) as Node3D
+		var j := scene.get("joueur") as Joueur
+		if parcelle != null:
+			j.global_position = parcelle.global_position + parcelle.global_transform.basis * Vector3(0.0, 0.3, 8.0 - (float(dv[1]) if dv.size() > 1 else 6.0))
+			j.global_rotation.y = parcelle.global_rotation.y + PI
 	if args.has("position") and scene.get("joueur") is Joueur:
 		var c := str(args["position"]).split(",")
 		(scene.get("joueur") as Joueur).global_position = Vector3(float(c[0]), float(c[1]), float(c[2]))

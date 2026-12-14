@@ -110,8 +110,11 @@ func test_interieurs_de_maison() -> void:
 	for id: String in InterieurMaison.PLANS:
 		verifier(InterieurMaison.etages(id) >= 1, id)
 	verifier_egal(InterieurMaison.etages("palace"), 3)
-	for id: String in ModelesMaisons.ECHELLES:
-		verifier(ModelesMaisons.echelle(id) >= 1.0, "échelle " + id)
+	for id: String in DonneesMaisons.IDS:   # le gabarit (chantier) suit le plan de l'intérieur
+		var plan: Array = InterieurMaison.PLANS[id]
+		var g: Array = ModelesMaisons.GABARITS[id]
+		verifier(absf(float(g[0]) - float(plan[0])) < 0.01 and absf(float(g[1]) - float(plan[1])) < 0.01, "gabarit = plan : " + id)
+		verifier(float(g[0]) <= DonneesMaisons.LARGEUR - 1.0, "tient sur la parcelle : " + id)
 
 
 func test_protocole_visite() -> void:

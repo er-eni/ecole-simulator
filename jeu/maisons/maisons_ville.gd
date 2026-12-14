@@ -119,8 +119,6 @@ func _changer(p: int, sig: String, entree: Dictionary) -> void:
 		_contenu[p] = ChantierMaison.construire(_parcelles[p], morceaux[1], float(etat["progression"]))
 	elif sig.begins_with("maison:") and sig != "maison:":
 		_contenu[p] = ModelesMaisons.construire(_parcelles[p], sig.substr(7))
-		if str(entree.get("nom", "")) == Compte.nom:
-			EntreeMaison.poser_porte(_contenu[p], sig.substr(7))
 	if avant.begins_with("chantier:") and sig.begins_with("maison:") and str(entree.get("nom", "")) == Compte.nom \
 			and quartier != null and quartier.ecole != null:
 		GrosseAlerte.afficher(quartier.ecole, Textes.t("maison.terminee", {"nom": Textes.t("maison." + sig.substr(7))}), 4.0)

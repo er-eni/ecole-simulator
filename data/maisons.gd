@@ -8,17 +8,17 @@ extends RefCounted
 ## Les modèles, de la plus modeste à la plus chère (même ordre que Equilibrage.MAISONS_PRIX et MAISONS_DUREE_S).
 const IDS: Array[String] = ["petite", "pavillon", "bretonne", "etage", "longere", "moderne", "piscine", "manoir", "chateau", "palace"]
 
-## Une parcelle : 24 m le long de la route, 30 m de profondeur. Son origine est le milieu de sa façade (côté route).
-const LARGEUR := 24.0
-const PROFONDEUR := 30.0
+## Une parcelle : 29 m le long de la route, 32 m de profondeur (de quoi laisser un palace s'imposer). Son origine est le milieu de sa façade (côté route).
+const LARGEUR := 29.0
+const PROFONDEUR := 32.0
 
 ## Parcelle -> [décalage x, décalage z (par rapport au centre des deux routes), lacet].
 ## Lacet 0 : au nord de la route est-ouest (façade vers le sud) ; PI : au sud ; ±PI/2 : à l'est / à l'ouest de la route nord-sud.
 const PARCELLES: Array = [
-	[86.0, 7.5, 0.0], [86.0, -7.5, PI], [114.0, 7.5, 0.0],         # bras est
-	[-86.0, 7.5, 0.0], [-86.0, -7.5, PI], [-114.0, -7.5, PI],      # bras ouest
-	[7.5, 90.0, PI * 0.5], [-7.5, 90.0, -PI * 0.5],                # bras nord
-	[7.5, -90.0, PI * 0.5], [-7.5, -90.0, -PI * 0.5],              # bras sud
+	[88.0, 7.5, 0.0], [88.0, -7.5, PI], [117.5, 7.5, 0.0],         # bras est
+	[-88.0, 7.5, 0.0], [-88.0, -7.5, PI], [-117.5, -7.5, PI],      # bras ouest
+	[7.5, 88.0, PI * 0.5], [-7.5, 88.0, -PI * 0.5],                # bras nord
+	[7.5, -88.0, PI * 0.5], [-7.5, -88.0, -PI * 0.5],              # bras sud
 ]
 
 

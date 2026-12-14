@@ -66,7 +66,7 @@ func montrer(id: String) -> void:
 		enfant.queue_free()
 		_pivot.remove_child(enfant)
 	_pivot.rotation.y = 0.0
-	var maison := ModelesMaisons.construire(_pivot, id)
+	var maison := ModelesMaisons.construire(_pivot, id, false)
 	# On mesure la vraie maison (jardin, tours, toit…) pour la centrer sur le pivot et cadrer toute la vue.
 	var boite := _boite(maison)
 	var centre := boite.get_center()

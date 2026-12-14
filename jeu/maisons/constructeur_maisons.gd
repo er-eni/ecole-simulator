@@ -71,7 +71,7 @@ static func construire(q: Quartier, pos: Vector3, lacet: float) -> void:
 		m.scale = Vector3.ONE * ECHELLE_MAQUETTE
 		m.position = Vector3(2.1 + i * 1.5, 0.86, 2.4 - float(g[3]) * ECHELLE_MAQUETTE - float(g[1]) * ECHELLE_MAQUETTE * 0.5)
 		s.add_child(m)
-		ModelesMaisons.construire(m, id)
+		ModelesMaisons.construire(m, id, false)
 		i += 1
 	# Cour : grue (qui tourne) et pelleteuse
 	ChantierMaison.grue(s, Vector3(3.5, 0.0, 9.0), 12.0)
