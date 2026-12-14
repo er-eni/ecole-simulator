@@ -4,6 +4,8 @@ extends RefCounted
 ## décors simples et les objets absents des packs d'assets CC0.
 
 const COUCHE_MONDE := 1
+## Dessus de toit où un aéronef peut se poser : couche physique 5 (en plus de COUCHE_MONDE pour qu'on puisse y marcher).
+const COUCHE_TOIT := 16
 
 const _SHADER_VERRE := preload("res://jeu/verre.gdshader")
 const _SHADER_VERRE_PLEIN := preload("res://jeu/verre_plein.gdshader")
@@ -158,6 +160,14 @@ static func collision_boite(parent: Node3D, taille: Vector3, position: Vector3) 
 	corps.add_child(forme)
 	parent.add_child(corps)
 	return corps
+
+
+## Dalle de toit solide sur laquelle on marche et où un aéronef peut se poser (rayon de l'aéronef sur COUCHE_TOIT).
+static func toit_posable(parent: Node3D, taille: Vector3, position: Vector3, couleur: Color) -> MeshInstance3D:
+	var corps := collision_boite(parent, taille, position)
+	corps.collision_layer = COUCHE_MONDE | COUCHE_TOIT
+	corps.add_to_group("toit_posable")
+	return boite(parent, taille, position, couleur)
 
 
 ## Boîte visuelle + collision.

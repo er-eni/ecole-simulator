@@ -19,6 +19,9 @@ const BAIE_L := 1.8
 const BAIE_H := 1.3
 const APPUI := 1.05
 const SOL := 0.06
+## L'héliport du palace : centre (x) et rayon de l'aire d'atterrissage, sur le toit-terrasse.
+const HELIPORT_X := 8.6
+const HELIPORT_R := 4.4
 
 
 ## Les quatre façades : chacune un repère dont l'origine est le milieu du mur au sol, +x le long du mur et -z
@@ -252,7 +255,7 @@ static func palais(h: Node3D, w: float, d: float, z0: float, haut: float, mur: C
 	_bandeau(h, w, d, z0, sommet - 0.38, 0.09, 0.4, OR)
 
 	# Toit en terrasse et sa balustrade
-	Construction.boite(h, Vector3(w + 0.4, 0.2, d + 0.4), Vector3(0, sommet + 0.12, milieu_z), Color(0.62, 0.66, 0.72))
+	_terrasse(h, w, d, milieu_z, sommet)
 	var bx := w * 0.5 + 0.25
 	var bz := d * 0.5 + 0.25
 	for z: float in [milieu_z - bz, milieu_z + bz]:
@@ -270,11 +273,29 @@ static func palais(h: Node3D, w: float, d: float, z0: float, haut: float, mur: C
 			Construction.cylindre(h, 0.16, 0.5, coin + Vector3(0, 1.45, 0), OR, 0.34)
 			_boule(h, coin + Vector3(0, 1.85, 0), 0.2, OR)
 
+	# Garde-corps : on ne tombe pas du toit ; le dôme est un obstacle rond.
+	for z: float in [milieu_z - bz, milieu_z + bz]:
+		Construction.collision_boite(h, Vector3(bx * 2.0, 1.1, 0.3), Vector3(0, sommet + 0.6, z))
+	for x: float in [-bx, bx]:
+		Construction.collision_boite(h, Vector3(0.3, 1.1, bz * 2.0), Vector3(x, sommet + 0.6, milieu_z))
+	_heliport(h, Vector3(HELIPORT_X, sommet + 0.04, milieu_z))
+
 	# Le dôme : tambour à fenêtres, coupole d'ardoise bleue à côtes dorées, lanternon
-	var base := Vector3(0, sommet + 0.2, milieu_z)
+	var base := Vector3(0, sommet + 0.04, milieu_z)
 	const R := 3.6
 	const TAMBOUR := 3.4
 	Construction.cylindre(h, R, TAMBOUR, base + Vector3(0, TAMBOUR * 0.5, 0), mur)
+	var corps := StaticBody3D.new()
+	corps.collision_layer = Construction.COUCHE_MONDE
+	corps.collision_mask = 0
+	corps.position = base + Vector3(0, TAMBOUR * 0.5, 0)
+	var forme := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = R + 0.3
+	cyl.height = TAMBOUR
+	forme.shape = cyl
+	corps.add_child(forme)
+	h.add_child(corps)
 	Construction.cylindre(h, R + 0.3, 0.3, base + Vector3(0, TAMBOUR, 0), BLANC)
 	for k in 12:
 		var a := TAU * k / 12.0
@@ -343,3 +364,55 @@ static func palais(h: Node3D, w: float, d: float, z0: float, haut: float, mur: C
 		_boule(h, Vector3(s * 2.2, 2.98, 0.9), 0.24, OR)
 		ModelesMaisons._arbre(h, s * 11.5, z0 + d + 4.0, 1.3)
 		ModelesMaisons._arbre(h, s * 6.0, z0 + d + 5.0, 1.1)
+
+
+## Toit-terrasse du palace : une dalle solide percée au-dessus de l'escalier du dernier étage (garde-corps autour du
+## trou). Le dessus est une surface où un aéronef peut se poser.
+static func _terrasse(h: Node3D, w: float, d: float, milieu_z: float, sommet: float) -> void:
+	var gris := Color(0.62, 0.66, 0.72)
+	var trou := InterieurMaison.trou_toit("palace")
+	var x1 := -w * 0.5 - 0.2
+	var x2 := w * 0.5 + 0.2
+	var z1 := milieu_z - d * 0.5 - 0.2
+	var z2 := milieu_z + d * 0.5 + 0.2
+	var tx2 := trou.position.x + trou.size.x
+	var tz1 := milieu_z + trou.position.y
+	var tz2 := milieu_z + trou.position.y + trou.size.y
+	var y := sommet + 0.01
+	# Quatre morceaux autour du trou : à droite, derrière, devant, et rien au-dessus de l'escalier.
+	Construction.toit_posable(h, Vector3(x2 - tx2, 0.06, z2 - z1), Vector3((tx2 + x2) * 0.5, y, (z1 + z2) * 0.5), gris)
+	Construction.toit_posable(h, Vector3(tx2 - x1, 0.06, z2 - tz2), Vector3((x1 + tx2) * 0.5, y, (tz2 + z2) * 0.5), gris)
+	if tz1 - z1 > 0.01:
+		Construction.toit_posable(h, Vector3(tx2 - x1, 0.06, tz1 - z1), Vector3((x1 + tx2) * 0.5, y, (z1 + tz1) * 0.5), gris)
+	# Garde-corps autour de la trémie (côtés ouverts sur la volée : on la prend dans le sens de la marche).
+	for z: float in [tz1, tz2]:
+		if z > z1 + 0.3:
+			Construction.boite(h, Vector3(tx2 - x1 - 0.2, 0.9, 0.08), Vector3((x1 + tx2) * 0.5, sommet + 0.5, z), BLANC)
+	Construction.boite(h, Vector3(0.08, 0.9, tz2 - tz1), Vector3(tx2, sommet + 0.5, (tz1 + tz2) * 0.5), BLANC)
+	var panneau := Label3D.new()
+	panneau.text = Textes.t("maison.heliport")
+	panneau.font_size = 96
+	panneau.pixel_size = 0.01
+	panneau.outline_size = 12
+	panneau.modulate = OR
+	panneau.rotation.x = -PI * 0.5
+	panneau.position = Vector3(HELIPORT_X, sommet + 0.09, milieu_z - HELIPORT_R - 0.9)
+	h.add_child(panneau)
+
+
+## Aire d'atterrissage : disque sombre, anneau blanc, « H », feux de bord et manche à air.
+static func _heliport(h: Node3D, c: Vector3) -> void:
+	Construction.cylindre(h, HELIPORT_R, 0.03, c + Vector3(0, 0.03, 0), Color(0.16, 0.17, 0.2))
+	Construction.cylindre(h, HELIPORT_R - 0.35, 0.034, c + Vector3(0, 0.032, 0), BLANC)
+	Construction.cylindre(h, HELIPORT_R - 0.6, 0.038, c + Vector3(0, 0.034, 0), Color(0.16, 0.17, 0.2))
+	for dx: float in [-1.0, 1.0]:
+		Construction.boite(h, Vector3(0.5, 0.04, 3.2), c + Vector3(dx * 0.9, 0.06, 0), BLANC)
+	Construction.boite(h, Vector3(1.4, 0.04, 0.5), c + Vector3(0, 0.06, 0), BLANC)
+	for i in 12:
+		var a := TAU * i / 12.0
+		Construction.boite(h, Vector3(0.16, 0.12, 0.16), c + Vector3(cos(a) * (HELIPORT_R - 0.18), 0.08, sin(a) * (HELIPORT_R - 0.18)),
+			Color(1.0, 0.55, 0.1) if i % 2 == 0 else Color(1.0, 0.95, 0.5), 1.4)
+	var pied := c + Vector3(-1.5, 0.0, HELIPORT_R + 1.2)
+	Construction.cylindre(h, 0.04, 2.6, pied + Vector3(0, 1.3, 0), Palette.METAL)
+	var manche := Construction.cylindre(h, 0.3, 0.9, pied + Vector3(0.45, 2.45, 0), Color(1.0, 0.45, 0.1), 0.08)
+	manche.rotation.z = PI * 0.5

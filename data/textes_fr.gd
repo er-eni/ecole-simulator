@@ -644,6 +644,7 @@ const TEXTES: Dictionary = {
 	"maison.chateau": "Château",
 	"maison.chateau.desc": "Tours, créneaux, pont-levis et douves.",
 	"maison.palace": "Palace",
+	"maison.heliport": "HÉLIPORT",
 	"maison.palace.desc": "Le summum : style moderne, fontaines, jardin et héliport sur le toit.",
 
 	"centre.rue_ew": "Avenue du Commerce",
@@ -1076,6 +1077,8 @@ const TEXTES: Dictionary = {
 	"aero.gros_porteur": "Gros porteur",
 	"aero.acheter": "Acheter : {nom} ({prix})",
 	"aero.piloter": "Piloter : {nom}",
+	"aero.largage": "Poste de largage : décollage automatique",
+	"aero.largage_aide": "Largage · {alt} m · va au bout de la rampe pour sauter · {parachute} : ouvrir le parachute en chute",
 	"aero.a_toi": "À toi",
 	"aero.ecrase": "Écrasement !",
 	"aero.sortir": "Sortir et piloter : {nom}",

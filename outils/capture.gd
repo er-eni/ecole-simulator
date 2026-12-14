@@ -302,6 +302,20 @@ func _ready() -> void:
 		scene.add_child(oeil_libre)
 		oeil_libre.look_at_from_position(MondeJeu.vers_local(Vector3(vw[0], vw[1], vw[2])), MondeJeu.vers_local(Vector3(vw[3], vw[4], vw[5])))
 		oeil_libre.make_current()
+	if args.has("vue-locale") and args.has("monde"):   # --vue-locale=x,y,z,cx,cy,cz : caméra libre, repère de la scène
+		await get_tree().process_frame
+		var texte_vl := str(args["vue-locale"])
+		var ref: Node3D = scene   # « N:... » : repère de la parcelle N (sa maison, par exemple)
+		if texte_vl.contains(":"):
+			ref = scene.find_child("Parcelle%d" % int(texte_vl.get_slice(":", 0)), true, false) as Node3D
+			texte_vl = texte_vl.get_slice(":", 1)
+		var vl := texte_vl.split_floats(",")
+		var oeil_local := Camera3D.new()
+		oeil_local.fov = float(args.get("fov", "70"))
+		oeil_local.far = 4000.0
+		scene.add_child(oeil_local)
+		oeil_local.look_at_from_position(ref.to_global(Vector3(vl[0], vl[1], vl[2])), ref.to_global(Vector3(vl[3], vl[4], vl[5])))
+		oeil_local.make_current()
 	if args.has("aeronef") and args.has("monde"):
 		await get_tree().process_frame
 		for texte: String in str(args["aeronef"]).split(";"):
@@ -327,6 +341,32 @@ func _ready() -> void:
 			appareil.au_sol = false
 			appareil.gaz = 0.8
 			appareil.vitesse = float(appareil.donnees["vitesse"]) * 0.75
+			if args.has("en"):   # --en=x,y,z,cap° : à cet endroit de la scène (repère local), descente lente jusqu'à la surface
+				var texte_en := str(args["en"])
+				var repere: Node3D = null   # « N:... » : repère de la parcelle N
+				if texte_en.contains(":"):
+					repere = scene.find_child("Parcelle%d" % int(texte_en.get_slice(":", 0)), true, false) as Node3D
+					texte_en = texte_en.get_slice(":", 1)
+				var e := texte_en.split_floats(",")
+				appareil.global_position = repere.to_global(Vector3(e[0], e[1], e[2])) if repere != null else Vector3(e[0], e[1], e[2])
+				appareil.rotation.y = deg_to_rad(e[3]) if e.size() > 3 else 0.0
+				appareil.vitesse = 0.0
+				appareil.gaz = 0.0
+				if bool(appareil.donnees["helico"]):
+					Input.action_press("courir", 0.35)
+			if args.has("parquer"):   # --parquer=x,y,z,tx,ty,tz : l'appareil reste posé ; caméra libre dans son repère
+				appareil.pilote = false
+				appareil._rendre_joueur()
+				appareil.poser(Vector3(appareil.position.x, 0.0, appareil.position.z), appareil.rotation.y)
+				var pk := str(args["parquer"]).split_floats(",")
+				var oeil_p := Camera3D.new()
+				oeil_p.fov = float(args.get("fov", "70"))
+				oeil_p.far = 3000.0
+				appareil.add_child(oeil_p)
+				oeil_p.top_level = false
+				oeil_p.position = Vector3(pk[0], pk[1], pk[2])
+				oeil_p.look_at(appareil.to_global(Vector3(pk[3], pk[4], pk[5])))
+				oeil_p.make_current()
 			if args.has("dos"):   # --dos : sur le dos, le nez un peu levé
 				appareil.transform.basis = Basis(Vector3.BACK, PI) * Basis(Vector3.RIGHT, 0.15)
 	# --appart[=yaw] : j'achète un appartement et je m'y retrouve (yaw en degrés).

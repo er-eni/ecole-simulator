@@ -59,7 +59,7 @@ static func construire(parent: Node3D, id: String, interieur: bool = true) -> No
 			_cheminee(h, centre + Vector3(w * 0.25, minf(w, d) * 0.15 + 0.4, 0.0), 0.6, 1.6)
 		"plat":
 			_b(h, Vector3(w + 0.4, 0.3, d + 0.4), centre + Vector3(0, 0.15, 0), toit)
-			_b(h, Vector3(w + 0.5, 0.12, d + 0.5), centre + Vector3(0, 0.34, 0), Color(0.9, 0.9, 0.9))
+			Construction.toit_posable(h, Vector3(w + 0.5, 0.12, d + 0.5), centre + Vector3(0, 0.34, 0), Color(0.9, 0.9, 0.9))
 	# Perron et chemin d'entrée, jardin de devant
 	var ext: Color = st["ext"]
 	_b(h, Vector3(2.8, 0.1, 1.4), Vector3(0, 0.05, z0 - 0.7), Color(0.78, 0.76, 0.72))

@@ -18,6 +18,8 @@ signal detruit
 
 const SOL_Y := 0.08
 const TOUCHE_SOL := "interagir"
+## Altitude (m) où l'avion de largage se stabilise.
+const ALT_LARGAGE := 160.0
 
 ## L'aéronef piloté par moi (pour la position envoyée aux autres joueurs), null à pied.
 static var actif: Aeronef = null
@@ -65,6 +67,13 @@ var _en_vol_depuis: float = 0.0   # depuis que je suis aux commandes (l'aide s'e
 var _hud: CanvasLayer
 var _instruments: InstrumentsVol
 var _cockpit: Cockpit
+var _auto: bool = false            # vol automatique de largage : le joueur est passager dans la soute
+var _manche_auto: Vector2 = Vector2.ZERO
+var _gaz_auto: float = 1.0
+var _prev: Transform3D = Transform3D.IDENTITY
+var _hud_passager: CanvasLayer
+var _texte_passager: Label
+var _sol: float = SOL_Y   # hauteur de la surface sous l'appareil : le sol, ou un toit où il peut se poser
 var _aide: Label
 
 
@@ -92,11 +101,16 @@ func _construire() -> void:
 	var longueur: float = e[2]
 	var zc: float = e[3]
 	_oeil = Vector3(0.0, hauteur * 0.78, zc - longueur * 0.32)
-	Construction.collision_boite(self, Vector3(largeur, hauteur * 0.8, longueur), Vector3(0, hauteur * 0.4 + 0.1, zc))
+	if Soute.a_soute(id):
+		Soute.collisions(self)   # soute creuse : on y entre par la rampe
+	else:
+		Construction.collision_boite(self, Vector3(largeur, hauteur * 0.8, longueur), Vector3(0, hauteur * 0.4 + 0.1, zc))
 	zone = Construction.zone_interaction(self, Vector3(_envergure, hauteur, longueur), Vector3(0, hauteur * 0.5, zc),
 		Textes.t("aero.piloter", {"nom": Textes.t("aero." + id)}), 0.0, _visuel)
 	zone.verificateur = func() -> String: return "" if actif == null else "-"
 	zone.interaction_terminee.connect(func(_j: Node) -> void: monter())
+	if Soute.a_soute(id):
+		_construire_poste_largage()
 	_etiquette = Label3D.new()
 	_etiquette.font = StyleJeu.police_noire
 	_etiquette.font_size = 64
@@ -122,6 +136,7 @@ func _exit_tree() -> void:
 
 ## Pose l'appareil au sol, à l'arrêt, à cet endroit (repère de la scène) et à ce cap.
 func poser(point: Vector3, cap: float) -> void:
+	_sol = SOL_Y
 	position = Vector3(point.x, SOL_Y, point.z)
 	_tang = 0.0
 	_roul = 0.0
@@ -148,7 +163,7 @@ func _arreter() -> void:
 # ----- Monter, descendre, sauter -----
 
 func monter() -> void:
-	if joueur == null or actif != null or pilote:
+	if joueur == null or actif != null or pilote or _auto:
 		return
 	joueur.liberer_cible()
 	joueur.controles_actifs = false
@@ -195,13 +210,34 @@ func _laisser() -> void:
 
 ## À terre : le pilote descend et l'aéronef reste là où il est.
 func descendre() -> void:
-	var cote := global_transform.basis.x * (_envergure * 0.5 + 2.0)
-	joueur.global_position = global_position + cote + Vector3(0, 0.15, 0)
+	joueur.global_position = _point_de_descente()
 	joueur.rotation.y = rotation.y
 	joueur.velocity = Vector3.ZERO
 	_rendre_joueur()
 	_arreter()
 	_laisser()
+
+
+## Où poser le pilote : à côté du fuselage, du côté où il y a de quoi se tenir (sur un toit on ne descend pas dans le vide).
+func _point_de_descente() -> Vector3:
+	var e: Array = DonneesAeroport.EMPREINTES[id]
+	var demi: float = float(e[0]) * 0.5 + 1.2
+	var candidats: Array[Vector3] = [global_transform.basis.x * demi, -global_transform.basis.x * demi,
+		global_transform.basis.x * (_envergure * 0.5 + 2.0), -global_transform.basis.x * (_envergure * 0.5 + 2.0),
+		global_transform.basis.z * (float(e[2]) * 0.5 + 2.0), -global_transform.basis.z * (float(e[2]) * 0.5 + 2.0)]
+	for c: Vector3 in candidats:
+		var p := global_position + c
+		if _surface_en(p) >= global_position.y - 0.6:
+			return p + Vector3(0, 0.15, 0)
+	return global_position + candidats[0] + Vector3(0, 0.15, 0)
+
+
+## Hauteur de la surface (toit ou sol) sous ce point du monde.
+func _surface_en(p: Vector3) -> float:
+	var decal := global_position.y - position.y
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.0, 0), Vector3(p.x, decal + SOL_Y - 1.0, p.z), Construction.COUCHE_TOIT)
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	return (r["position"] as Vector3).y if not r.is_empty() else decal
 
 
 ## En vol : le pilote saute (avec ou sans parachute, voir Chute) ; l'appareil redescend seul et reste posé.
@@ -216,8 +252,9 @@ func sauter() -> void:
 
 ## L'aéronef touche le sol trop fort : le pilote est éjecté et assommé, l'appareil est détruit.
 func ecraser() -> void:
+	_fin_largage()
 	if joueur != null and pilote:
-		joueur.global_position = Vector3(global_position.x, SOL_Y + 1.0, global_position.z)
+		joueur.global_position = Vector3(global_position.x, _sol + 1.0, global_position.z)
 		joueur.velocity = Vector3.ZERO
 		_rendre_joueur()
 		Effets.nombre_flottant(get_parent(), global_position + Vector3(0, 3.0, 0), Textes.t("aero.ecrase"), Palette.DANGER, 64)
@@ -250,6 +287,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Manche = souris (elle revient doucement au milieu) + flèches et [gauche/droite].
 func _lire_manche(delta: float) -> void:
+	if _auto:
+		manche = _manche_auto
+		return
 	var clavier := Vector2(
 		clampf(Input.get_axis("gauche", "droite") + Input.get_axis("regarder_gauche", "regarder_droite"), -1.0, 1.0),
 		Input.get_axis("regarder_haut", "regarder_bas"))
@@ -262,6 +302,11 @@ func _lire_manche(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_temps += delta
+	if _auto:
+		_regime_affiche = 1.0
+		_tourner_helices(delta)
+		_actualiser_passager()
+		return
 	if not pilote:
 		if _regime_affiche > 0.0:
 			_regime_affiche = 0.0
@@ -288,6 +333,12 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_sol = _chercher_sol()
+	if _auto:
+		_vol_auto(delta)
+		_limiter_a_la_carte()
+		_emporter_passager()
+		return
 	if not pilote:
 		if not au_sol:
 			_deriver(delta)
@@ -307,6 +358,22 @@ func _physics_process(delta: float) -> void:
 		joueur.rotation.y = rotation.y
 
 
+## Surface sous l'appareil : le sol, ou le dessus d'un toit posable (rayon vers le bas depuis un mètre au-dessus de ses roues).
+func _chercher_sol() -> float:
+	if not is_inside_tree():
+		return SOL_Y
+	var decal := global_position.y - position.y
+	var depart := global_position + Vector3(0.0, 1.0, 0.0)
+	var fin := Vector3(depart.x, decal + SOL_Y - 1.0, depart.z)
+	if fin.y >= depart.y:
+		return SOL_Y
+	var q := PhysicsRayQueryParameters3D.create(depart, fin, Construction.COUCHE_TOIT)
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return SOL_Y
+	return maxf(SOL_Y, (r["position"] as Vector3).y - decal + SOL_Y)
+
+
 ## Sans pilote en l'air : l'appareil se remet à plat, ralentit et redescend jusqu'au sol, où il reste.
 func _deriver(delta: float) -> void:
 	var avant := global_position
@@ -318,11 +385,11 @@ func _deriver(delta: float) -> void:
 	vitesse = move_toward(vitesse, 0.0, 12.0 * delta)
 	vitesse_verticale = move_toward(vitesse_verticale, -20.0, 12.0 * delta)
 	position += Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -vitesse * delta)
-	position.y = maxf(position.y + vitesse_verticale * delta, SOL_Y)
+	position.y = maxf(position.y + vitesse_verticale * delta, _sol)
 	if _heurter_tour(avant, delta):
 		return
 	_limiter_a_la_carte()
-	if position.y <= SOL_Y + 0.001:
+	if position.y <= _sol + 0.001:
 		poser(position, rotation.y)
 
 
@@ -361,13 +428,16 @@ func _vol_avion(delta: float) -> void:
 	var v_decroche := v_dec * 0.8
 
 	# Moteur : la manette reste où on la met, le régime la suit.
-	gaz = clampf(gaz + Input.get_axis("reculer", "avancer") * 0.6 * delta, 0.0, 1.0)
+	if _auto:
+		gaz = _gaz_auto
+	else:
+		gaz = clampf(gaz + Input.get_axis("reculer", "avancer") * 0.6 * delta, 0.0, 1.0)
 	_regime = move_toward(_regime, gaz, 0.8 * delta)
 
 	# Vitesse : poussée contre traînée (la vitesse maximale est atteinte à plein gaz, à plat).
 	var poussee := vmax * float(donnees["accel"])
 	var trainee := poussee / (vmax * vmax) * vitesse * vitesse * (1.5 if volets else 1.0)
-	freins = Input.is_action_pressed("sauter")
+	freins = Input.is_action_pressed("sauter") and not _auto
 	if freins:
 		trainee += 14.0 if au_sol else poussee * 0.8
 	if au_sol and gaz < 0.05:
@@ -408,7 +478,7 @@ func _vol_avion(delta: float) -> void:
 	var avant := -transform.basis.z
 	var vy := avant.y * vitesse - enfoncement
 	var y_suivant := position.y + vy * delta
-	if y_suivant <= SOL_Y:
+	if y_suivant <= _sol:
 		if not au_sol:
 			_noter_assiette()
 			_toucher(vy)
@@ -418,7 +488,7 @@ func _vol_avion(delta: float) -> void:
 		var plat := Vector3(avant.x, 0.0, avant.z)
 		if plat.length() > 0.001:
 			position += plat.normalized() * vitesse * delta
-		position.y = SOL_Y
+		position.y = _sol
 		au_sol = true
 		# On se retrouve à plat sur la piste, le nez au plus à l'horizontale.
 		_noter_assiette()
@@ -428,7 +498,7 @@ func _vol_avion(delta: float) -> void:
 		vitesse_verticale = 0.0
 	else:
 		position += Vector3(avant.x * vitesse, vy, avant.z * vitesse) * delta
-		au_sol = position.y <= SOL_Y + 0.05   # en rase-mottes : encore « au sol » (évite de clignoter entre sol et air)
+		au_sol = position.y <= _sol + 0.05   # en rase-mottes : encore « au sol » (évite de clignoter entre sol et air)
 		vitesse_verticale = vy
 
 
@@ -484,7 +554,7 @@ func _noter_assiette() -> void:
 
 ## Note l'atterrissage, comme un instructeur.
 func _toucher(vy: float) -> void:
-	if vy > -0.4 and position.y < SOL_Y + 0.2:
+	if vy > -0.4 and position.y < _sol + 0.2:
 		return   # simple rebond de roulage
 	_dire(Textes.t("aero.atterrissage_parfait" if vy > -2.5 else ("aero.atterrissage_bon" if vy > -6.0 else "aero.atterrissage_brutal")))
 
@@ -506,7 +576,7 @@ func _vol_helico(delta: float) -> void:
 	var cible_v := collectif * Equilibrage.HELICO_MONTEE * agilite
 	if cible_v < 0.0:
 		# L'arrondi : près du sol la descente ralentit d'elle-même.
-		cible_v = maxf(cible_v, -maxf(2.0, (position.y - SOL_Y) * 0.9))
+		cible_v = maxf(cible_v, -maxf(2.0, (position.y - _sol) * 0.9))
 	vitesse_verticale = move_toward(vitesse_verticale, cible_v, Equilibrage.HELICO_ACCEL_VERTICALE * delta)
 
 	# Cyclique : on penche l'appareil et il part dans ce sens, avec son élan.
@@ -533,8 +603,8 @@ func _vol_helico(delta: float) -> void:
 
 	position += _vel_h * delta
 	var etait_au_sol := au_sol
-	position.y = maxf(position.y + vitesse_verticale * delta, SOL_Y)
-	au_sol = position.y <= SOL_Y + 0.05
+	position.y = maxf(position.y + vitesse_verticale * delta, _sol)
+	au_sol = position.y <= _sol + 0.05
 	if au_sol:
 		if not etait_au_sol:
 			if vitesse_verticale < -Equilibrage.VOL_ECRASEMENT_VITESSE:
@@ -561,7 +631,7 @@ func _limiter_a_la_carte() -> void:
 
 func _tourner_helices(delta: float) -> void:
 	var rapide := 0.0
-	if pilote:
+	if pilote or _auto:
 		rapide = 30.0 if bool(donnees["helico"]) else 8.0 + _regime * 60.0
 	for n: Node3D in _tournants:
 		n.rotate_object_local(n.get_meta("tourne") as Vector3, rapide * delta)
@@ -593,7 +663,7 @@ func _placer_camera(poids: float) -> void:
 	var recul := -sens * dist + Vector3(0, haut, 0)
 	_recul_camera = recul if poids >= 1.0 or _recul_camera == Vector3.ZERO else _recul_camera.lerp(recul, poids)
 	var oeil := global_position + _recul_camera
-	oeil.y = maxf(oeil.y, SOL_Y + 1.2)
+	oeil.y = maxf(oeil.y, _sol + 1.2)
 	camera.global_position = oeil
 	var haut_cam := Vector3.UP.lerp(global_basis.y.normalized(), 0.25).normalized()
 	camera.look_at(global_position + Vector3(0, haut * 0.25, 0) + sens * dist * 0.35, haut_cam)
@@ -627,7 +697,7 @@ func _actualiser_hud() -> void:
 		return
 	var monde_avant := MondeJeu.vers_monde(global_position - global_basis.z) - MondeJeu.vers_monde(global_position)
 	_instruments.vitesse_kmh = absf(vitesse) * 3.6
-	_instruments.altitude = maxf(position.y - SOL_Y, 0.0)
+	_instruments.altitude = maxf(position.y - _sol, 0.0)
 	_instruments.vario = vitesse_verticale
 	_instruments.cap_deg = fposmod(rad_to_deg(atan2(monde_avant.x, monde_avant.z)), 360.0)
 	_instruments.tangage = _tang
@@ -649,3 +719,112 @@ func _actualiser_hud() -> void:
 		bas = Textes.t("aero.sans_parachute")
 	_instruments.message = bas
 	_instruments.queue_redraw()
+
+
+# ----- Soute et largage -----
+
+func _construire_poste_largage() -> void:
+	var y := Soute.PLANCHER_Y
+	var poste := Construction.zone_interaction(self, Vector3(0.9, 1.3, 0.6), Vector3(-0.55, y + 0.7, Soute.Z_AVANT + 0.3), Textes.t("aero.largage"))
+	poste.verificateur = func() -> String: return "" if _peut_larguer() else "-"
+	poste.interaction_terminee.connect(func(_j: Node) -> void: lancer_largage())
+	var porte := Construction.zone_interaction(self, Vector3(0.8, 1.9, 0.5), Vector3(0.55, y + 1.0, Soute.Z_AVANT + 0.3),
+		Textes.t("aero.piloter", {"nom": Textes.t("aero." + id)}))
+	porte.verificateur = func() -> String: return "" if (actif == null and not _auto and au_sol) else "-"
+	porte.interaction_terminee.connect(func(_j: Node) -> void: monter())
+
+
+## Le joueur est-il dans la soute (rampe comprise) ?
+func joueur_dans_soute() -> bool:
+	return joueur != null and is_instance_valid(joueur) and Soute.dedans(to_local(joueur.global_position))
+
+
+func _peut_larguer() -> bool:
+	return joueur != null and not pilote and not _auto and au_sol and actif == null and joueur_dans_soute()
+
+
+## Décollage automatique : l'avion monte à ALT_LARGAGE et tourne autour de la carte ; le joueur reste libre de ses
+## mouvements dans la soute et saute par la rampe (voir Chute pour le parachute).
+func lancer_largage() -> void:
+	if not _peut_larguer():
+		return
+	_arreter()
+	_auto = true
+	_gaz_auto = 1.0
+	gaz = 1.0
+	zone.actif = false
+	_etiquette.visible = false
+	_prev = global_transform
+	_hud_passager = CanvasLayer.new()
+	_hud_passager.layer = 8
+	add_child(_hud_passager)
+	_texte_passager = StyleJeu.label("", 24, Color.WHITE, true)
+	_texte_passager.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_texte_passager.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_texte_passager.offset_top = 118.0
+	_texte_passager.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_texte_passager.add_theme_color_override("font_outline_color", Color(0.05, 0.08, 0.15, 0.95))
+	_texte_passager.add_theme_constant_override("outline_size", 6)
+	_texte_passager.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_passager.add_child(_texte_passager)
+
+
+func _actualiser_passager() -> void:
+	if _texte_passager != null:
+		_texte_passager.text = Textes.t("aero.largage_aide", {"alt": int(maxf(position.y - _sol, 0.0)), "parachute": Parametres.nom_touche("sauter")})
+
+
+## Pilote automatique du largage : décollage plein gaz, montée à ALT_LARGAGE, puis palier en virant vers le centre
+## de la carte dès qu'on s'en éloigne trop (le mur d'enceinte est à DonneesReseau.RAYON_MONDE).
+func _vol_auto(delta: float) -> void:
+	var alt := position.y - _sol
+	var m := Vector2.ZERO
+	if au_sol:
+		m.y = 1.0 if vitesse >= vitesse_decollage() * 0.97 else 0.0
+	else:
+		var cible := 0.22 if alt < ALT_LARGAGE - 30.0 else clampf((ALT_LARGAGE - alt) * 0.006, -0.1, 0.1)
+		m.y = clampf((cible - _tang) * 3.0, -1.0, 1.0)
+		var centre := MondeJeu.centre()
+		var vers := Vector2(centre.x - position.x, centre.z - position.z)
+		var erreur := 0.0
+		if vers.length() > 380.0 and alt > 25.0:
+			erreur = angle_difference(rotation.y, atan2(-vers.x, -vers.y))
+		var roulis_voulu := clampf(erreur * 1.2, -0.5, 0.5)
+		m.x = clampf((_roul - roulis_voulu) * 3.0, -1.0, 1.0)
+	_manche_auto = m
+	_gaz_auto = 1.0 if alt < ALT_LARGAGE - 20.0 else 0.7
+	_vol_avion(delta)
+
+
+## Le passager suit l'appareil (sol mobile) tant qu'il est dans la soute ; en la quittant (par la rampe) il saute :
+## il garde une partie de la vitesse de l'avion et l'appareil redescend seul.
+func _emporter_passager() -> void:
+	if joueur == null or not is_instance_valid(joueur):
+		_fin_largage()
+		return
+	var rel := _prev.affine_inverse() * joueur.global_position
+	if Soute.dedans(rel):
+		var yaw := rotation.y - _prev.basis.get_euler(EULER_ORDER_YXZ).y
+		joueur.global_position = global_transform * rel
+		joueur.rotation.y += yaw
+		_prev = global_transform
+		return
+	var avant := -global_transform.basis.z
+	if au_sol:
+		_arreter()
+		joueur.velocity = Vector3.ZERO
+	else:
+		joueur.velocity = avant * vitesse * 0.6 + Vector3(0, vitesse_verticale * 0.5, 0)
+	_fin_largage()
+
+
+func _fin_largage() -> void:
+	if not _auto:
+		return
+	_auto = false
+	_manche_auto = Vector2.ZERO
+	if _hud_passager != null:
+		_hud_passager.queue_free()
+		_hud_passager = null
+		_texte_passager = null
+	_laisser()

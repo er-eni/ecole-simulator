@@ -177,7 +177,7 @@ func _terminal() -> void:
 			z += 6.0
 	Construction.vitre(self, Vector3(0.3, h - 3.4, 8.0), Vector3(x2, 3.4 + (h - 3.4) * 0.5, 0.0))
 	# Toit en débord, auvent côté aire
-	Construction.boite(self, Vector3(x2 - x1 + 1.0, 0.5, dz * 2.0 + 1.0), Vector3(xm, h + 0.25, 0.0), TOIT)
+	Construction.toit_posable(self, Vector3(x2 - x1 + 1.0, 0.5, dz * 2.0 + 1.0), Vector3(xm, h + 0.25, 0.0), TOIT)
 	Construction.boite(self, Vector3(9.0, 0.35, dz * 2.0 + 1.0), Vector3(x2 + 4.5, h - 0.4, 0.0), TOIT.lightened(0.1))
 	for z: float in [-40.0, -20.0, 20.0, 40.0]:
 		Construction.cylindre(self, 0.25, h - 0.4, Vector3(x2 + 8.5, (h - 0.4) * 0.5, z), Palette.METAL)

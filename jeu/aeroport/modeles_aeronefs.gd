@@ -39,10 +39,11 @@ static func construire(parent: Node3D, id: String) -> Node3D:
 # ----- Éléments -----
 
 ## Cylindre couché le long de z, de z1 (arrière) à z2 (avant, négatif = vers le nez).
-static func _tube(n: Node3D, z1: float, z2: float, r: float, c: Color, y: float, x: float = 0.0, r_avant: float = -1.0) -> void:
+static func _tube(n: Node3D, z1: float, z2: float, r: float, c: Color, y: float, x: float = 0.0, r_avant: float = -1.0) -> MeshInstance3D:
 	var mi := Construction.cylindre(n, r, absf(z2 - z1), Vector3(x, y, (z1 + z2) * 0.5), c, r if r_avant < 0.0 else r_avant)
 	mi.rotation.x = -PI * 0.5 if z2 < z1 else PI * 0.5   # le rayon « haut » (z2) se retrouve du côté de z2
 	(mi.mesh as CylinderMesh).radial_segments = 20   # fuselage plus rond : les vitres épousent mieux la facette
+	return mi
 
 
 static func _cone_nez(n: Node3D, z_base: float, longueur: float, r: float, c: Color, y: float, x: float = 0.0) -> void:
@@ -182,12 +183,12 @@ static func _helico(n: Node3D, b: bool) -> void:
 static func _avion_gros(n: Node3D, b: bool) -> void:
 	var col := Color(0.95, 0.95, 0.92) if not b else Color(0.5, 0.56, 0.4)
 	var acc := Color(0.2, 0.5, 0.85) if not b else Color(0.3, 0.34, 0.26)
-	_tube(n, 7.0, -6.0, 1.5, col, 2.4)
-	_cone_nez(n, -6.0, 2.4, 1.5, col, 2.4)
 	if b:
-		Construction.boite(n, Vector3(2.6, 0.1, 3.6), Vector3(0, 1.4, 8.4), acc).rotation.x = 0.15   # rampe arrière
-		_tube(n, 7.0, 9.5, 1.3, col, 2.7, 0.0, 0.6)
+		Soute.visuel(n, col, acc)   # fuselage creux, rampe arrière praticable
 	else:
+		_tube(n, 7.0, -6.0, 1.5, col, 2.4)
+		_cone_nez(n, -6.0, 2.4, 1.5, col, 2.4)
+	if not b:
 		_tube(n, 7.0, 10.0, 1.2, col, 2.9, 0.0, 0.25)
 		_hublots(n, -3.5, 5.0, 2.4, 0.15, 1.5, 0.9)
 	_verriere(n, Vector3(0, 2.75, -6.9), 0.9, Vector3(1.1, 0.7, 1.4))
@@ -201,7 +202,7 @@ static func _avion_gros(n: Node3D, b: bool) -> void:
 	if not b:
 		_aile(n, 3.4, 1.4, 0.16, 6.6, 9.2, 0.0, col)
 	else:
-		_aile(n, 3.4, 1.4, 0.16, 3.4, 9.0, 0.0, col)
+		_aile(n, 3.4, 1.4, 0.16, 6.3, 9.8, 0.0, col)   # empennage en T, au-dessus de la rampe
 	_roue(n, -1.3, 0.55, -3.0, 0.55)
 	_roue(n, 1.3, 0.55, -3.0, 0.55)
 	_roue(n, 0.0, 0.4, -5.4, 0.4)

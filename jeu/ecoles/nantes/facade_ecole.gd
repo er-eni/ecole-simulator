@@ -78,7 +78,7 @@ static func _volume(r: Node3D, emprise: Rect2, etages: int, mur: Color, accent: 
 				Construction.boite(f, Vector3(large - 0.6, 0.08, 0.4), Vector3(0, y + 2.3, 0.2), accent)
 		Construction.boite(r, Vector3(l + 0.25, 0.3, p + 0.25), centre + Vector3(0, sommet + 0.15, 0), CADRE)
 	var toit := sommet + (0.34 if etages > 0 else 0.07)
-	Construction.boite(r, Vector3(l - 0.9, 0.12, p - 0.9), centre + Vector3(0, toit, 0), VERDURE)
+	Construction.toit_posable(r, Vector3(l - 0.9, 0.12, p - 0.9), centre + Vector3(0, toit, 0), VERDURE)
 
 
 ## Ce qu'on aperçoit par les fenêtres des étages : planchers, plafonds, plafonniers allumés et tables.

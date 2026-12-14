@@ -53,6 +53,26 @@ static func etages(id: String) -> int:
 	return int((PLANS.get(id, PLANS["petite"]) as Array)[2])
 
 
+## Le palace a un escalier du dernier étage jusqu'au toit-terrasse (et son héliport).
+static func acces_toit(id: String) -> bool:
+	return id == "palace"
+
+
+## Trou laissé dans le toit-terrasse au-dessus de cet escalier, en coordonnées de l'intérieur (x, z), centre de la maison
+## à l'origine : de l'arête du mur jusqu'au sommet de la volée.
+static func trou_toit(id: String) -> Rect2:
+	var plan: Array = PLANS.get(id, PLANS["petite"])
+	var w: float = plan[0]
+	var d: float = plan[1]
+	var n: int = plan[2]
+	var lt := LARGEUR_ESCALIER + 0.5
+	var z_haut := -d * 0.5 + 1.0 + longueur_escalier(d)
+	var gauche := (n - 1) % 2 == 0
+	var x1 := -w * 0.5 if gauche else w * 0.5 - lt
+	var z1 := -d * 0.5 if gauche else -d * 0.5 + 1.0
+	return Rect2(x1, z1, lt, z_haut - z1)
+
+
 ## Longueur au sol d'une volée d'escalier : on monte NIVEAU sur cette distance.
 static func longueur_escalier(profondeur: float) -> float:
 	return minf(profondeur - 2.0, 6.4)
@@ -77,6 +97,9 @@ static func construire(parent: Node3D, id: String, complet: bool = true) -> Dict
 	meubles.name = "Meubles"
 	meubles.set_meta("mobile", true)
 	racine.add_child(meubles)
+	var fixes := Node3D.new()   # les cloisons se voient de loin, par les fenêtres : jamais masquées
+	fixes.name = "Cloisons"
+	racine.add_child(fixes)
 	for k in n:
 		var y := k * NIVEAU
 		_sol(racine, w, d, y, k, z_bas, z_haut)
@@ -90,13 +113,21 @@ static func construire(parent: Node3D, id: String, complet: bool = true) -> Dict
 			lampe.distance_fade_enabled = true
 			lampe.distance_fade_begin = VUE_MEUBLES
 			racine.add_child(lampe)
-			_meubler(meubles, w, d, y, k, n, id)
-			_decorer(meubles, w, d, y, k, n)
+			if InterieurNoble.est_noble(id):
+				InterieurNoble.niveau(fixes, meubles, id, _s, w, d, y, k, n)
+			else:
+				_meubler(meubles, w, d, y, k, n, id)
+				_decorer(meubles, w, d, y, k, n)
 		if k < n - 1:
 			_escalier(racine, w, d, y, k, z_bas, z_haut)
-	# Plafond du dernier niveau
-	Construction.boite_solide(racine, Vector3(w, DALLE, d), Vector3(0, (n - 1) * NIVEAU + HAUTEUR + DALLE * 0.5, 0), _s["plafond"])
+	# Plafond du dernier niveau (percé au-dessus d'une dernière volée quand on peut monter sur le toit)
+	if acces_toit(id):
+		_sol(racine, w, d, n * NIVEAU, n, z_bas, z_haut)
+		_escalier(racine, w, d, (n - 1) * NIVEAU, n - 1, z_bas, z_haut)
+	else:
+		Construction.boite_solide(racine, Vector3(w, DALLE, d), Vector3(0, (n - 1) * NIVEAU + HAUTEUR + DALLE * 0.5, 0), _s["plafond"])
 	FusionDecor.fusionner(meubles)
+	FusionDecor.fusionner(fixes)
 	for piece: Node in meubles.find_children("*", "GeometryInstance3D", true, false):
 		(piece as GeometryInstance3D).visibility_range_end = VUE_MEUBLES
 	return {"racine": racine, "depart": Vector3(0, 0.15, -d * 0.5 + 1.8), "sortie": Vector3(0, 1.0, -d * 0.5 + 0.35)}
