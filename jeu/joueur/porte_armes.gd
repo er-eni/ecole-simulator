@@ -104,6 +104,13 @@ func tirer(disperser: bool = true) -> void:
 			if t < distance:
 				distance = t
 				victime = p
+	# Les contrats du téléphone (bloqueurs, tueurs, hélicoptère) se tirent aussi.
+	var acteur := ActeursTirables.viser(origine, direction, distance)
+	var acteur_touche: Dictionary = {}
+	if not acteur.is_empty():
+		distance = float(acteur["distance"])
+		acteur_touche = acteur["entree"]
+		victime = null
 	# En ligne, les autres joueurs sont aussi des cibles : le serveur vérifie et les assomme quelques secondes.
 	var joueur_touche := ""
 	var monde := get_tree().get_first_node_in_group("monde_partage") as MondePartage
@@ -115,7 +122,9 @@ func tirer(disperser: bool = true) -> void:
 				victime = null
 				joueur_touche = str(c["nom"])
 	var impact := origine + direction * distance
-	if joueur_touche != "":
+	if joueur_touche == "" and not acteur_touche.is_empty():
+		ActeursTirables.toucher(acteur_touche)
+	elif joueur_touche != "":
 		Compte.envoyer_pvp(joueur_touche, "balle")
 	elif victime != null:
 		passants.renverser(victime)

@@ -16,6 +16,9 @@ var po_restant: float = 0.0
 var po_recharge: float = 0.0
 var po_guides: Array[int] = []
 
+## Blocus devant l'école, livreur de pizzas devant la porte : réduisent les arrivées (voir le téléphone).
+var blocus: bool = false
+var pizzas: bool = false
 var salon_restant: float = 0.0
 var salon_recharge: float = 0.0
 
@@ -62,7 +65,9 @@ func salon_actif() -> bool:
 
 
 func facteur_arrivee() -> float:
-	return Equilibrage.SALON_FACTEUR if salon_restant > 0.0 else 1.0
+	var f := Equilibrage.SALON_FACTEUR if salon_restant > 0.0 else 1.0
+	# Les ennuis du téléphone (blocus, pile de pizzas) ne sont pas sauvegardés : ils durent le temps de la scène.
+	return f * Equilibrage.BLOCUS_FACTEUR if blocus else f * Equilibrage.PIZZA_FACTEUR if pizzas else f
 
 
 func prix_stand() -> float:

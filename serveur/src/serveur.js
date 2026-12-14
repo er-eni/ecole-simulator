@@ -10,6 +10,8 @@
 //   {t:"linkedin_envoi", texte}   un message dans le fil LinkedIn (voir linkedin.js)
 //   {t:"pnj_ecrase", id}   un passant (n° 0 à 39, partagés par tous) a été renversé (voir pnj.js)
 //   {t:"pvp_touche", cible, mode:"voiture"|"balle"}   j'ai écrasé / touché ce joueur (voir pvp.js)
+//   {t:"sms", a, texte}   un message à un joueur en ligne (voir telephone.js)
+//   {t:"contrat", cible, type}   blocus | tueur | pizza | controleur | paparazzi | depanneur ; {t:"contrat_fin", type}   (blocus levé…)
 //   {t:"record_envoi", circuit, temps}   mon meilleur tour sur « piste » ou « grand » (secondes)
 //   {t:"course_rejoindre", circuit}   {t:"course_quitter"}   {t:"course_pos", x, z, r, v}   {t:"course_arrivee"}
 //   Réservés à l'administrateur (compte nommé ADMIN_NOM), sinon erreur « interdit » :
@@ -25,6 +27,8 @@
 //   {t:"linkedin_historique", messages:[{nom, texte, ts}]}   à la connexion   {t:"linkedin_message", message:{nom, texte, ts}}   à tous
 //   {t:"pnj_etat", heure, morts:[[id, ts]]}   à la connexion (heure du serveur en ms, passants à terre)   {t:"pnj_mort", id, ts, par}   à tous
 //   {t:"pvp_assomme", par, mode, duree_ms, protege_ms}   à la victime : assommée pour duree_ms, protégée pour protege_ms (réveil compris)
+//   {t:"sms", de, texte}   {t:"contrat", type, de, duree_ms}   à la cible, dont le jeu joue la scène
+//   {t:"tel_ok", genre, a, type}   {t:"tel_refus", genre, type, raison}   raison : absent | trop_rapide | cible_occupee | deja | protege | format
 //   {t:"pvp_protege", duree_ms}   à l'arrivée dans le monde : 10 s d'invincibilité (elle s'arrête si on attaque)
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v, drapeaux]]}   drapeaux : 1 = assommé, 2 = protégé
 //   {t:"maisons_etat", liste:[{p, nom, maison, cible, fin}]}   à la connexion puis à chaque changement : parcelles de maison achetées (fin du chantier en ms)
@@ -48,7 +52,8 @@ import { nomValide, cleNom } from "./validation.js";
 import { Salle, TOURS, normaliserPositionCourse } from "./courses.js";
 import { FilLinkedin } from "./linkedin.js";
 import { PnjMonde } from "./pnj.js";
-import { Pvp } from "./pvp.js";
+import { Pvp, RAYON_LIBRE_M } from "./pvp.js";
+import { Telephone } from "./telephone.js";
 import { Maisons } from "./maisons.js";
 import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
@@ -87,6 +92,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const linkedin = new FilLinkedin();
   const pnj = new PnjMonde();
   const pvp = new Pvp(config.pvpProtectionMs);
+  const telephone = new Telephone();
   const maisons = new Maisons(service.stockage);
   const dernierPnj = new Map(); // id du compte -> date de son dernier passant renversé
   const dernierRecord = new Map(); // id du compte -> date de son dernier record envoyé
@@ -131,6 +137,16 @@ export function demarrerServeur({ config, service, journal = console }) {
     const ws = [...sessions.values()].find((w) => w.compte.cle === cleNom(nom));
     if (!ws) throw new ErreurJeu("absent");
     return ws;
+  }
+
+  // Comme trouverEnLigne, mais renvoie null si le joueur est hors ligne (un nom invalide reste une erreur de format).
+  function trouverOuNull(nom) {
+    try {
+      return trouverEnLigne(nom);
+    } catch (e) {
+      if (e instanceof ErreurJeu && e.code === "absent") return null;
+      throw e;
+    }
   }
 
   function envoyerAuxPilotes(s, message, pilotes = s.salle.pilotes) {
@@ -229,6 +245,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     sessions.delete(idCompte);
     presence.retirer(idCompte);
     pvp.oublier(idCompte);
+    telephone.oublier(idCompte);
     quitterDuel(ws.compte);
     quitterCourse(ws.compte);
     ws.compte = null;
@@ -386,6 +403,35 @@ export function demarrerServeur({ config, service, journal = console }) {
         journal.info?.(`[pvp] ${ws.compte.nom} -> ${cible.compte.nom} (${message.mode})`);
         return;
       }
+      case "sms": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const cible = trouverOuNull(message.a);
+        if (!cible) return envoyer(ws, { t: "tel_refus", genre: "sms", raison: "absent" });
+        const r = telephone.sms({ de: ws.compte.id, a: cible.compte.id, texte: message.texte });
+        if (!r.ok) return envoyer(ws, { t: "tel_refus", genre: "sms", raison: r.raison });
+        envoyer(cible, { t: "sms", de: ws.compte.nom, texte: r.texte });
+        return envoyer(ws, { t: "tel_ok", genre: "sms", a: cible.compte.nom });
+      }
+      case "contrat": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const cible = trouverOuNull(message.cible);
+        if (!cible) return envoyer(ws, { t: "tel_refus", genre: "contrat", type: message.type, raison: "absent" });
+        const c = presence.joueurs.get(cible.compte.id);
+        const maintenant = Date.now();
+        const r = telephone.contrat({
+          de: ws.compte.id, cible: cible.compte.id, type: message.type, maintenant,
+          etat: { enEcole: !!c && Math.hypot(c.x, c.z) > RAYON_LIBRE_M, protege: pvp.protege(cible.compte.id, maintenant) },
+        });
+        if (!r.ok) return envoyer(ws, { t: "tel_refus", genre: "contrat", type: message.type, raison: r.raison });
+        envoyer(cible, { t: "contrat", type: message.type, de: ws.compte.nom, duree_ms: r.dureeMs });
+        journal.info?.(`[contrat] ${ws.compte.nom} -> ${cible.compte.nom} (${message.type})`);
+        return envoyer(ws, { t: "tel_ok", genre: "contrat", type: message.type, a: cible.compte.nom });
+      }
+      case "contrat_fin": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        telephone.terminer(ws.compte.id, message.type);
+        return;
+      }
       case "maison_parcelle": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const r = await maisons.acheterParcelle(ws.compte, message.p);
@@ -500,6 +546,7 @@ export function demarrerServeur({ config, service, journal = console }) {
         sessions.delete(ws.compte.id);
         presence.retirer(ws.compte.id);
         pvp.oublier(ws.compte.id);
+        telephone.oublier(ws.compte.id);
         quitterDuel(ws.compte);
         quitterCourse(ws.compte);
         diffuserParcelles();

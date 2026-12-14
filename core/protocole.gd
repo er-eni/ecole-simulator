@@ -208,6 +208,53 @@ static func lire_pvp_protege(message: Dictionary) -> float:
 	return clampf(float(message["duree_ms"]) / 1000.0, 0.0, DonneesReseau.PVP_PROTECTION_S)
 
 
+## --- Téléphone : messages et contrats ---
+
+const CONTRATS: Array[String] = ["blocus", "tueur", "pizza", "controleur", "paparazzi", "depanneur"]
+
+
+static func message_sms(a: String, texte: String) -> Dictionary:
+	return {"t": "sms", "a": a, "texte": texte}
+
+
+static func message_contrat(cible: String, type: String) -> Dictionary:
+	return {"t": "contrat", "cible": cible, "type": type}
+
+
+static func message_contrat_fin(type: String) -> Dictionary:
+	return {"t": "contrat_fin", "type": type}
+
+
+## « sms » reçu : {de, texte}, ou {} si invalide. Le texte est nettoyé et borné (le serveur n'a pas le dernier mot).
+static func lire_sms(m: Dictionary) -> Dictionary:
+	if not (m.get("de") is String) or not (m.get("texte") is String):
+		return {}
+	var texte := TelephoneJeu.nettoyer(str(m["texte"]))
+	if texte == "":
+		return {}
+	return {"de": str(m["de"]).left(DonneesReseau.NOM_MAX), "texte": texte}
+
+
+## « contrat » reçu : {type, de, duree_s}, ou {} si le type est inconnu. La durée est bornée.
+static func lire_contrat(m: Dictionary) -> Dictionary:
+	var type := str(m.get("type", ""))
+	if not CONTRATS.has(type) or not (m.get("de") is String):
+		return {}
+	var duree := 120.0
+	if _nombre(m.get("duree_ms")):
+		duree = clampf(float(m["duree_ms"]) / 1000.0, 5.0, 600.0)
+	return {"type": type, "de": str(m["de"]).left(DonneesReseau.NOM_MAX), "duree_s": duree}
+
+
+## « tel_ok » / « tel_refus » : {genre, type, raison, a}, ou {} si invalide.
+static func lire_tel(m: Dictionary) -> Dictionary:
+	var genre := str(m.get("genre", ""))
+	if genre != "sms" and genre != "contrat":
+		return {}
+	return {"genre": genre, "type": str(m.get("type", "")).left(16), "raison": str(m.get("raison", "")).left(16),
+		"a": str(m.get("a", "")).left(DonneesReseau.NOM_MAX)}
+
+
 static func message_record(circuit: String, temps: float) -> Dictionary:
 	return {"t": "record_envoi", "circuit": circuit, "temps": snappedf(temps, 0.01)}
 

@@ -221,6 +221,11 @@ func chute_violente() -> void:
 	_sur_assomme("", "chute", DonneesReseau.PVP_ASSOMME_S)
 
 
+## Un événement du téléphone (tueur à gages) m'a touché : même écran et même durée qu'une voiture, mais personne à nommer.
+func assomme_par_contrat() -> void:
+	_sur_assomme("", "tueur", DonneesReseau.PVP_ASSOMME_S)
+
+
 func _avancer_assommage(delta: float) -> void:
 	var reste := Compte.protege_reste()
 	_protection.visible = reste > 0.0

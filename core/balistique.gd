@@ -49,6 +49,19 @@ static func distance_personnage(origine: Vector3, direction: Vector3, pieds: Vec
 	return t if hauteur >= 0.0 and hauteur <= Personnage.HAUTEUR else INF
 
 
+## Distance le long du tir jusqu'à une sphère (hélicoptère, bloqueur…), ou INF si elle est manquée.
+## « direction » doit être normalisée.
+static func distance_sphere(origine: Vector3, direction: Vector3, centre: Vector3, rayon: float) -> float:
+	var vers := centre - origine
+	var t := vers.dot(direction)
+	if t <= 0.0:
+		return INF
+	var ecart2 := vers.length_squared() - t * t
+	if ecart2 > rayon * rayon:
+		return INF
+	return t - sqrt(rayon * rayon - ecart2)
+
+
 ## Points d'une cible : 10 au centre, puis 8, 6, 4, 2 anneau par anneau, 0 en dehors.
 static func points_cible(ecart: float) -> int:
 	var anneau := int(ecart / (Equilibrage.TIR_RAYON_CIBLE_M / 5.0))

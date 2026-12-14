@@ -18,6 +18,7 @@ extends Node
 ##   [--aeronef=jet_moyen:x,y,z,cap,tangage,roulis] : pose cet aéronef de l'aéroport (monde, degrés) ; plusieurs séparés par « ; »
 ##   [--parachute=40] : le joueur tombe de 40 m (--position pour l'endroit) avec un parachute ouvert
 ##   [--heure=22] : heure du jour (cycle jour/nuit)
+##   [--contrat=blocus,tueur,pizza,controleur,paparazzi,depanneur] : lance ces contrats du téléphone chez moi ; [--brigade=8] : appelle la brigade après 8 s ; [--temps=6] : temps accéléré ; [--telephone=accueil|messages|appels|conversation:Alice|cible::tueur] : ouvre le téléphone
 ##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
 ##   [--lieu=salon_etudiant --vue-lieu=0,4,-12,0,3,10] : avec --monde, caméra dans le repère d'un lieu du quartier
@@ -312,6 +313,27 @@ func _ready() -> void:
 			node_aero.global_position = MondeJeu.vers_local(Vector3(vals[0], vals[1], vals[2]))
 			node_aero.global_rotation = Vector3(deg_to_rad(vals[4]) if vals.size() > 4 else 0.0, MondeJeu.cap_vers_local(deg_to_rad(vals[3])),
 				deg_to_rad(vals[5]) if vals.size() > 5 else 0.0)
+	if args.has("telephone") and scene.get("joueur") is Joueur:
+		await get_tree().process_frame
+		for e in Compte.parcelles:
+			e["en_ligne"] = true
+		EtatJeu.telephone.recevoir("Alice", "Tu viens à la pétanque ?")
+		EtatJeu.telephone.noter_envoi("Alice", "Oui, j'arrive !")
+		EtatJeu.telephone.recevoir("Bob", "Attention, j'ai un tueur à gages sur toi 😈")
+		var tel := scene.find_children("*", "CanvasLayer", true, false).filter(func(n: Node) -> bool: return n is TelephoneUI)
+		if not tel.is_empty():
+			var morceaux := str(args["telephone"]).split(":")
+			(tel[0] as TelephoneUI).ouvrir(morceaux[0], morceaux[1] if morceaux.size() > 1 else "", morceaux[2] if morceaux.size() > 2 else "")
+	if args.has("temps"):
+		Engine.time_scale = float(args["temps"])   # --temps=6 : la scène avance 6 fois plus vite (contrats du téléphone)
+	if args.has("contrat") and scene.get("joueur") is Joueur:
+		await get_tree().process_frame
+		var contrats := get_tree().get_first_node_in_group("contrats_recus") as ContratsRecus
+		if contrats != null:
+			for type: String in str(args["contrat"]).split(","):
+				contrats.lancer(type, "Camille")
+			if args.has("brigade"):
+				get_tree().create_timer(float(args["brigade"])).timeout.connect(contrats.appeler_brigade)
 	if args.has("parachute") and scene.get("joueur") is Joueur:
 		await get_tree().process_frame
 		var jp := scene.get("joueur") as Joueur

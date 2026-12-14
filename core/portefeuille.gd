@@ -17,6 +17,14 @@ func ajouter(montant: float) -> void:
 	change.emit(argent, montant)
 
 
+## Rend de l'argent déjà dépensé (achat annulé) : ce n'est pas un gain, le total gagné ne bouge pas.
+func rembourser(montant: float) -> void:
+	if montant <= 0.0 or not is_finite(montant):
+		return
+	argent += montant
+	change.emit(argent, montant)
+
+
 func peut_payer(montant: float) -> bool:
 	return montant >= 0.0 and montant <= argent + 1e-6
 

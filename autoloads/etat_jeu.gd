@@ -32,6 +32,8 @@ var renaissance: Renaissance
 var mobilite: Mobilite
 var peche: Peche
 var aviation: Aviation
+## Téléphone : messages de la session (pas sauvegardés).
+var telephone: TelephoneJeu
 var perso: Personnalisation
 ## Vrai quand on arrive dans une ville au volant (non sauvegardé). -1 ou 1 : sens de la route.
 var arrivee_en_voiture: int = 0
@@ -86,6 +88,7 @@ func reinitialiser() -> void:
 	mobilite = Mobilite.new(portefeuille)
 	peche = Peche.new(portefeuille)
 	aviation = Aviation.new(portefeuille)
+	telephone = TelephoneJeu.new(portefeuille)
 	perso = Personnalisation.new(portefeuille)
 	arrivee_en_voiture = 0
 	ecoles = {}

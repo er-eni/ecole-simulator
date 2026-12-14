@@ -486,3 +486,43 @@ const MAISONS_DUREE_S: Array[float] = [600.0, 800.0, 1000.0, 1400.0, 1800.0, 240
 # --- Salon de l'auto ---
 ## Bonus de revenus par voiture possédée.
 const BONUS_PAR_VOITURE: float = 0.02
+
+# --- Téléphone [A] : messages et contrats entre joueurs (v0.31) ---
+## Types de contrat dans l'ordre d'affichage, et leur prix (payé par celui qui appelle, remboursé si le serveur refuse).
+const TELEPHONE_ORDRE: Array[String] = ["blocus", "tueur", "pizza", "controleur", "paparazzi", "depanneur"]
+const TELEPHONE_PRIX: Dictionary = {
+	"blocus": 8000.0, "tueur": 60000.0, "pizza": 1500.0, "controleur": 12000.0, "paparazzi": 25000.0, "depanneur": 5000.0,
+}
+## Appeler la brigade anti-émeute pour lever un blocus chez soi.
+const BRIGADE_PRIX: float = 2000.0
+## Blocus : nombre de bloqueurs, part des arrivées d'élèves qui subsiste tant qu'il dure, durée maximale (s).
+const BLOCUS_BLOQUEURS: int = 9
+const BLOCUS_FACTEUR: float = 0.5
+const BLOCUS_DUREE_MAX_S: float = 240.0
+## Tueurs à gages : voitures, tireurs par voiture, balles à recevoir avant d'être assommé, vie d'un tireur (tirs), durée, protection après un réveil.
+const TUEURS_VOITURES: int = 2
+const TUEURS_PAR_VOITURE: int = 2
+const TUEUR_VIE: int = 2
+const TUEUR_CADENCE_S: float = 1.3
+const TUEUR_PRECISION: float = 0.22
+const TUEUR_DUREE_S: float = 75.0
+const TUEUR_GRACE_S: float = 10.0
+const TUEUR_PRIME: float = 4000.0
+## Pizzas : livreur qui attend (s), prix à payer, part des arrivées qui subsiste tant que la pile bloque l'entrée.
+const PIZZA_ATTENTE_S: float = 60.0
+const PIZZA_A_PAYER: float = 800.0
+const PIZZA_FACTEUR: float = 0.8
+## Faux contrôleur : durée avant qu'il s'en aille, amende s'il part sans avoir été satisfait, pot-de-vin, amende d'une mauvaise réponse.
+const CONTROLEUR_DUREE_S: float = 80.0
+const CONTROLEUR_AMENDE: float = 2000.0
+const CONTROLEUR_POT_DE_VIN: float = 4000.0
+const CONTROLEUR_MAUVAISE_REPONSE: float = 500.0
+## Hélicoptère de paparazzi : durée, tirs pour l'abattre, prime de la caméra récupérée.
+const PAPARAZZI_DUREE_S: float = 90.0
+const PAPARAZZI_VIE: int = 12
+const PAPARAZZI_PRIME: float = 3000.0
+## Dépanneur : temps pour venir, durée de la fourrière, prix pour récupérer tout de suite.
+const DEPANNEUR_ARRIVEE_S: float = 14.0
+const DEPANNEUR_FOURRIERE_S: float = 40.0
+const DEPANNEUR_RACHAT: float = 600.0
+

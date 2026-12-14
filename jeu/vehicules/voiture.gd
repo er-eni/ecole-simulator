@@ -32,6 +32,7 @@ static func creer(parent: Node3D, p_id: String, position_depart: Vector3, rotati
 	v.id = p_id
 	v.collision_layer = Construction.COUCHE_MONDE
 	v.collision_mask = Construction.COUCHE_MONDE
+	v.add_to_group("voitures_joueur")
 	var forme := CollisionShape3D.new()
 	var boite := BoxShape3D.new()
 	boite.size = Vector3(1.9, 1.1, 3.6)

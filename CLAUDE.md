@@ -128,6 +128,7 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
 
 - v0.29 : les maisons sont praticables sur la parcelle (`jeu/maisons/interieur_maison.gd` + `modeles_maisons.gd`), plus aucune téléportation ;
 - v0.30 : aéroport en ligne (`jeu/aeroport/`, `data/aeroport.gd`, `core/aviation.gd`), parachute (`jeu/joueur/chute.gd`), sauvegarde v15 ; l'aéroport est à l'est, hors zone PvP (`RAYON_MONDE` 640) ;
+- v0.31 : téléphone [A] et contrats entre joueurs (`ui/telephone/`, `core/telephone.gd`, `jeu/evenements/`, `serveur/src/telephone.js`) ; aucune marque ni parti réel : le « Collectif de blocage » et la « brigade anti-émeute » sont fictifs, drapeaux inventés ; les scènes tournent chez la cible, le serveur ne fait que relayer et limiter ; pas de changement de sauvegarde ;
   le tir y reste permis comme dehors. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
 - Fenêtres transparentes (v0.26) : `Construction.vitre` (verre `jeu/verre.gdshader` ; `plein = true` sur un mur plein :
   `verre_plein.gdshader` simule une pièce), `Construction.mur_perce` + `fenetre` pour percer un mur (la collision reste pleine).

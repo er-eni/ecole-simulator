@@ -30,6 +30,10 @@ signal course_message(message: Dictionary)
 signal pnj_mort(numero: int, ts: float, par: String)
 ## Un autre joueur m'a écrasé ou touché : je suis assommé (voir Protocole.lire_pvp_assomme).
 signal pvp_assomme(par: String, mode: String, duree_s: float)
+## Téléphone : un message reçu, un contrat qui me vise, la réponse du serveur à mon message ou contrat.
+signal sms_recu(de: String, texte: String)
+signal contrat_recu(type: String, de: String, duree_s: float)
+signal tel_reponse(ok: bool, genre: String, type: String, raison: String, a: String)
 ## Fin de ma protection (heure du serveur, en secondes) : invincible à l'arrivée et après un réveil, jusqu'à ce que j'attaque.
 var protege_fin_s: float = 0.0
 ## Le tableau des meilleurs temps d'un circuit a changé.
@@ -233,6 +237,20 @@ func envoyer_pvp(cible: String, mode: String) -> void:
 		Reseau.envoyer(Protocole.message_pvp_touche(cible, mode))
 
 
+## Téléphone : renvoie faux si je ne suis pas connecté (rien n'est envoyé, rien ne doit être payé).
+func envoyer_sms(a: String, texte: String) -> bool:
+	return etat == Etat.CONNECTE and Reseau.envoyer(Protocole.message_sms(a, texte))
+
+
+func envoyer_contrat(cible: String, type: String) -> bool:
+	return etat == Etat.CONNECTE and Reseau.envoyer(Protocole.message_contrat(cible, type))
+
+
+func envoyer_contrat_fin(type: String) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_contrat_fin(type))
+
+
 func envoyer_record(circuit: String, temps: float) -> void:
 	if en_ligne_actif() and etat == Etat.CONNECTE:
 		Reseau.envoyer(Protocole.message_record(circuit, temps))
@@ -341,6 +359,18 @@ func _sur_message(m: Dictionary) -> void:
 			if not coup.is_empty():
 				protege_fin_s = heure_serveur_s() + float(coup["protege_s"])
 				pvp_assomme.emit(str(coup["par"]), str(coup["mode"]), float(coup["duree_s"]))
+		"sms":
+			var sms := Protocole.lire_sms(m)
+			if not sms.is_empty():
+				sms_recu.emit(str(sms["de"]), str(sms["texte"]))
+		"contrat":
+			var contrat := Protocole.lire_contrat(m)
+			if not contrat.is_empty():
+				contrat_recu.emit(str(contrat["type"]), str(contrat["de"]), float(contrat["duree_s"]))
+		"tel_ok", "tel_refus":
+			var tel := Protocole.lire_tel(m)
+			if not tel.is_empty():
+				tel_reponse.emit(str(m.get("t")) == "tel_ok", str(tel["genre"]), str(tel["type"]), str(tel["raison"]), str(tel["a"]))
 		"pvp_protege":
 			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
 		"maisons_etat":

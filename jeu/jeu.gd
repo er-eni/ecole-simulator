@@ -44,6 +44,14 @@ func _ready() -> void:
 	var mini := MiniCarte.new()
 	mini.joueur = joueur
 	add_child(mini)
+	# Téléphone [A] et contrats reçus : en solo seuls les essais locaux (capture) les utilisent, les messages restent en ligne.
+	var contrats := ContratsRecus.new()
+	contrats.joueur = joueur
+	add_child(contrats)
+	var telephone := TelephoneUI.new()
+	telephone.joueur = joueur
+	telephone.contrats = contrats
+	add_child(telephone)
 	var tablette := Tablette.new()
 	tablette.joueur = joueur
 	add_child(tablette)
