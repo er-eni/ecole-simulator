@@ -1,11 +1,22 @@
 class_name Deblocages
 extends RefCounted
 ## Découverte progressive : le jeu ne propose une nouveauté qu'une fois la précédente comprise.
-## Les conditions reposent sur les statistiques de la partie (communes à toutes les villes).
+## Les conditions reposent sur les statistiques de la partie (communes à toutes les villes), comptées depuis la
+## dernière renaissance.
+
+## Statistiques remises « à zéro » pour la découverte à chaque renaissance.
+const PAR_VIE: Array[String] = ["eleves_accueillis", "conforts_achetes", "eleves_diplomes", "employes_embauches",
+	"agents_embauches", "salles_debloquees", "profs_embauches"]
 
 
 static func _stat(stats: Dictionary, cle: String) -> float:
-	return float(stats.get(cle, 0.0))
+	return float(stats.get(cle, 0.0)) - float(stats.get("vie_" + cle, 0.0))
+
+
+## Nouvelle vie : on retient où en étaient les compteurs (les totaux, eux, ne sont pas effacés).
+static func nouvelle_vie(stats: Dictionary) -> void:
+	for cle: String in PAR_VIE:
+		stats["vie_" + cle] = float(stats.get(cle, 0.0))
 
 
 ## Onglet « Améliorations » : dès le premier élève.

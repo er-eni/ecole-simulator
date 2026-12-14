@@ -1,7 +1,8 @@
 class_name ParcelleDistante
 extends RefCounted
 ## Le décor d'une parcelle qui n'est pas la mienne : pelouse, route, façade de l'école de son propriétaire
-## (taille et couleurs selon son niveau) et panneau « Parcelle de … ». Décor seulement : rien d'interactif.
+## (taille et couleurs selon son niveau) et panneau « Parcelle de … ». Vue de loin, l'école n'est qu'une façade
+## fermée (la « silhouette ») ; VisitesEcoles la remplace par la vraie école quand on s'approche à pied.
 
 ## Emplacement du panneau dans une parcelle (devant l'école, côté route) : le même chez moi et chez les autres.
 const PLACE_PANNEAU := Vector3(-5.0, 0.0, 11.8)
@@ -14,15 +15,31 @@ static func construire(parent: Node3D, parcelle: int, entree: Dictionary) -> Nod
 	racine.position = MondeJeu.place_parcelle(parcelle)
 	racine.rotation.y = MondeJeu.lacet_parcelle(parcelle)
 	parent.add_child(racine)
-	_sol(racine)
+	var silhouette := Node3D.new()
+	silhouette.name = "Silhouette"
+	racine.add_child(silhouette)
+	_sol(silhouette)
 	if not entree.is_empty():
-		_ecole(racine, str(entree.get("ecole", "")))
+		_ecole(silhouette, str(entree.get("ecole", "")))
 	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
-	FusionDecor.fusionner(racine)
-	panneau(racine, entree)
-	if not entree.is_empty() and str(entree.get("nom", "")) != Compte.nom:
-		VisiteEcole.poser_porte(racine, parcelle, str(entree.get("ecole", "nantes")) if DonneesEcoles.ECOLES.has(str(entree.get("ecole", ""))) else "nantes")
+	FusionDecor.fusionner(silhouette)
+	panneau(racine, entree).name = "Panneau"
 	return racine
+
+
+## Montre ou retire la façade fermée (avec ses murs pleins).
+static func montrer_silhouette(racine: Node3D, visible: bool) -> void:
+	var silhouette := racine.get_node("Silhouette") as Node3D
+	silhouette.visible = visible
+	silhouette.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED
+
+
+## Le propriétaire est arrivé ou parti : seul le panneau change.
+static func changer_panneau(racine: Node3D, entree: Dictionary) -> void:
+	var ancien := racine.get_node_or_null("Panneau")
+	if ancien != null:
+		ancien.free()
+	panneau(racine, entree).name = "Panneau"
 
 
 static func _sol(racine: Node3D) -> void:

@@ -35,7 +35,7 @@
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong", heure}
 //   Les messages inscription, connexion et reprise portent v : la version du jeu. Une autre version que celle du serveur
 //   reçoit {t:"deconnecte", raison:"version"} puis la connexion est fermée (le jeu propose de recharger la page).
-//   {t:"visite", p}   -> {t:"visite_ecole", p, nom, ecole, eleves, salles, postes}   (visiter l'école d'une parcelle occupée)
+//   {t:"visite", p}   -> {t:"visite_ecole", p, nom, ecole, theme, etat}   (visiter l'école d'une parcelle occupée)
 //   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v], ...]}   10 fois par seconde tant que quelqu'un bouge
 

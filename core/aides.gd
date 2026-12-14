@@ -4,7 +4,7 @@ extends RefCounted
 ## Textes : fiche.<id>.titre / fiche.<id>.texte. Logique pure.
 
 ## Dans l'ordre de découverte.
-const ORDRE: Array[String] = ["rush", "pauses", "cartes", "dore", "bureau", "casino", "quartier", "fastfood", "salon"]
+const ORDRE: Array[String] = ["rush", "pauses", "cartes", "dore", "bureau", "casino", "quartier", "fastfood", "salon", "salon_etudiant"]
 
 var vues: Array[String] = []
 var actives: bool = true

@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	direction.y = 0.0
 	direction = direction.normalized() * minf(entree.length(), 1.0)
 	var vitesse := Equilibrage.JOUEUR_VITESSE_COURSE if courir else Equilibrage.JOUEUR_VITESSE_MARCHE
-	vitesse *= EtatJeu.mobilite.facteur_vitesse() * EtatJeu.pauses.facteur_vitesse() * EtatJeu.boulangerie.facteur_vitesse() * (1.0 + EtatJeu.cartes.bonus("vitesse"))
+	vitesse *= EtatJeu.mobilite.facteur_vitesse() * EtatJeu.pauses.facteur_vitesse() * EtatJeu.boulangerie.facteur_vitesse() * (1.0 + EtatJeu.cartes.bonus("vitesse") + EtatJeu.renaissance.bonus("vitesse"))
 	var facteur := 1.0 - exp(-Equilibrage.JOUEUR_ACCELERATION * delta * (1.0 if is_on_floor() else 0.3))
 	velocity.x = lerpf(velocity.x, direction.x * vitesse, facteur)
 	velocity.z = lerpf(velocity.z, direction.z * vitesse, facteur)

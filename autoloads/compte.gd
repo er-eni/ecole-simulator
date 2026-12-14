@@ -36,7 +36,7 @@ var protege_fin_s: float = 0.0
 signal records_changes(circuit: String)
 ## Les parcelles de maison ont changé (achat, début ou fin de chantier d'un joueur).
 signal maisons_changees
-## Réponse à une demande de visite : {p, nom, ecole, eleves, salles, postes}.
+## Réponse à une demande de visite : {p, nom, ecole, theme, etat} (voir Protocole.lire_visite).
 signal visite_recue(visite: Dictionary)
 ## Réponse du serveur à un achat ou un chantier : {"t": "maison_ok", ...} ou {"t": "maison_erreur", "code"}.
 signal maison_message(message: Dictionary)
@@ -315,9 +315,7 @@ func _sur_message(m: Dictionary) -> void:
 			parcelles = Protocole.lire_parcelles(m)
 			parcelles_changees.emit()
 		"visite_ecole":
-			visite_recue.emit({"p": int(m.get("p", -1)), "nom": str(m.get("nom", "")), "ecole": str(m.get("ecole", "nantes")),
-				"eleves": clampi(int(m.get("eleves", 0)), 0, 200), "salles": clampi(int(m.get("salles", 1)), 0, 20),
-				"postes": clampi(int(m.get("postes", 0)), 0, 200)})
+			visite_recue.emit(Protocole.lire_visite(m))
 		"joueurs":
 			joueurs_recus.emit(Protocole.lire_joueurs(m))
 		"ordre":

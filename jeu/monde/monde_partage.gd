@@ -9,6 +9,7 @@ var joueur: Joueur
 var ecole: Node3D
 
 var _parcelles: Dictionary = {}      # numéro de parcelle -> {noeud: Node3D, entree: Dictionary}
+var _visites: VisitesEcoles
 var _panneau_moi: Node3D
 var _entree_moi: Dictionary = {}
 var _distants: Dictionary = {}       # nom -> {racine, perso, voiture, id_voiture, cible, cap, nom_affiche}
@@ -27,18 +28,21 @@ var _dernier_coup: Dictionary = {}   # nom -> instant (ms) du dernier coup de vo
 func _ready() -> void:
 	add_to_group("monde_partage")
 	Compte.pvp_assomme.connect(_sur_assomme)
-	Compte.parcelles_changees.connect(_actualiser_parcelles)
+	Compte.parcelles_changees.connect(actualiser_parcelles)
 	Compte.joueurs_recus.connect(_sur_joueurs)
 	Reseau.etat_change.connect(_sur_etat_reseau)
 	_construire_interface()
-	_actualiser_parcelles()
+	actualiser_parcelles()
+	_visites = VisitesEcoles.new()
+	_visites.monde = self
+	add_child(_visites)
 
 
 func _exit_tree() -> void:
 	if Compte.pvp_assomme.is_connected(_sur_assomme):
 		Compte.pvp_assomme.disconnect(_sur_assomme)
-	if Compte.parcelles_changees.is_connected(_actualiser_parcelles):
-		Compte.parcelles_changees.disconnect(_actualiser_parcelles)
+	if Compte.parcelles_changees.is_connected(actualiser_parcelles):
+		Compte.parcelles_changees.disconnect(actualiser_parcelles)
 	if Compte.joueurs_recus.is_connected(_sur_joueurs):
 		Compte.joueurs_recus.disconnect(_sur_joueurs)
 	if Reseau.etat_change.is_connected(_sur_etat_reseau):
@@ -87,7 +91,7 @@ func _entree(parcelle: int) -> Dictionary:
 
 
 ## Reconstruit les parcelles dont le panneau a changé (propriétaire, école, présence) et le texte « En ligne ».
-func _actualiser_parcelles() -> void:
+func actualiser_parcelles() -> void:
 	for p in DonneesReseau.NB_PARCELLES:
 		var entree := _entree(p)
 		if p == MondeJeu.ma_parcelle:
@@ -98,12 +102,41 @@ func _actualiser_parcelles() -> void:
 				_panneau_moi = ParcelleDistante.panneau(self, entree)
 			continue
 		var existante: Dictionary = _parcelles.get(p, {})
-		if not existante.is_empty() and existante["entree"] == entree:
-			continue
 		if not existante.is_empty():
+			var avant: Dictionary = existante["entree"]
+			if avant == entree:
+				continue
+			var meme_ecole: bool = avant.get("nom") == entree.get("nom") and avant.get("ecole") == entree.get("ecole")
+			# Même école, ou je suis en train de la visiter : on ne reconstruit pas les murs autour de moi.
+			if meme_ecole or (_visites != null and _visites.parcelle_chargee() == p):
+				ParcelleDistante.changer_panneau(existante["noeud"], entree)
+				if meme_ecole:
+					existante["entree"] = entree
+				continue
 			(existante["noeud"] as Node3D).queue_free()
 		_parcelles[p] = {"noeud": ParcelleDistante.construire(self, p, entree), "entree": entree}
 	_actualiser_liste()
+
+
+## Le décor de la parcelle n° p (null pour la mienne).
+func noeud_parcelle(p: int) -> Node3D:
+	var d: Dictionary = _parcelles.get(p, {})
+	return null if d.is_empty() else d["noeud"] as Node3D
+
+
+## L'école d'un autre joueur la plus proche de ce point, à moins de portee mètres, ou -1.
+func parcelle_occupee_proche(point: Vector3, portee: float) -> int:
+	var meilleure := -1
+	for p: int in _parcelles:
+		var d: Dictionary = _parcelles[p]
+		var nom := str((d["entree"] as Dictionary).get("nom", ""))
+		if nom == "" or nom == Compte.nom:
+			continue
+		var distance := point.distance_to((d["noeud"] as Node3D).global_position)
+		if distance < portee:
+			portee = distance
+			meilleure = p
+	return meilleure
 
 
 func _actualiser_liste() -> void:
@@ -208,9 +241,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _retour_parcelle() -> void:
 	if joueur == null or not joueur.controles_actifs or _conduit():
 		return
-	# Depuis une maison ou une visite, on en sort d'abord (sinon le jeu nous croirait toujours dedans).
+	# Depuis une maison, on en sort d'abord (sinon le jeu nous croirait toujours dedans).
 	EntreeMaison.sortir(joueur)
-	VisiteEcole.sortir(joueur)
 	var apparition := ecole.get_node_or_null("PointApparition") as Node3D
 	if apparition != null:
 		joueur.global_transform = apparition.global_transform

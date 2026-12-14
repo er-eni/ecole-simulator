@@ -280,9 +280,16 @@ test("visite d'une école : élèves, salles et places lus dans la sauvegarde", 
     version: 13,
     etat: {
       ecole_actuelle: "rennes",
-      ecoles: { rennes: { eleves: [{ id: 1 }, { id: 2 }, { id: 3 }], salles_debloquees: [true, true, false], postes_installes: [true, true, false, true] } },
+      ecoles: { rennes: { eleves: [{ id: 1, poste: 0, xp: 5 }], salles_debloquees: [true, true, false], postes_installes: [true, true, false, "oui"], confort: ["plantes", 4], profs: 1, argent_secret: 999 } },
+      perso: { theme: "bois" },
+      argent: 123456,
     },
   });
   const v = await service.visiteEcole(compte.parcelle);
-  assert.deepEqual({ ecole: v.ecole, eleves: v.eleves, salles: v.salles, postes: v.postes, nom: v.nom }, { ecole: "rennes", eleves: 3, salles: 2, postes: 3, nom: "Alice" });
+  assert.deepEqual({ ecole: v.ecole, nom: v.nom, theme: v.theme }, { ecole: "rennes", nom: "Alice", theme: "bois" });
+  assert.deepEqual(v.etat.eleves, [{ id: 1, poste: 0, xp: 5 }]);
+  assert.deepEqual(v.etat.postes_installes, [true, true, false, false]);
+  assert.deepEqual(v.etat.confort, ["plantes"]);
+  // Rien de personnel ni d'inattendu ne sort de la sauvegarde.
+  assert.ok(!JSON.stringify(v).includes("123456") && !("argent_secret" in v.etat));
 });

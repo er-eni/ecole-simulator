@@ -1,15 +1,15 @@
 class_name ProfilJoueur
 extends RefCounted
 ## Améliorations du personnage (communes à toutes les villes). Logique pure.
-## « cartons » : nombre de cartons portés à la fois ; « mains » : vitesse des actions maintenues.
+## « cartons » : nombre de cartons portés à la fois ; « mains » : vitesse des actions maintenues ; « prime » : livraisons rapides.
 
 signal change
 
-const TYPES: Array[String] = ["cartons", "mains"]
+const TYPES: Array[String] = ["cartons", "mains", "prime"]
 
 var portefeuille: Portefeuille
 var stats: Dictionary
-var niveaux: Dictionary = {"cartons": 0, "mains": 0}
+var niveaux: Dictionary = {"cartons": 0, "mains": 0, "prime": 0}
 
 
 func _init(p_portefeuille: Portefeuille, p_stats: Dictionary = {}) -> void:
@@ -49,8 +49,18 @@ func facteur_maintien() -> float:
 	return Equilibrage.MAINTIEN_FACTEURS[niveau("mains")]
 
 
+## Divise le délai des livraisons (et la durée du camion).
+func vitesse_livraison() -> float:
+	return Equilibrage.PRIME_VITESSE if niveau("prime") > 0 else 1.0
+
+
 func _prix(type: String) -> Array[float]:
-	return Equilibrage.CARTONS_PRIX if type == "cartons" else Equilibrage.MAINTIEN_PRIX
+	match type:
+		"cartons":
+			return Equilibrage.CARTONS_PRIX
+		"prime":
+			return Equilibrage.PRIME_PRIX
+	return Equilibrage.MAINTIEN_PRIX
 
 
 func vers_dictionnaire() -> Dictionary:

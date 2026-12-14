@@ -123,9 +123,15 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Le dossier `user://` est partagé entre l'éditeur et l'exe : les tests n'écrivent que dans
   `user://tests_sauvegarde` (jamais dans les vrais emplacements).
 
-- v0.26 : intérieurs de maison (`jeu/maisons/interieur_maison.gd`, `entree_maison.gd`) et visites d'école
-  (`jeu/monde/visite_ecole.gd`) sont construits à (4000,0,4000) / (6000,0,6000), très loin du monde : le tir y est
-  refusé par `Balistique.dans_l_ecole`. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
+- v0.26 : intérieurs de maison (`jeu/maisons/interieur_maison.gd`, `entree_maison.gd`) construits à (4000,0,4000), très loin
+  du monde : le tir y est refusé par `Balistique.dans_l_ecole`. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
 - Fenêtres transparentes (v0.26) : `Construction.vitre` (verre `jeu/verre.gdshader` ; `plein = true` sur un mur plein :
   `verre_plein.gdshader` simule une pièce), `Construction.mur_perce` + `fenetre` pour percer un mur (la collision reste pleine).
   Les reflets suivent l'heure (`CycleJour` -> `Construction.eclairer_verres`). Ne plus poser de vitre opaque.
+- Visites (v0.27) : `VisitesEcoles` (jeu/monde) remplace à l'approche la façade d'une parcelle (`ParcelleDistante`, nœud
+  « Silhouette ») par `EcoleVisitee`, qui hérite de `ecole_nantes.gd`. **`PlanNantes` est global** : après avoir construit une
+  autre école, rétablir le sien. Dans `ecole_nantes.gd`, placer en repère local (`Personnage.creer(..., self)`, `position`) :
+  la même école doit pouvoir être tournée. Une donnée visible de plus : l'ajouter à `etatVisible` (serveur/src/service.js).
+- Renaissance (v0.27) : `cartes` est gardé ; les conditions de `Deblocages` comptent depuis la dernière renaissance ;
+  niveaux de boosts bornés par `des` / `par` (data/renaissance.gd). Tout nouveau bonus permanent doit apparaître dans
+  `BilanBoosts` (onglet « Mes boosts »).

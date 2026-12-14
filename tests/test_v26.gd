@@ -6,17 +6,15 @@ func avant_chaque() -> void:
 	EtatJeu.demarrer_partie_temporaire()
 
 
-func test_renaissance_remet_les_cartes_a_zero() -> void:
+func test_renaissance_garde_les_cartes() -> void:
 	EtatJeu.portefeuille.total_gagne = 1.0e12
 	EtatJeu.statistiques["eleves_diplomes"] = 30.0
 	EtatJeu.cartes.possedees["tarifs"] = 2
 	EtatJeu.cartes.choisies = 3
 	verifier(EtatJeu.renaitre() > 0, "renaissance")
-	verifier(EtatJeu.cartes.possedees.is_empty(), "cartes perdues")
-	verifier(not EtatJeu.cartes.en_attente(), "pas de rattrapage immédiat des cartes")
-	verifier_egal(EtatJeu.cartes.diplomes(), 0)
-	EtatJeu.statistiques["eleves_diplomes"] = float(EtatJeu.statistiques["eleves_diplomes"]) + 4.0
-	verifier(EtatJeu.cartes.en_attente(), "nouvelle carte après 4 diplômés")
+	verifier_egal(int(EtatJeu.cartes.possedees.get("tarifs", 0)), 2, "cartes gardées")
+	verifier_egal(EtatJeu.cartes.choisies, 3, "le seuil de la prochaine carte aussi")
+	verifier(EtatJeu.cartes.bonus("frais") > 0.0, "leur bonus reste actif")
 
 
 func test_prix_de_montee_couvrent_toutes_les_villes() -> void:
@@ -57,13 +55,16 @@ func test_secretaire_formee_accueille_plus_vite() -> void:
 func test_points_de_renaissance() -> void:
 	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL - 1.0), 0)
 	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL), 1)
-	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL * 16.0), 4)
+	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL * 27.0), 3)
+	verifier_egal(Renaissance.points_pour(1.0e15), Equilibrage.RENAISSANCE_POINTS_MAX, "plafonné")
+	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL, 1), 0, "il faut gagner plus la 2e fois")
+	verifier_egal(Renaissance.points_pour(Equilibrage.RENAISSANCE_SEUIL * 2.0, 1), 1)
 
 
 func test_boosts_et_serialisation() -> void:
 	var r := Renaissance.new()
 	verifier_egal(r.renaitre(10.0), 0, "pas assez gagné")
-	verifier_egal(r.renaitre(Equilibrage.RENAISSANCE_SEUIL * 9.0), 3)
+	verifier_egal(r.renaitre(Equilibrage.RENAISSANCE_SEUIL * 27.0), 3)
 	verifier(r.acheter("frais"), "boost à 1 point")
 	verifier(r.acheter("frais"), "2e niveau à 1 point")
 	verifier(not r.acheter("frais"), "plus de points")
@@ -83,7 +84,7 @@ func test_renaissance_remet_a_zero_et_garde_les_acquis() -> void:
 	verifier_egal(EtatJeu.renaitre(), 0, "rien à gagner au départ")
 	EtatJeu.garage.voitures.append("tacot")
 	EtatJeu.portefeuille.argent = 123456.0
-	EtatJeu.portefeuille.total_gagne = Equilibrage.RENAISSANCE_SEUIL * 4.0
+	EtatJeu.portefeuille.total_gagne = Equilibrage.RENAISSANCE_SEUIL * 8.0
 	EtatJeu.ecole_actuelle = "niort"
 	var gain := EtatJeu.renaitre()
 	verifier_egal(gain, 2)
@@ -93,8 +94,10 @@ func test_renaissance_remet_a_zero_et_garde_les_acquis() -> void:
 	verifier_egal(EtatJeu.renaissance.points, 2)
 	verifier(EtatJeu.renaissance.multiplicateur() > 1.0, "bonus permanent")
 	EtatJeu.renaissance.points = 10
-	EtatJeu.renaissance.acheter("secretaire")
-	EtatJeu.portefeuille.total_gagne = Equilibrage.RENAISSANCE_SEUIL
+	verifier(not EtatJeu.renaissance.acheter("secretaire"), "fermée avant la 2e renaissance")
+	EtatJeu.renaissance.nombre = 2
+	verifier(EtatJeu.renaissance.acheter("secretaire"))
+	EtatJeu.portefeuille.total_gagne = Renaissance.seuil(2)
 	EtatJeu.renaitre()
 	verifier(EtatJeu.ecoles["nantes"].a_employe("secretaire"), "secrétaire fidèle")
 

@@ -39,6 +39,15 @@ static func message_reprise(jeton: String) -> Dictionary:
 
 
 ## Demande de visite de l'école de la parcelle p (réponse : visite_ecole).
+## Réponse « visite_ecole » du serveur : seuls les types attendus passent (les valeurs sont ensuite vérifiées
+## par ModeleEcole.depuis_dictionnaire).
+static func lire_visite(m: Dictionary) -> Dictionary:
+	var etat: Variant = m.get("etat")
+	var p: Variant = m.get("p")
+	return {"p": int(p) if p is int or p is float else -1, "nom": str(m.get("nom", "")), "ecole": str(m.get("ecole", "nantes")),
+		"theme": str(m.get("theme", "classique")), "etat": etat if etat is Dictionary else {}}
+
+
 static func message_visite(p: int) -> Dictionary:
 	return {"t": "visite", "p": p}
 

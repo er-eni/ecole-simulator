@@ -46,6 +46,9 @@ var multiplicateur_externe: float = 1.0
 var cartes: Cartes
 var rush: Rush
 var boulangerie: Boulangerie
+## Améliorations du personnage et boosts de renaissance (absents dans les tests isolés).
+var profil: ProfilJoueur
+var renaissance: Renaissance
 ## Après une boîte de gâteaux, les profs se tiennent tranquilles un moment.
 var calme_profs_s: float = 0.0
 ## Prospect doré : temps avant le suivant, et temps restant tant qu'il est là (non sauvegardés).
@@ -175,9 +178,16 @@ func prix_confort(c: String) -> float:
 	return prix_local(float(Equilibrage.CONFORT[c]["prix"]))
 
 
-## Somme des bonus de cartes pour un effet.
+## Somme des bonus de cartes et de renaissance pour un effet.
 func bonus(effet: String) -> float:
-	return cartes.bonus(effet) if cartes != null else 0.0
+	var total := cartes.bonus(effet) if cartes != null else 0.0
+	if renaissance != null:
+		total += renaissance.bonus(effet)
+	return total
+
+
+func delai_livraison() -> float:
+	return Equilibrage.LIVRAISON_DELAI_S / (profil.vitesse_livraison() if profil != null else 1.0)
 
 
 func poste_occupe(poste: int) -> bool:
@@ -412,7 +422,7 @@ func commander_poste() -> bool:
 		return false
 	postes_commandes += 1
 	_stat("postes_commandes")
-	livraisons.append(Equilibrage.LIVRAISON_DELAI_S)
+	livraisons.append(delai_livraison())
 	return true
 
 

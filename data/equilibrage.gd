@@ -135,8 +135,10 @@ const INSPECTION_REPUTATION: float = 6.0
 const INSPECTION_ELEVES_MIN: int = 2
 
 # --- Renaissances (prestige) ---
-## Revenus cumulés (€) de la vie en cours pour gagner un 1er point ; les suivants suivent une racine carrée.
+## Revenus cumulés (€) de la vie en cours pour un 1er point à la 1re renaissance (x2 à la 2e, x3 à la 3e…) ; les
+## points suivants suivent une racine cubique, avec un plafond par renaissance.
 const RENAISSANCE_SEUIL: float = 2000000.0
+const RENAISSANCE_POINTS_MAX: int = 6
 ## Bonus de revenus par point de renaissance gagné (dépensé ou non).
 const RENAISSANCE_BONUS_PAR_POINT: float = 0.02
 
@@ -172,6 +174,9 @@ const CARTONS_PRIX: Array[float] = [120.0, 700.0, 3500.0]
 ## Durée des actions « maintenir E » : multiplicateur selon le niveau (lent au début).
 const MAINTIEN_FACTEURS: Array[float] = [1.8, 1.4, 1.0, 0.75, 0.5]
 const MAINTIEN_PRIX: Array[float] = [80.0, 300.0, 1200.0, 5000.0]
+## Abonnement « Amazon Prime » (un seul niveau, gardé à la renaissance) : les commandes arrivent PRIME_VITESSE fois plus vite.
+const PRIME_PRIX: Array[float] = [3000.0]
+const PRIME_VITESSE: float = 2.0
 
 # --- Post LinkedIn (ordinateur du bureau, à partir de la 2e ville) ---
 const LINKEDIN_PROSPECTS: int = 6

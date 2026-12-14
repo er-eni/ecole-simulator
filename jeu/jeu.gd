@@ -13,9 +13,8 @@ var guide: Guide
 
 
 func _ready() -> void:
-	# Les intérieurs de maison et les visites gardent leur état dans des variables statiques : à remettre à zéro.
+	# Les intérieurs de maison gardent leur état dans des variables statiques : à remettre à zéro.
 	EntreeMaison.oublier()
-	VisiteEcole.oublier()
 	# Lancement direct de la scène (F6 dans l'éditeur) : partie temporaire non sauvegardée.
 	if not EtatJeu.partie_en_cours:
 		EtatJeu.demarrer_partie_temporaire()

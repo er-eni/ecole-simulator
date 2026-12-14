@@ -7,6 +7,9 @@ extends CharacterBody3D
 signal bout_de_route(sens: int)
 signal descendu
 
+## La voiture conduite en ce moment (route, piste ou examen), pour la mini-carte.
+static var conduite: Voiture
+
 var id: String = "tacot"
 var en_conduite: bool = false
 var vitesse: float = 0.0
@@ -107,6 +110,7 @@ func vitesse_max() -> float:
 
 func demarrer_conduite() -> void:
 	en_conduite = true
+	conduite = self
 	_ignorer_interaction = true   # la touche qui a ouvert la portière ne doit pas la refermer
 	zone.actif = false
 	_placer_camera(1.0)
@@ -115,9 +119,21 @@ func demarrer_conduite() -> void:
 
 func arreter_conduite() -> void:
 	en_conduite = false
+	if conduite == self:
+		conduite = null
 	vitesse = 0.0
 	zone.actif = true
 	descendu.emit()
+
+
+func _exit_tree() -> void:
+	if conduite == self:
+		conduite = null
+
+
+## La voiture conduite, ou null.
+static func en_cours() -> Voiture:
+	return conduite if is_instance_valid(conduite) and conduite.en_conduite else null
 
 
 func _physics_process(delta: float) -> void:

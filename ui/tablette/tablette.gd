@@ -51,12 +51,12 @@ func _ready() -> void:
 	var zone_pages := MarginContainer.new()
 	zone_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(zone_pages)
-	for cle: String in ["tablette.onglet_achats", "tablette.onglet_ameliorations", "tablette.onglet_personnel", "tablette.onglet_ecole", "tablette.onglet_aide"]:
+	for cle: String in ["tablette.onglet_achats", "tablette.onglet_ameliorations", "tablette.onglet_personnel", "tablette.onglet_ecole", "tablette.onglet_boosts", "tablette.onglet_aide"]:
 		var b := Button.new()
 		b.text = Textes.t(cle)
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(220, 58)
+		b.custom_minimum_size = Vector2(175, 58)
 		var index := _onglets.size()
 		b.pressed.connect(func() -> void: _afficher_onglet(index))
 		barre_onglets.add_child(b)
@@ -81,7 +81,8 @@ func _ready() -> void:
 	_construire_portes_ouvertes(_pages[3])
 	_construire_decor(_pages[3])
 	_construire_renaissance(_pages[3])
-	_construire_aide(_pages[4])
+	_construire_boosts(_pages[4])
+	_construire_aide(_pages[5])
 	_afficher_onglet(0)
 	visible = false
 
@@ -209,6 +210,8 @@ func _construire_personnage(page: VBoxContainer) -> void:
 			var prix := pj.prix(t)
 			var valeur := pj.capacite_cartons() if t == "cartons" \
 				else int(round((Equilibrage.MAINTIEN_FACTEURS[0] / pj.facteur_maintien() - 1.0) * 100.0))
+			if t == "prime":
+				valeur = int(round(EtatJeu.ecole().delai_livraison()))
 			(l["etat"] as Label).text = Textes.t("perso.%s_etat" % t, {"valeur": valeur})
 			b.text = Textes.t("amelioration.max") if prix < 0.0 else Textes.t("amelioration.ameliorer", {"prix": FormatNombres.argent(prix)})
 			b.disabled = prix < 0.0 or not EtatJeu.portefeuille.peut_payer(prix))
@@ -446,7 +449,7 @@ func _construire_renaissance(page: VBoxContainer) -> void:
 			"nombre": EtatJeu.renaissance.nombre, "bonus": int(roundf((EtatJeu.renaissance.multiplicateur() - 1.0) * 100.0))})
 		b.disabled = points < 1
 		if points < 1:
-			b.text = Textes.t("renaissance.rien", {"seuil": FormatNombres.argent(Equilibrage.RENAISSANCE_SEUIL)})
+			b.text = Textes.t("renaissance.rien", {"seuil": FormatNombres.argent(Renaissance.seuil(EtatJeu.renaissance.nombre))})
 		elif etat["confirme"]:
 			b.text = Textes.t("renaissance.confirmer")
 		else:
@@ -460,13 +463,46 @@ func _construire_renaissance(page: VBoxContainer) -> void:
 				_succes(lb["bouton"], Textes.t("renaissance.%s.nom" % boost)))
 		_maj.append(func() -> void:
 			var r := EtatJeu.renaissance
-			_montrer(lb, r.nombre > 0)
+			# Visibles dès qu'on peut renaître, pour savoir ce qu'on y gagnera.
+			_montrer(lb, r.nombre > 0 or EtatJeu.points_renaissance() > 0)
 			var prix := r.prix(boost)
+			var ferme := prix >= 0 and r.niveau(boost) >= r.niveau_ouvert(boost)
 			(lb["etat"] as Label).text = Textes.t("renaissance.niveau", {"niveau": r.niveau(boost),
 				"max": int(DonneesRenaissance.BOOSTS[boost]["niveau_max"])})
 			var b: Button = lb["bouton"]
-			b.text = Textes.t("amelioration.max") if prix < 0 else Textes.t("renaissance.acheter", {"prix": prix})
-			b.disabled = prix < 0 or prix > r.points)
+			if prix < 0:
+				b.text = Textes.t("amelioration.max")
+			elif ferme:
+				b.text = Textes.t("renaissance.verrou", {"numero": r.renaissance_requise(boost)})
+			else:
+				b.text = Textes.t("renaissance.acheter", {"prix": prix})
+			b.disabled = prix < 0 or ferme or prix > r.points)
+
+
+## Tous les bonus en cours, rangés par origine.
+func _construire_boosts(page: VBoxContainer) -> void:
+	var total := StyleJeu.label("", 34, Palette.ARGENT, true)
+	page.add_child(total)
+	var liste := VBoxContainer.new()
+	liste.add_theme_constant_override("separation", 8)
+	page.add_child(liste)
+	var etat := {"signature": "?"}
+	_maj.append(func() -> void:
+		total.text = Textes.t("boosts.total", {"facteur": "%.2f" % BilanBoosts.revenus_permanents()})
+		var sections := BilanBoosts.sections()
+		var signature := str(sections)
+		if signature == etat["signature"]:
+			return
+		etat["signature"] = signature
+		for enfant in liste.get_children():
+			liste.remove_child(enfant)
+			enfant.queue_free()
+		for s: Dictionary in sections:
+			liste.add_child(StyleJeu.label(str(s["titre"]), 30, Palette.ACCENT, true))
+			for texte: String in s["lignes"]:
+				var l := StyleJeu.label(texte, 24, Palette.TEXTE)
+				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				liste.add_child(l))
 
 
 ## Collection de cartes et fiches déjà découvertes (reconstruites quand elles changent).

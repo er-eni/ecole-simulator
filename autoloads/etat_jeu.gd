@@ -90,6 +90,8 @@ func reinitialiser() -> void:
 		m.cartes = cartes
 		m.rush = rush
 		m.boulangerie = boulangerie
+		m.profil = profil
+		m.renaissance = renaissance
 		ecoles[id_ecole] = m
 	source_chargement = ""
 	partie_reinitialisee.emit()
@@ -135,25 +137,31 @@ func monter_de_niveau() -> String:
 
 ## Points que rapporterait une renaissance maintenant.
 func points_renaissance() -> int:
-	return Renaissance.points_pour(portefeuille.total_gagne)
+	return Renaissance.points_pour(portefeuille.total_gagne, renaissance.nombre)
 
 
-## Renaissance : on repart de zéro mais on garde le garage, l'armurerie, le profil, le casino, les aides, les
-## statistiques et les points. Renvoie les points gagnés (0 = pas assez de revenus). Recharger ensuite la scène.
+## Renaissance : on repart de zéro mais on garde les cartes, le garage, l'armurerie, le profil, le casino, les aides,
+## les statistiques et les points. Renvoie les points gagnés (0 = pas assez de revenus). Recharger ensuite la scène.
 func renaitre() -> int:
 	var gain := renaissance.renaitre(portefeuille.total_gagne)
 	if gain <= 0:
 		return 0
 	var ancien := vers_dictionnaire()
 	var garde := {"statistiques": ancien["statistiques"]}
-	for cle: String in ["garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso"]:
+	for cle: String in ["cartes", "garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso"]:
 		garde[cle] = ancien[cle]
-	# Les cartes de promotion sont perdues (elles ne sont pas dans « garde ») et leur compteur repart de zéro.
-	garde["statistiques"]["cartes_base"] = float(ancien["statistiques"].get("eleves_diplomes", 0.0))
+	# Les menus et les agrandissements se redécouvrent petit à petit, comme au début.
+	Deblocages.nouvelle_vie(garde["statistiques"])
 	depuis_dictionnaire(garde)
 	portefeuille.argent = Equilibrage.ARGENT_DEPART + renaissance.argent_depart()
+	var depart := ecoles["nantes"] as ModeleEcole
 	if renaissance.secretaire_offerte():
-		(ecoles["nantes"] as ModeleEcole).employes["secretaire"] = {"niveau": 1, "minuteur": 1.0}
+		depart.employes["secretaire"] = {"niveau": 1, "minuteur": 1.0}
+	var offerts := renaissance.postes_offerts()
+	for i in depart.nb_postes_total():
+		if offerts > 0 and not depart.postes_installes[i]:
+			depart.postes_installes[i] = true
+			offerts -= 1
 	incrementer_stat("renaissances")
 	argent_change.emit(portefeuille.argent, 0.0)
 	return gain

@@ -105,17 +105,17 @@ func _placer() -> void:
 
 
 func _process(delta: float) -> void:
-	var cache := Tablette.ouverte or EntreeMaison.dedans or VisiteEcole.dedans or joueur == null or not is_instance_valid(joueur)
+	var cache := Tablette.ouverte or EntreeMaison.dedans or joueur == null or not is_instance_valid(joueur)
 	_cadre.visible = not cache
 	if cache:
 		_vue.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	# La caméra suit chaque image (fluide) ; seule l'image 3D est rafraîchie par à-coups.
 	var vue := VUE_GRANDE if _grande else VUE_PETITE
-	var cap := joueur.global_rotation.y
+	var cap := _cap_suivi()
 	_lacet = lerp_angle(_lacet, cap, clampf(delta * 6.0, 0.0, 1.0))
 	var arriere := Vector3(sin(_lacet), 0.0, cos(_lacet))
-	var cible := joueur.global_position + (-arriere) * (vue.y * 0.35)
+	var cible := _suivi().global_position + (-arriere) * (vue.y * 0.35)
 	_camera.fov = vue.z
 	_camera.global_position = cible + arriere * vue.y + Vector3.UP * vue.x
 	_camera.look_at(cible, Vector3.UP)
@@ -130,6 +130,18 @@ func _process(delta: float) -> void:
 		_depuis = 0.0
 		_vue.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_pastilles.queue_redraw()
+
+
+## Ce que la carte suit : ma voiture quand je conduis (mon personnage reste alors, désactivé, là où je suis monté).
+func _suivi() -> Node3D:
+	var v := Voiture.en_cours()
+	return v if v != null else joueur
+
+
+## Cap au sens du personnage (il regarde vers -Z, l'avant d'une voiture est vers +Z).
+func _cap_suivi() -> float:
+	var v := Voiture.en_cours()
+	return v.global_rotation.y + PI if v != null else joueur.global_rotation.y
 
 
 ## Pastille d'un point du monde (repère local), ou (-1,-1) s'il est hors du disque.
@@ -159,7 +171,7 @@ func _dessiner() -> void:
 					_pastilles.draw_circle(q2, 6.0, Color(0, 0, 0, 0.6))
 					_pastilles.draw_circle(q2, 4.5, Palette.ACCENT_2)
 	# Moi : triangle au centre de la vue, pointé vers le haut (la carte tourne avec le joueur)
-	var moi := _projeter(joueur.global_position + Vector3(0, 1.0, 0))
+	var moi := _projeter(_suivi().global_position + Vector3(0, 1.0, 0))
 	if moi.x < 0.0:
 		moi = c
 	_pastilles.draw_colored_polygon(PackedVector2Array([moi + Vector2(0, -11), moi + Vector2(-8, 8), moi + Vector2(8, 8)]), Color(0, 0, 0, 0.6))

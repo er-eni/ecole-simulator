@@ -7,10 +7,12 @@ extends RefCounted
 
 
 ## Construit tout le décor. Renvoie les lumières de chaque salle de classe (pour les éteindre si fermée).
-static func construire(racine: Node3D, ville: String = "nantes") -> Array:
+static func construire(racine: Node3D, ville: String = "nantes", avec_ciel: bool = true) -> Array:
 	_ville = ville
 	PlanNantes.configurer(DonneesEcoles.definition(ville)["salles"], bool(DonneesEcoles.definition(ville)["bureau"]))
-	_environnement(racine)
+	# Le ciel et le soleil sont ceux de mon école : on ne les recrée pas pour une école visitée.
+	if avec_ciel:
+		_environnement(racine)
 	_exterieur(racine)
 	var facade := Node3D.new()
 	facade.name = "Facade"

@@ -35,6 +35,24 @@ function memeTexte(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
+// Ne garde d'une école sauvegardée que ce qui se voit, en bornant chaque liste (la sauvegarde vient d'un client).
+function etatVisible(m) {
+  const liste = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+  const nombre = (v) => (Number.isFinite(v) ? v : 0);
+  const employes = {};
+  if (m?.employes?.secretaire) employes.secretaire = { niveau: nombre(m.employes.secretaire.niveau) };
+  return {
+    postes_installes: liste(m?.postes_installes, 200).map((v) => v === true),
+    salles_debloquees: liste(m?.salles_debloquees, 20).map((v) => v === true),
+    eleves: liste(m?.eleves, 200).map((e) => ({ id: nombre(e?.id), poste: nombre(e?.poste), xp: nombre(e?.xp) })),
+    sessions: liste(m?.sessions, 20).map(nombre),
+    confort: liste(m?.confort, 20).filter((v) => typeof v === "string").map((v) => v.slice(0, 32)),
+    niveau_cours: nombre(m?.niveau_cours),
+    profs: nombre(m?.profs),
+    agent_niveau: nombre(m?.agent_niveau),
+    employes,
+  };
+}
 export class Service {
   constructor(stockage, config, horloge = () => Date.now()) {
     this.stockage = stockage;
@@ -180,27 +198,26 @@ export class Service {
       .sort((a, b) => a.p - b.p);
   }
 
-  // Visite de l'école d'un autre joueur : ce qu'il faut pour la montrer (école, salles ouvertes, places, élèves).
-  // Lu dans sa dernière sauvegarde ; rien de personnel (ni argent ni statistiques).
+  // Visite de l'école d'un autre joueur : ce qu'il faut pour la montrer comme la sienne (salles, postes, élèves,
+  // personnel, décor). Lu dans sa dernière sauvegarde ; rien de personnel (ni argent ni statistiques).
   async visiteEcole(parcelle) {
     if (!Number.isInteger(parcelle) || parcelle < 0 || parcelle >= 10) throw new ErreurJeu("format");
     const comptes = await this.stockage.lister();
     const c = comptes.find((x) => x.parcelle === parcelle);
     if (!c) throw new ErreurJeu("parcelle_libre");
     const s = await this.lireSauvegarde(c.id);
+    const ecole = c.ecole ?? "nantes";
     const ecoles = s?.donnees?.etat?.ecoles;
-    const m = ecoles && typeof ecoles === "object" && c.ecole ? ecoles[c.ecole] : null;
-    const compter = (liste, f) => (Array.isArray(liste) ? liste.filter(f).length : 0);
+    const m = ecoles && typeof ecoles === "object" ? ecoles[ecole] : null;
+    const theme = s?.donnees?.etat?.perso?.theme;
     return {
       p: parcelle,
       nom: c.nom,
-      ecole: c.ecole ?? "nantes",
-      eleves: Math.min(Array.isArray(m?.eleves) ? m.eleves.length : 0, 200),
-      salles: compter(m?.salles_debloquees, (v) => v === true),
-      postes: compter(m?.postes_installes, (v) => v === true),
+      ecole,
+      theme: typeof theme === "string" ? theme.slice(0, 32) : "classique",
+      etat: etatVisible(m),
     };
   }
-
   async lireSauvegarde(idCompte) {
     const s = await this.stockage.lireSauvegarde(idCompte);
     if (!s) return null;

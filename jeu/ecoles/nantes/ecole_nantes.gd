@@ -654,7 +654,7 @@ func _sur_eleve_inscrit(id_eleve: int, poste: int) -> void:
 
 
 func _asseoir(e: Personnage, poste: int) -> void:
-	e.global_position = PlanNantes.chaise(poste) + Vector3(0, HAUTEUR_ASSIS, 0)
+	e.position = PlanNantes.chaise(poste) + Vector3(0, HAUTEUR_ASSIS, 0)   # repère de l'école (elle peut être tournée)
 	e.rotation.y = PI + PlanNantes.angle_poste(poste)   # face au tableau
 	e.animation_repos = "sit"
 	e.jouer("sit")
@@ -669,7 +669,7 @@ func _partir(pr: Personnage, chemin: Array[Vector3]) -> void:
 
 
 func _creer_secretaire(animer: bool) -> void:
-	_secretaire = Personnage.creer(self, PlanNantes.SECRETAIRE, "character-female-b")
+	_secretaire = Personnage.creer(self, PlanNantes.SECRETAIRE, "character-female-b", self)
 	_secretaire.rotation.y = 0.0
 	if animer:
 		Effets.apparition(_secretaire)
@@ -707,7 +707,7 @@ func _sur_cours_ameliore(_niveau: int) -> void:
 
 func _creer_prof(salle: int, animer: bool) -> void:
 	var position_prof := PlanNantes.dans_salle(salle, -2.4, -2.3)
-	var prof := Personnage.creer(self, position_prof, "character-male-d" if salle % 2 == 0 else "character-female-d")
+	var prof := Personnage.creer(self, position_prof, "character-male-d" if salle % 2 == 0 else "character-female-d", self)
 	prof.rotation.y = PlanNantes.angle_salle(salle)
 	prof.visible = not modele.greve
 	_profs.append(prof)
@@ -753,7 +753,7 @@ func _canape_agent() -> Vector3:
 
 
 func _creer_agent(animer: bool) -> void:
-	_agent = Personnage.creer(self, _poste_agent(), LookAgent.MODELE)
+	_agent = Personnage.creer(self, _poste_agent(), LookAgent.MODELE, self)
 	LookAgent.appliquer(_agent)
 	_zone_agent = Construction.zone_interaction(_agent, Vector3(1.1, 1.6, 1.1), Vector3(0, 0.6, 0),
 		Textes.t("action.reveiller"), 1.0, _agent.modele)
@@ -875,6 +875,7 @@ func _jouer_livraison() -> void:
 	_camion.position = Vector3(_x_camion(), 0, PlanNantes.ROUTE_Z)
 	_camion.rotation_degrees.y = 90.0
 	var tw := _camion.create_tween()
+	tw.set_speed_scale(EtatJeu.profil.vitesse_livraison())   # abonnement Amazon Prime
 	if PlanNantes.AVEC_ALLEE:
 		# Il quitte la route et remonte l'allée jusqu'à la palette, puis ressort en marche arrière.
 		tw.tween_property(_camion, "position:x", PlanNantes.X_ALLEE, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

@@ -11,11 +11,14 @@ extends Node
 ##   [--chargement] : l'écran de chargement plein écran
 ##   [--voisins=paris] : avec --monde, les neuf autres parcelles occupées par des écoles de cette ville
 ##   [--tablette --onglet=3 --defiler --prestige=4] : tablette ouverte, page défilée en bas, renaissance possible
-##   [--visite=rennes:2:12:9] : visite d'une école (ville, salles ouvertes, places, élèves)
+##   [--visite=paris:12:7] : avec --monde, école voisine construite en entier (ville, places, élèves) ; la caméra
+##     --vue-visite=x,y,z,tx,ty,tz est dans son repère (--a-pied met le joueur à la place de la caméra)
 ##   [--maison=etage] : entre dans l'intérieur de ce modèle de maison
 ##   [--heure=22] : heure du jour (cycle jour/nuit)
 ##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
+##   [--lieu=salon_etudiant --vue-lieu=0,4,-12,0,3,10] : avec --monde, caméra dans le repère d'un lieu du quartier
+##   [--explication=1] : explication du salon étudiant, à cette étape ; [--boosts] : cartes et boosts fictifs
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
@@ -39,6 +42,13 @@ func _ready() -> void:
 			EtatJeu.renaissance.nombre = 1
 			EtatJeu.renaissance.points = 3
 			EtatJeu.renaissance.points_gagnes = 3
+		if args.has("boosts"):
+			EtatJeu.cartes.possedees.merge({"tarifs": 2, "flyers": 1, "onduleur": 3}, true)
+			EtatJeu.renaissance.nombre = 2
+			EtatJeu.renaissance.points_gagnes = 7
+			EtatJeu.renaissance.boosts.merge({"frais": 2, "primes": 1, "postes": 1}, true)
+			EtatJeu.profil.niveaux["prime"] = 1
+			EtatJeu.garage.voitures.append("tacot")
 		if args.has("voiture"):
 			EtatJeu.garage.permis = true
 			EtatJeu.garage.voitures.append(str(args["voiture"]))
@@ -225,10 +235,37 @@ func _ready() -> void:
 		var table := FenetreCasino.new()
 		table.jeu = "roulette" if str(args["casino"]) == "1" else str(args["casino"])
 		ec.call("ouvrir_mini_jeu", table)
-	if args.has("visite") and scene.get("joueur") is Joueur:   # --visite=rennes:2:5:12 : école, salles ouvertes, places, élèves
+	if args.has("visite"):
 		await get_tree().process_frame
+		var monde_partage := get_tree().get_first_node_in_group("monde_partage") as MondePartage
 		var vv := str(args["visite"]).split(":")
-		VisiteEcole.entrer(scene.get("joueur") as Joueur, {"nom": "Alice", "ecole": vv[0], "salles": int(vv[1]), "postes": int(vv[2]), "eleves": int(vv[3])})
+		var def := DonneesEcoles.definition(vv[0])
+		var total := 0
+		for salle: Dictionary in def["salles"]:
+			total += int(salle["postes"])
+		var postes: Array = []
+		var ouvertes: Array = []
+		var eleves: Array = []
+		for i in total:
+			postes.append(i < int(vv[1]))
+		for i in (def["salles"] as Array).size():
+			ouvertes.append(i == 0 or int(vv[1]) > i * 9)
+		for i in mini(int(vv[2]), int(vv[1])):
+			eleves.append({"id": i + 1, "poste": i, "xp": 30.0})
+		var voisine := int(args["monde"]) + 1
+		var visites: VisitesEcoles = monde_partage._visites
+		visites.set_process(false)
+		visites.construire(voisine, {"p": voisine, "nom": "Chloe", "ecole": vv[0], "theme": "classique", "etat": {
+			"postes_installes": postes, "salles_debloquees": ouvertes, "eleves": eleves, "profs": 2, "agent_niveau": 1,
+			"confort": Equilibrage.CONFORT.keys(), "employes": {"secretaire": {"niveau": 1}}, "sessions": [20.0]}})
+		if args.has("vue-visite"):
+			var w := str(args["vue-visite"]).split_floats(",")
+			var racine_voisine := monde_partage.noeud_parcelle(voisine)
+			var oeil_visite := Camera3D.new()
+			oeil_visite.fov = 70.0
+			scene.add_child(oeil_visite)
+			oeil_visite.look_at_from_position(racine_voisine.to_global(Vector3(w[0], w[1], w[2])), racine_voisine.to_global(Vector3(w[3], w[4], w[5])))
+			oeil_visite.make_current()
 	if args.has("maison") and scene.get("joueur") is Joueur:   # --maison=etage : intérieur de ce modèle (--position pour un étage)
 		await get_tree().process_frame
 		EntreeMaison.entrer(scene.get("joueur") as Joueur, str(args["maison"]))
@@ -306,6 +343,22 @@ func _ready() -> void:
 		scene.add_child(vue)
 		vue.look_at_from_position(oeil, cible)
 		vue.make_current()
+	if args.has("vue-lieu"):
+		await get_tree().process_frame
+		var lieu: Node3D = (scene.get("ecole").get("quartier") as Quartier).ancres[str(args["lieu"])]
+		var w := str(args["vue-lieu"]).split_floats(",")
+		var oeil_lieu := Camera3D.new()
+		oeil_lieu.fov = 70.0
+		scene.add_child(oeil_lieu)
+		oeil_lieu.look_at_from_position(lieu.to_global(Vector3(w[0], w[1], w[2])), lieu.to_global(Vector3(w[3], w[4], w[5])))
+		oeil_lieu.make_current()
+	if args.has("explication"):
+		await get_tree().process_frame
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		var explication := ExplicationSalon.new()
+		scene.add_child(explication)
+		for i in int(args["explication"]) - 1:
+			explication.suivant()
 	if args.has("camera"):
 		var v := str(args["camera"]).split_floats(",")
 		var cam := Camera3D.new()
