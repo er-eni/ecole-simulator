@@ -327,6 +327,8 @@ func _ready() -> void:
 			appareil.au_sol = false
 			appareil.gaz = 0.8
 			appareil.vitesse = float(appareil.donnees["vitesse"]) * 0.75
+			if args.has("dos"):   # --dos : sur le dos, le nez un peu levé
+				appareil.transform.basis = Basis(Vector3.BACK, PI) * Basis(Vector3.RIGHT, 0.15)
 	# --menu-vehicules : ouvre le menu des véhicules avec quelques possessions.
 	if args.has("menu-vehicules"):
 		await get_tree().process_frame

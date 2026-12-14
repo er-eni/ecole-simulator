@@ -168,3 +168,6 @@ ecords, serveur/src/circuits.js). (3) PNJ du centre à leur place (Personnage.cr
 
 - Correctif : la version web se figeait après la mort d'un tueur à gages ou au départ de l'équipe (personnage supprimé resté
   en liste). Même code corrigé dans le blocus.
+## v0.32
+
+- **v0.32** : vol entièrement libre (l'assiette est une base orthonormée, sans butée : boucles, tonneaux, vol dos ; le poids ramène toujours le nez vers le sol, le virage vient de l'inclinaison) ; touche [V] aussi en voiture : première personne avec tableau de bord, volant qui tourne, pavillon, tête orientable à la souris, carrosserie masquée (`Voiture.vue_premiere`) ; aéronefs au repos sans travail par image ; vrai cockpit 3D (`Cockpit` : verrière, montants, planche de bord, manche ou volant en V, manette des gaz, collectif d'hélicoptère qui suivent les commandes) et habitacle de voiture avec compteur. Aucun changement de sauvegarde.

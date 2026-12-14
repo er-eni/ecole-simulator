@@ -156,3 +156,4 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
   n'expose que des maquettes à vendre. Vol : réglages `VOL_*` / `HELICO_*`, instruments dans `ui/hud/instruments_vol.gd`.
 - `FusionDecor` ne touche pas aux nœuds « mobile » / « tourne » ; un nouveau maillage fait à la main est indexé avant fusion
   (sinon il disparaît). Pêche : la prise est tirée quand l'ombre apparaît (`Peche.tirer`), notée seulement si on la remonte.
+- v0.32 : `Aeronef._piloter_en_l_air` garde l'assiette dans `transform.basis` (jamais d'angles bornés) ; `_tang` et `_roul` ne sont que des valeurs d'Euler relues par `_noter_assiette()` pour les instruments, le décrochage et les règles d'atterrissage. `Cockpit` (jeu/aeroport) est construit à la première vue cockpit, à l'échelle d'un vrai poste, origine = œil ; `Aeronef.vue_cockpit` le montre. [V] en voiture : `Voiture.vue_premiere`, habitacle construit à la demande, `OEIL` = position du conducteur.

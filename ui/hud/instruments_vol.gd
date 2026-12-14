@@ -37,7 +37,7 @@ func _init() -> void:
 func _draw() -> void:
 	var c := Vector2(size.x * 0.5, size.y - RAYON - 18.0)
 	if cockpit:
-		_planche_de_bord()
+		draw_rect(Rect2(c.x - RAYON - 190.0, c.y - RAYON - 70.0, 2.0 * (RAYON + 190.0), 2.0 * RAYON + 100.0), Color(0.03, 0.04, 0.06, 0.55))
 	_horizon(c)
 	_bande(Vector2(c.x - RAYON - 128.0, c.y - 74.0), vitesse_kmh, 20.0, 1.4, Textes.t("vol.vitesse"), false)
 	_bande(Vector2(c.x + RAYON + 22.0, c.y - 74.0), altitude, 20.0, 1.2, Textes.t("vol.altitude"), true)
@@ -58,21 +58,6 @@ func _draw() -> void:
 		_centre(Vector2(size.x * 0.5, size.y * 0.3), alerte, 52, Palette.DANGER)
 	if message != "":
 		_centre(Vector2(size.x * 0.5, size.y * 0.38), message, 30, Color.WHITE)
-
-
-## La planche de bord et les montants de la verrière.
-func _planche_de_bord() -> void:
-	var h := 2.0 * RAYON + 66.0
-	var bas := size.y
-	draw_colored_polygon(PackedVector2Array([Vector2(0, bas), Vector2(0, bas - h * 0.55), Vector2(size.x * 0.22, bas - h),
-		Vector2(size.x * 0.78, bas - h), Vector2(size.x, bas - h * 0.55), Vector2(size.x, bas)]), Color(0.09, 0.1, 0.13))
-	draw_polyline(PackedVector2Array([Vector2(0, bas - h * 0.55), Vector2(size.x * 0.22, bas - h), Vector2(size.x * 0.78, bas - h),
-		Vector2(size.x, bas - h * 0.55)]), Color(0.3, 0.33, 0.4), 6.0, true)
-	for s: float in [0.0, 1.0]:
-		var x := size.x * s
-		var dx := (1.0 - s * 2.0) * 70.0
-		draw_colored_polygon(PackedVector2Array([Vector2(x, 0), Vector2(x + dx * 0.55, 0), Vector2(x + dx * 2.0, bas - h * 0.75),
-			Vector2(x, bas - h * 0.5)]), Color(0.11, 0.12, 0.16))
 
 
 func _horizon(c: Vector2) -> void:

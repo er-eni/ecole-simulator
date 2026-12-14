@@ -184,7 +184,7 @@ const TEXTES: Dictionary = {
 	"voiture.berline": "SUV de luxe",
 	"voiture.ferrari": "Rossa",
 	"voiture.conduire": "Conduire",
-	"hud.conduite": "{avancer}{reculer}{gauche}{droite} conduire · {touche} sortir",
+	"hud.conduite": "{avancer}{reculer}{gauche}{droite} conduire · {touche} sortir · {vue} vue conducteur",
 	"route.panneau": "{ville}",
 	"route.fin": "Fin de la route",
 	"objectif.agent": "Embauche un agent d'entretien (tablette, Équipe)",

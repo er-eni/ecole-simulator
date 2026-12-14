@@ -192,3 +192,104 @@ func test_menu_des_vehicules() -> void:
 	menu.fermer()
 	verifier(not MenuVehicules.ouvert)
 	menu.free()
+
+func test_boucle_complete_et_vol_dos() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "avion")
+	a.position.y = 400.0
+	a.au_sol = false
+	a.gaz = 1.0
+	a._regime = 1.0
+	a.vitesse = float(a.donnees["vitesse"]) * 0.9
+	Input.action_press("regarder_bas")
+	var avant_max := 0.0
+	var dos := false
+	for i in 60 * 14:
+		a.manche = Vector2.ZERO
+		a._vol_avion(1.0 / 60.0)
+		a.position.y = 400.0 + clampf(a.position.y - 400.0, -300.0, 300.0)
+		dos = dos or a.transform.basis.y.y < -0.5
+		avant_max = maxf(avant_max, a.transform.basis.y.y)
+	Input.action_release("regarder_bas")
+	verifier(dos, "tirer à fond fait passer l'appareil sur le dos (boucle)")
+	verifier(is_equal_approx(a.transform.basis.determinant(), 1.0) or absf(a.transform.basis.determinant() - 1.0) < 0.001, "l'assiette reste une rotation valide")
+	racine.free()
+
+
+func test_tonneau_complet() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "avion")
+	a.position.y = 400.0
+	a.au_sol = false
+	a.gaz = 0.8
+	a._regime = 0.8
+	a.vitesse = float(a.donnees["vitesse"]) * 0.8
+	Input.action_press("droite")
+	var dos := false
+	var retour := false
+	for i in 60 * 8:
+		a._vol_avion(1.0 / 60.0)
+		a.position.y = 400.0
+		if a.transform.basis.y.y < -0.8:
+			dos = true
+		if dos and a.transform.basis.y.y > 0.8:
+			retour = true
+	Input.action_release("droite")
+	verifier(dos and retour, "le roulis est libre : tonneau complet, sans butée à 77°")
+	racine.free()
+
+
+func test_vue_conducteur_en_voiture() -> void:
+	var racine := _monde()
+	var v := Voiture.creer(racine, "tacot", Vector3.ZERO, 0.0)
+	var cam := Camera3D.new()
+	racine.add_child(cam)
+	v.camera = cam
+	Voiture.vue_premiere = true
+	v.demarrer_conduite()
+	verifier(not v._visuel.visible, "en première personne la carrosserie est masquée")
+	verifier(v._habitacle != null and v._habitacle.visible, "et l'habitacle est affiché")
+	var oeil := v.global_transform * Voiture.OEIL
+	verifier(cam.global_position.distance_to(oeil) < 0.01, "la caméra est à l'œil du conducteur")
+	verifier((-cam.global_basis.z).dot(v.global_transform.basis.z) > 0.99, "et regarde devant")
+	Voiture.vue_premiere = false
+	v._appliquer_vue()
+	verifier(v._visuel.visible and not v._habitacle.visible, "retour à la vue extérieure")
+	Voiture.vue_premiere = true
+	v._appliquer_vue()
+	v.arreter_conduite()
+	verifier(v._visuel.visible, "en descendant on revoit sa voiture")
+	Voiture.vue_premiere = false
+	racine.free()
+
+
+func test_touche_v_unique() -> void:
+	var nb := 0
+	for action: String in Parametres.TOUCHES_DEFAUT:
+		for t: Dictionary in Parametres.TOUCHES_DEFAUT[action]:
+			if t.get("physique", -1) == KEY_V or t.get("touche", -1) == KEY_V:
+				nb += 1
+	verifier_egal(nb, 1, "la touche V n'est prise que par la vue")
+
+
+func test_cockpit_3d_suit_les_commandes() -> void:
+	var racine := _monde()
+	var a := _avion(racine, "avion")
+	Aeronef.vue_cockpit = true
+	a._placer_camera(1.0)
+	verifier(a._cockpit != null and a._cockpit.visible, "le cockpit est construit et visible en vue cockpit")
+	verifier(not a._visuel.visible, "on ne voit plus l'extérieur de son appareil")
+	a._cockpit.actualiser(Vector2(0, 1), 1.0, 0.0, 1.0)
+	verifier(a._cockpit._manche.rotation.x > 0.3, "le manche suit le tirer-pousser")
+	a._cockpit.actualiser(Vector2(1, 0), 0.0, 0.0, 1.0)
+	verifier(a._cockpit._manche.rotation.z < -0.3, "et le roulis")
+	Aeronef.vue_cockpit = false
+	a._placer_camera(1.0)
+	verifier(not a._cockpit.visible and a._visuel.visible, "vue extérieure : cockpit masqué")
+	for id: String in Equilibrage.AERONEFS:
+		var b := _avion(racine, id)
+		Aeronef.vue_cockpit = true
+		b._placer_camera(1.0)
+		verifier(b._cockpit != null, "cockpit pour " + id)
+		Aeronef.vue_cockpit = false
+	racine.free()

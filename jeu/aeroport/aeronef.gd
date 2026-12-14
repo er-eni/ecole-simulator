@@ -60,9 +60,11 @@ var _envergure: float = 10.0
 var _oeil: Vector3 = Vector3(0, 2, -1)
 var _recul_camera: Vector3 = Vector3.ZERO
 var _temps: float = 0.0
+var _regime_affiche: float = 0.0   # 0 = hélices à l'arrêt, plus rien à animer
 var _en_vol_depuis: float = 0.0   # depuis que je suis aux commandes (l'aide s'efface)
 var _hud: CanvasLayer
 var _instruments: InstrumentsVol
+var _cockpit: Cockpit
 var _aide: Label
 
 
@@ -172,6 +174,8 @@ func _rendre_joueur() -> void:
 	joueur.camera.make_current()
 	pilote = false
 	_visuel.visible = true
+	if _cockpit != null:
+		_cockpit.visible = false
 	camera.h_offset = 0.0
 	camera.v_offset = 0.0
 	if actif == self:
@@ -258,10 +262,17 @@ func _lire_manche(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_temps += delta
-	_tourner_helices(delta)
 	if not pilote:
-		return
+		if _regime_affiche > 0.0:
+			_regime_affiche = 0.0
+			_tourner_helices(delta)
+		return   # au repos : rien à faire à chaque image
+	_regime_affiche = 1.0
+	_tourner_helices(delta)
 	_placer_camera(1.0 - exp(-6.0 * delta))
+	if _cockpit != null and vue_cockpit:
+		var coll := Input.get_axis("courir", "sauter") if bool(donnees["helico"]) else 0.0
+		_cockpit.actualiser(_instruments.manche if _instruments != null else manche, gaz, coll, delta)
 	if _ignorer:
 		_ignorer = Input.is_action_pressed(TOUCHE_SOL) or Input.is_action_pressed("action_principale")
 	elif Input.is_action_just_pressed(TOUCHE_SOL):
@@ -295,6 +306,7 @@ func _physics_process(delta: float) -> void:
 
 ## Sans pilote en l'air : l'appareil se remet à plat, ralentit et redescend jusqu'au sol, où il reste.
 func _deriver(delta: float) -> void:
+	_noter_assiette()
 	_tang = move_toward(_tang, 0.0, 0.6 * delta)
 	_roul = move_toward(_roul, 0.0, 0.8 * delta)
 	rotation.x = _tang
@@ -334,7 +346,7 @@ func _vol_avion(delta: float) -> void:
 		trainee += 14.0 if au_sol else poussee * 0.8
 	if au_sol and gaz < 0.05:
 		trainee += 1.2   # roulement
-	vitesse += (_regime * poussee - trainee - sin(_tang) * Equilibrage.VOL_GRAVITE_PENTE) * delta
+	vitesse += (_regime * poussee - trainee - (-transform.basis.z.y) * Equilibrage.VOL_GRAVITE_PENTE) * delta
 	vitesse = clampf(vitesse, 0.0, vmax * 1.35)
 
 	# Les gouvernes n'ont d'effet qu'avec de l'air sur les ailes.
@@ -351,34 +363,28 @@ func _vol_avion(delta: float) -> void:
 		# Au sol : direction à la roulette de nez.
 		var braquage := -manche.x * clampf(vitesse / 5.0, 0.0, 1.0) * (1.0 - clampf(vitesse / (v_dec * 1.3), 0.0, 0.7))
 		rotation.y += braquage * 0.8 * delta
+		rotation.x = _tang
+		rotation.z = _roul
 	else:
-		_omega_tang = move_toward(_omega_tang, manche.y * Equilibrage.VOL_TANGAGE_MAX * agilite * efficacite, 2.2 * delta)
-		_tang += _omega_tang * delta
-		if absf(manche.y) < 0.05:
-			_tang = move_toward(_tang, 0.0, 0.07 * delta)   # l'appareil est stable
-		_omega_roul = move_toward(_omega_roul, -manche.x * Equilibrage.VOL_ROULIS_MAX * agilite * efficacite, 5.0 * delta)
-		_roul = clampf(_roul + _omega_roul * delta, -1.35, 1.35)
-		if absf(manche.x) < 0.05:
-			_roul = move_toward(_roul, 0.0, Equilibrage.VOL_STABILITE_ROULIS * delta)
-		# Virage : c'est l'inclinaison qui fait tourner ; en virage serré le nez descend, il faut tirer.
-		rotation.y += Equilibrage.VOL_VIRAGE_G * tan(clampf(_roul, -1.2, 1.2)) / maxf(vitesse, v_dec) * delta
-		_tang -= (1.0 - cos(_roul)) * 0.14 * delta
+		_piloter_en_l_air(delta, agilite, efficacite, v_dec)
 
 	# Décrochage : trop lent, le nez tombe et l'appareil s'enfonce.
 	_decroche = 0.0 if au_sol else clampf(1.0 - vitesse / v_decroche, 0.0, 1.0)
-	_tang -= _decroche * 1.1 * delta
-	_tang = clampf(_tang, -1.1, 0.95)
+	if not au_sol:
+		_faire_tomber_le_nez(_decroche * 1.1 * delta)
+		_visuel.rotation.z = sin(_temps * 23.0) * 0.03 * _decroche   # l'appareil tremble, sans changer de cap
+	else:
+		_visuel.rotation.z = 0.0
 	var enfoncement := 0.0
 	if not au_sol:
 		enfoncement = _decroche * 16.0 + clampf(1.0 - vitesse / v_dec, 0.0, 1.0) * 4.0
 
-	rotation.x = _tang
-	rotation.z = _roul + (sin(_temps * 23.0) * 0.03 * _decroche)
 	var avant := -transform.basis.z
 	var vy := avant.y * vitesse - enfoncement
 	var y_suivant := position.y + vy * delta
 	if y_suivant <= SOL_Y:
 		if not au_sol:
+			_noter_assiette()
 			_toucher(vy)
 			if vy < -Equilibrage.VOL_ECRASEMENT_VITESSE or absf(_roul) > 0.7 or _tang < -0.4:
 				ecraser()
@@ -388,13 +394,66 @@ func _vol_avion(delta: float) -> void:
 			position += plat.normalized() * vitesse * delta
 		position.y = SOL_Y
 		au_sol = true
+		# On se retrouve à plat sur la piste, le nez au plus à l'horizontale.
+		_noter_assiette()
 		_tang = maxf(_tang, 0.0)
-		rotation.x = _tang
+		_roul = 0.0
+		rotation = Vector3(_tang, rotation.y, 0.0)
 		vitesse_verticale = 0.0
 	else:
 		position += Vector3(avant.x * vitesse, vy, avant.z * vitesse) * delta
 		au_sol = position.y <= SOL_Y + 0.05   # en rase-mottes : encore « au sol » (évite de clignoter entre sol et air)
 		vitesse_verticale = vy
+
+
+## En l'air l'appareil est libre dans les trois axes : tangage (boucles), roulis (tonneaux, vol dos), et le virage vient de
+## l'inclinaison des ailes. L'assiette est une base orthonormée, jamais bornée par des angles : on peut passer sur le dos.
+func _piloter_en_l_air(delta: float, agilite: float, efficacite: float, v_dec: float) -> void:
+	_omega_tang = move_toward(_omega_tang, manche.y * Equilibrage.VOL_TANGAGE_MAX * agilite * efficacite, 2.2 * delta)
+	_omega_roul = move_toward(_omega_roul, -manche.x * Equilibrage.VOL_ROULIS_MAX * agilite * efficacite, 5.0 * delta)
+	var b := transform.basis.orthonormalized()
+	b = b * Basis(Vector3.RIGHT, _omega_tang * delta) * Basis(Vector3.BACK, _omega_roul * delta)
+	# Virage : la portance, penchée, tire l'appareil de côté (autour de la verticale). En virage serré le nez descend, il faut tirer.
+	var avant := -b.z
+	var droite := avant.cross(Vector3.UP)
+	if droite.length() > 0.2:
+		droite = droite.normalized()
+		var cote := b.y.dot(droite)
+		var lacet := -Equilibrage.VOL_VIRAGE_G * cote / maxf(b.y.y, 0.35) / maxf(vitesse, v_dec) * delta
+		b = Basis(Vector3.UP, lacet) * b
+	transform.basis = b.orthonormalized()
+	_faire_tomber_le_nez((1.0 - transform.basis.y.y) * 0.14 * delta)
+	_noter_assiette()
+	# Stable aux commandes lâchées, tant qu'on n'est pas franchement sur le dos ou à la verticale.
+	if absf(manche.x) < 0.05 and absf(_roul) < 1.3:
+		_tourner_autour_de(Vector3.BACK, move_toward(0.0, -_roul, Equilibrage.VOL_STABILITE_ROULIS * delta) if absf(_roul) > 0.0 else 0.0)
+	if absf(manche.y) < 0.05 and absf(_tang) < 0.9 and transform.basis.y.y > 0.3:
+		_tourner_autour_de(Vector3.RIGHT, move_toward(0.0, -_tang, 0.07 * delta) if absf(_tang) > 0.0 else 0.0)
+	_noter_assiette()
+
+
+## Tourne l'appareil autour d'un de ses axes (repère de l'appareil).
+func _tourner_autour_de(axe: Vector3, angle: float) -> void:
+	if angle != 0.0:
+		transform.basis = (transform.basis * Basis(axe, angle)).orthonormalized()
+
+
+## Le poids ramène le nez vers le sol, quelle que soit l'assiette (même sur le dos).
+func _faire_tomber_le_nez(angle: float) -> void:
+	if angle <= 0.0:
+		return
+	var avant := -transform.basis.z
+	var axe := avant.cross(Vector3.DOWN)
+	if axe.length() < 0.001:
+		return   # déjà à la verticale, le nez en bas
+	transform.basis = (Basis(axe.normalized(), angle) * transform.basis).orthonormalized()
+
+
+## Tangage et roulis vus par les instruments et les règles d'atterrissage (valeurs d'Euler de l'assiette).
+func _noter_assiette() -> void:
+	var e := transform.basis.get_euler(EULER_ORDER_YXZ)
+	_tang = e.x
+	_roul = e.z
 
 
 ## Note l'atterrissage, comme un instructeur.
@@ -486,6 +545,11 @@ func _tourner_helices(delta: float) -> void:
 
 func _placer_camera(poids: float) -> void:
 	_visuel.visible = not vue_cockpit
+	if vue_cockpit and _cockpit == null:
+		_cockpit = Cockpit.creer(self, id, bool(donnees["helico"]))
+		_cockpit.position = _oeil
+	if _cockpit != null:
+		_cockpit.visible = vue_cockpit
 	var secousse := 0.02 * _decroche * _envergure * 0.2
 	camera.h_offset = sin(_temps * 31.0) * secousse
 	camera.v_offset = cos(_temps * 27.0) * secousse
@@ -494,6 +558,7 @@ func _placer_camera(poids: float) -> void:
 	if vue_cockpit:
 		camera.global_transform = Transform3D(global_basis.orthonormalized(), global_transform * _oeil)
 		camera.fov = 75.0 + elan * 8.0
+		camera.near = 0.05
 		return
 	var cap := Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -1)
 	var sens := (cap * cos(_tang * 0.6) + Vector3.UP * sin(_tang * 0.6)).normalized()
@@ -507,6 +572,7 @@ func _placer_camera(poids: float) -> void:
 	var haut_cam := Vector3.UP.lerp(global_basis.y.normalized(), 0.25).normalized()
 	camera.look_at(global_position + Vector3(0, haut * 0.25, 0) + sens * dist * 0.35, haut_cam)
 	camera.fov = 66.0 + elan * 14.0
+	camera.near = 0.1
 
 
 func _construire_hud() -> void:

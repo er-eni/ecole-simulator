@@ -259,7 +259,7 @@ func _aide_conduite(ecole: Node) -> String:
 	if ecole == null or not (ecole.get("route") is RouteEcole) or not (ecole.get("route") as RouteEcole).conduit():
 		return ""
 	return Textes.t("hud.conduite", {"avancer": Parametres.nom_touche("avancer"), "reculer": Parametres.nom_touche("reculer"),
-		"gauche": Parametres.nom_touche("gauche"), "droite": Parametres.nom_touche("droite"), "touche": Parametres.nom_touche("interagir")})
+		"gauche": Parametres.nom_touche("gauche"), "droite": Parametres.nom_touche("droite"), "touche": Parametres.nom_touche("interagir"), "vue": Parametres.nom_touche("vue")})
 
 
 ## Infos de l'école : élèves, satisfaction, réputation, objectif, alertes.
