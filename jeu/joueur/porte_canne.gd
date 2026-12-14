@@ -1,9 +1,11 @@
 class_name PorteCanne
 extends Node
-## La canne à pêche en main (touche 5). Au bord de mon lac : clic pour lancer, attendre que ça morde, puis
-## cliquer vite pour ferrer. Les règles (chances, carnet) sont dans Peche.
+## La canne à pêche en main (touche 5). Au bord de mon lac : on repère une ombre, on lance devant elle, le poisson
+## tâte le bouchon (pas touche !) puis mord : là, on clique vite pour ferrer. Les règles sont dans Peche.
 
-enum Etat {REPOS, ATTENTE, MORD}
+enum Etat {REPOS, LANCE, ATTENTE, MORD}
+
+const DUREE_LANCER_S := 0.55
 
 var joueur: Joueur
 var sortie: bool = false
@@ -20,6 +22,13 @@ var _horloge: float = 0.0
 var _message: String = ""
 var _message_reste: float = 0.0
 var _hasard := RandomNumberGenerator.new()
+## Le poisson qui s'intéresse à mon bouchon.
+var _ombre: OmbrePoisson
+## Point visé, départ du lancer et secousse du bouchon.
+var _but: Vector3
+var _depart: Vector3
+var _secousse: float = 0.0
+var _viseur: MeshInstance3D
 
 
 func _ready() -> void:
@@ -72,6 +81,7 @@ func ranger() -> void:
 	remonter()
 	_message_reste = 0.0
 	_consigne.text = ""
+	_viser(null)
 	_visuel.queue_free()
 	_visuel = null
 
@@ -94,29 +104,107 @@ func _process(delta: float) -> void:
 
 func _avancer(delta: float) -> void:
 	var lac := _lac()
+	var vise: Variant = null
 	match etat:
 		Etat.REPOS:
+			var pres := lac != null and lac.pres_du_bord(joueur.global_position)
 			if _message_reste > 0.0:
 				_consigne.text = _message
 			else:
-				var pres := lac != null and lac.pres_du_bord(joueur.global_position)
 				_consigne.text = Textes.t("peche.lancer" if pres else "peche.approche")
+			if pres and joueur.controles_actifs:
+				var point := _point_vise(lac)
+				if lac.dans_l_eau(point):
+					vise = point
+		Etat.LANCE:
+			_temps += delta
+			var k := minf(_temps / DUREE_LANCER_S, 1.0)
+			_flotteur.global_position = _depart.lerp(_but, k) + Vector3(0, sin(k * PI) * 1.6, 0)
+			if k >= 1.0:
+				etat = Etat.ATTENTE
+				_temps = 0.0
+				if lac != null:
+					lac.eclabousser(_but, true)
 		Etat.ATTENTE:
-			_consigne.text = Textes.t("peche.attente")
-			_temps -= delta
-			_flotteur.position.y = lac.surface_y() + 0.03 + sin(_horloge * 3.0) * 0.015
-			if _temps <= 0.0:
-				mordre()
+			_temps += delta
+			_secousse = maxf(_secousse - delta, 0.0)
+			_flotteur.position.y = lac.surface_y() + 0.03 + sin(_horloge * 3.0) * 0.012 - _secousse * 0.35
+			if _ombre == null or not is_instance_valid(_ombre):
+				chercher_poisson()
+			if _ombre == null:
+				_consigne.text = Textes.t("peche.attente")
+			elif _ombre.humeur == OmbrePoisson.Humeur.APPROCHE:
+				_consigne.text = Textes.t("peche.arrive")
+			else:
+				_consigne.text = Textes.t("peche.grignote")
 		Etat.MORD:
 			_consigne.text = Textes.t("peche.mord")
 			_temps -= delta
-			_flotteur.position.y = lac.surface_y() - 0.04 + absf(sin(_horloge * 18.0)) * 0.08
+			_flotteur.position.y = lac.surface_y() - 0.13 + sin(_horloge * 22.0) * 0.015
 			if _temps <= 0.0:
 				_dire(Textes.t("peche.rate"))
+				_effrayer()
 				remonter()
+	_viser(vise)
 	# En s'éloignant trop, la ligne revient.
-	if etat != Etat.REPOS and joueur.global_position.distance_to(_flotteur.global_position) > Equilibrage.PECHE_PORTEE_M + 4.0:
+	if etat != Etat.REPOS and joueur.global_position.distance_to(_but) > Equilibrage.PECHE_PORTEE_M + 4.0:
 		remonter()
+
+
+## Un rond sur l'eau montre où la ligne tomberait.
+func _viser(point: Variant) -> void:
+	if point == null:
+		if _viseur != null:
+			_viseur.visible = false
+		return
+	if _viseur == null:
+		var tore := TorusMesh.new()
+		tore.inner_radius = 0.22
+		tore.outer_radius = 0.28
+		tore.rings = 24
+		tore.ring_segments = 4
+		var matiere := StandardMaterial3D.new()
+		matiere.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		matiere.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		matiere.albedo_color = Color(1, 1, 1, 0.6)
+		_viseur = MeshInstance3D.new()
+		_viseur.mesh = tore
+		_viseur.material_override = matiere
+		_viseur.scale = Vector3(1.0, 0.1, 1.0)
+		_viseur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_viseur.top_level = true
+		add_child(_viseur)
+	_viseur.visible = true
+	_viseur.global_position = (point as Vector3) + Vector3(0, 0.02, 0)
+
+
+## Le bouchon attire le poisson le plus proche qui le voit ; si l'attente dure, le plus proche vient quand même.
+func chercher_poisson() -> void:
+	var lac := _lac()
+	if lac == null:
+		return
+	var portee := Equilibrage.PECHE_VUE_M if _temps < Equilibrage.PECHE_PATIENCE_S else 100.0
+	var o := lac.ombre_proche(_but, portee)
+	if o == null:
+		return
+	_ombre = o
+	o.touche.connect(_sur_touche.bind(o))
+	o.mord.connect(_sur_mord.bind(o))
+	o.approcher(lac.to_local(_but))
+
+
+func _sur_touche(o: OmbrePoisson) -> void:
+	if o != _ombre or etat != Etat.ATTENTE:
+		return
+	_secousse = 0.18
+	var lac := _lac()
+	if lac != null:
+		lac.eclabousser(_flotteur.global_position, false)
+
+
+func _sur_mord(o: OmbrePoisson) -> void:
+	if o == _ombre and etat == Etat.ATTENTE:
+		mordre()
 
 
 ## Le clic : lancer, remonter ou ferrer selon le moment.
@@ -132,10 +220,13 @@ func clic() -> void:
 				return
 			lancer(point)
 		Etat.ATTENTE:
+			# Trop tôt : le poisson qui tâtait l'appât s'enfuit.
+			if _ombre != null and is_instance_valid(_ombre) and _ombre.humeur == OmbrePoisson.Humeur.GRIGNOTE:
+				_dire(Textes.t("peche.trop_tot"))
+				_effrayer()
 			remonter()
 		Etat.MORD:
 			attraper()
-
 
 ## Là où le regard touche la surface de l'eau, sans dépasser la portée d'un lancer.
 func _point_vise(lac: LacEcole) -> Vector3:
@@ -151,14 +242,16 @@ func _point_vise(lac: LacEcole) -> Vector3:
 
 
 func lancer(point: Vector3) -> void:
-	etat = Etat.ATTENTE
-	_temps = _hasard.randf_range(Equilibrage.PECHE_ATTENTE_MIN_S, Equilibrage.PECHE_ATTENTE_MAX_S)
+	etat = Etat.LANCE
+	_temps = 0.0
+	_but = point
+	_depart = _visuel.to_global(BOUT) if _visuel != null else point
 	_flotteur = Node3D.new()
 	add_child(_flotteur)
 	Construction.boite(_flotteur, Vector3(0.14, 0.09, 0.14), Vector3(0, -0.02, 0), Color.WHITE)
 	Construction.boite(_flotteur, Vector3(0.14, 0.09, 0.14), Vector3(0, 0.07, 0), Color(0.9, 0.1, 0.1), 0.4)
 	Construction.cylindre(_flotteur, 0.012, 0.18, Vector3(0, 0.2, 0), Color(0.9, 0.1, 0.1))
-	_flotteur.global_position = point
+	_flotteur.global_position = _depart
 	_fil = Construction.boite(self_3d(), Vector3(0.006, 0.006, 1.0), Vector3.ZERO, Color(0.95, 0.95, 0.95), 0.4)
 	_fil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dessiner_fil()
@@ -185,12 +278,18 @@ func mordre() -> void:
 
 
 func attraper() -> void:
-	var prise := EtatJeu.peche.pecher(_hasard)
+	# On remonte le poisson qui a mordu (celui dont on voyait l'ombre).
+	var mienne: Dictionary = _ombre.prise if _ombre != null and is_instance_valid(_ombre) else Peche.tirer(_hasard, EtatJeu.peche.niveau())
+	var prise := EtatJeu.peche.enregistrer(str(mienne["id"]), float(mienne["kg"]))
 	EtatJeu.incrementer_stat("poissons")
 	var lac := _lac()
 	var donnees: Dictionary = DonneesPoissons.POISSONS[prise["id"]]
 	if lac != null:
 		lac.faire_sauter(_flotteur.global_position, donnees["couleur"])
+		lac.eclabousser(_flotteur.global_position, true)
+		if _ombre != null and is_instance_valid(_ombre):
+			lac.retirer_ombre(_ombre)
+	_ombre = null
 	remonter()
 	var ancienne := get_tree().get_first_node_in_group("affichage_prise")
 	if ancienne != null:
@@ -201,6 +300,10 @@ func attraper() -> void:
 ## La ligne revient : plus de bouchon ni de fil.
 func remonter() -> void:
 	etat = Etat.REPOS
+	_secousse = 0.0
+	if _ombre != null and is_instance_valid(_ombre):
+		_ombre.oublier()
+	_ombre = null
 	if _flotteur != null:
 		_flotteur.queue_free()
 		_flotteur = null
@@ -208,6 +311,13 @@ func remonter() -> void:
 		_fil.queue_free()
 		_fil = null
 	_alerte = null
+
+
+## Le poisson ferré trop tôt ou trop tard file se cacher.
+func _effrayer() -> void:
+	if _ombre != null and is_instance_valid(_ombre):
+		_ombre.fuir()
+	_ombre = null
 
 
 func _dire(texte: String) -> void:

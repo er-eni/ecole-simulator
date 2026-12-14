@@ -152,7 +152,7 @@ func _actualiser() -> void:
 			joueur.add_child(_visuel)
 			BoutiqueMobilite.modele(_visuel, monture)
 	if _visuel != null:
-		_visuel.visible = Voiture.en_cours() == null
+		_visuel.visible = Voiture.en_cours() == null and Aeronef.actif == null
 
 
 ## Où se place la monture par rapport aux pieds (le guidon ou le bord du chariot restent visibles devant soi).

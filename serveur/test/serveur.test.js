@@ -35,7 +35,7 @@ function client(url) {
       if (i >= 0) resolve(recus.splice(i, 1)[0]);
       else attentes.push({ filtre, resolve });
     });
-  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records", "pvp_protege", "maisons_etat"].includes(m.t);
+  const presence = (m) => ["parcelles", "joueurs", "linkedin_historique", "pnj_etat", "records", "pvp_protege", "maisons_etat", "vehicules"].includes(m.t);
   return {
     ws,
     ouvert,
@@ -449,6 +449,27 @@ test("LinkedIn : il faut être connecté pour écrire", async () => {
     a.envoyer({ t: "linkedin_envoi", texte: "coucou" });
     assert.equal((await a.suivantType("erreur")).code, "non_connecte");
     a.ws.close();
+  } finally {
+    await serveur.arreter();
+  }
+});
+
+test("véhicules garés : vus par les autres, aussi par un nouvel arrivant, retirés au départ", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = client(url);
+    await a.ouvert;
+    a.envoyer({ t: "inscription", nom: "Alice", mdp: "motdepasse", code: "sesame" });
+    await a.suivant();
+    a.envoyer({ t: "vehicules", l: [["air_ulm", 400, 0.1, 5, 1]] });
+    assert.deepEqual((await a.suivantType("vehicules")).j, [["Alice", [["air_ulm", 400, 0.1, 5, 1]]]]);
+    const b = client(url);
+    await b.ouvert;
+    b.envoyer({ t: "inscription", nom: "Bob", mdp: "motdepasse", code: "sesame" });
+    assert.deepEqual((await b.suivantType("vehicules")).j, [["Alice", [["air_ulm", 400, 0.1, 5, 1]]]]);
+    a.ws.close();
+    assert.deepEqual((await b.suivantType("vehicules")).j, []);
+    b.ws.close();
   } finally {
     await serveur.arreter();
   }

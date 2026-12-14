@@ -51,10 +51,15 @@ func _actualiser_voiture() -> void:
 
 
 func _monter(_j: Node) -> void:
-	if joueur == null or voiture == null or voiture.en_conduite:
+	monter_dans(voiture)
+
+
+## Prend le volant de n'importe laquelle de mes voitures (celle de l'école ou une de la flotte).
+func monter_dans(v: Voiture) -> void:
+	if joueur == null or v == null or v.en_conduite or not joueur.controles_actifs:
 		return
 	_suspendre_joueur()
-	voiture.demarrer_conduite()
+	v.demarrer_conduite()
 
 
 func _suspendre_joueur() -> void:
@@ -73,9 +78,13 @@ func _rendre_joueur() -> void:
 
 
 func _descendre() -> void:
-	var cote := voiture.global_transform.basis.x * 1.7
-	joueur.global_position = voiture.global_position + cote + Vector3(0, 0.1, 0)
-	joueur.rotation.y = voiture.rotation.y + PI * 0.5
+	descendre_de(voiture)
+
+
+func descendre_de(v: Voiture) -> void:
+	var cote := v.global_transform.basis.x * 1.7
+	joueur.global_position = v.global_position + cote + Vector3(0, 0.1, 0)
+	joueur.rotation.y = v.rotation.y + PI * 0.5
 	_rendre_joueur()
 
 

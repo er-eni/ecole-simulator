@@ -15,14 +15,55 @@ const Y_MAX = 340;
 const Z_MIN = -700;
 const Z_MAX = 700;
 
+// Véhicules laissés dans le monde (un par modèle : 9 aéronefs et quelques voitures).
+export const VEHICULES_MAX = 16;
+
 function nombre(v) {
   return typeof v === "number" && Number.isFinite(v);
+}
+
+function dansLeMonde(x, y, z) {
+  return x >= X_MIN && x <= X_MAX && y >= Y_MIN && y <= Y_MAX && z >= Z_MIN && z <= Z_MAX;
 }
 
 export class Presence {
   constructor() {
     this.joueurs = new Map(); // id du compte -> joueur
     this.sale = false; // vrai si l'instantané a changé depuis le dernier envoi
+    this.vehicules = new Map(); // id du compte -> { nom, liste: [[v, x, y, z, r], ...] }
+    this.vehiculesSales = false;
+  }
+
+  // Remplace la liste des véhicules à l'arrêt d'un joueur. Les entrées invalides sont ignorées.
+  garer(compte, m) {
+    if (compte.parcelle == null || !Array.isArray(m.l) || m.l.length > VEHICULES_MAX) return false;
+    const liste = [];
+    for (const e of m.l) {
+      if (!Array.isArray(e)) continue;
+      const [v, x, y, z, r] = e;
+      if (typeof v !== "string" || !/^[a-z0-9_]{1,24}$/.test(v)) continue;
+      if (![x, y, z, r].every(nombre) || !dansLeMonde(x, y, z)) continue;
+      liste.push([v, Math.round(x * 100) / 100, Math.round(y * 10) / 10, Math.round(z * 100) / 100, Math.round((r % (2 * Math.PI)) * 100) / 100]);
+    }
+    const avant = this.vehicules.get(compte.id);
+    if (liste.length === 0) {
+      if (this.vehicules.delete(compte.id)) this.vehiculesSales = true;
+    } else if (!avant || JSON.stringify(avant.liste) !== JSON.stringify(liste)) {
+      this.vehicules.set(compte.id, { nom: compte.nom, liste });
+      this.vehiculesSales = true;
+    }
+    return true;
+  }
+
+  // Message des véhicules à l'arrêt de tous les joueurs : j = [[nom, [[v, x, y, z, r], ...]], ...].
+  instantaneVehicules() {
+    this.vehiculesSales = false;
+    return this.instantaneVehiculesSansRaz();
+  }
+
+  // Pour un nouvel arrivant : sans annuler la diffusion en attente.
+  instantaneVehiculesSansRaz() {
+    return { t: "vehicules", j: [...this.vehicules.values()].map((e) => [e.nom, e.liste]) };
   }
 
   // Met à jour la position d'un joueur. Renvoie faux (et ne change rien) si le message est invalide.
@@ -48,6 +89,7 @@ export class Presence {
 
   retirer(idCompte) {
     if (this.joueurs.delete(idCompte)) this.sale = true;
+    if (this.vehicules.delete(idCompte)) this.vehiculesSales = true;
   }
 
   // Noms des joueurs connectés.

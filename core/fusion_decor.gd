@@ -7,6 +7,23 @@ extends RefCounted
 ## (ou « tourne ») n'est pas touché, ni ses enfants : il peut bouger ; on le fusionne à part au besoin.
 
 
+## Maillages indexés des formes construites à la main (toits).
+static var _indexes: Dictionary = {}
+
+
+## Les boîtes et cylindres sont indexés, pas les toits : mélangés, ceux sans index disparaissent de la fusion.
+static func _indexe(maillage: Mesh) -> Mesh:
+	var forme := maillage as ArrayMesh
+	if forme == null or forme.surface_get_array_index_len(0) > 0:
+		return maillage
+	if not _indexes.has(forme):
+		var outil := SurfaceTool.new()
+		outil.create_from(forme, 0)
+		outil.index()
+		_indexes[forme] = outil.commit()
+	return _indexes[forme]
+
+
 static func fusionner(racine: Node3D) -> void:
 	var outils: Dictionary = {}   # [matériau, ombre] -> SurfaceTool
 	var fusionnes: Array[MeshInstance3D] = []
@@ -26,7 +43,7 @@ static func fusionner(racine: Node3D) -> void:
 			var cle := [piece.material_override, piece.cast_shadow]
 			if not outils.has(cle):
 				outils[cle] = SurfaceTool.new()
-			(outils[cle] as SurfaceTool).append_from(piece.mesh, 0, place)
+			(outils[cle] as SurfaceTool).append_from(_indexe(piece.mesh), 0, place)
 			fusionnes.append(piece)
 	for cle: Array in outils:
 		var bloc := MeshInstance3D.new()

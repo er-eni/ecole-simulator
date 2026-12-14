@@ -313,6 +313,28 @@ func _ready() -> void:
 			node_aero.global_position = MondeJeu.vers_local(Vector3(vals[0], vals[1], vals[2]))
 			node_aero.global_rotation = Vector3(deg_to_rad(vals[4]) if vals.size() > 4 else 0.0, MondeJeu.cap_vers_local(deg_to_rad(vals[3])),
 				deg_to_rad(vals[5]) if vals.size() > 5 else 0.0)
+	# --voler=avion[,cockpit] : sort cet aéronef sur la piste et le met en vol (instruments visibles).
+	if args.has("voler"):
+		await get_tree().process_frame
+		var choix := str(args["voler"]).split(",")
+		var flotte := get_tree().get_first_node_in_group("flotte") as Flotte
+		if flotte != null:
+			EtatJeu.aviation.possedes.append(choix[0])
+			var appareil := flotte.sortir_sur_piste(choix[0])
+			Aeronef.vue_cockpit = choix.size() > 1
+			appareil.monter()
+			appareil.position.y = 40.0
+			appareil.au_sol = false
+			appareil.gaz = 0.8
+			appareil.vitesse = float(appareil.donnees["vitesse"]) * 0.75
+	# --menu-vehicules : ouvre le menu des véhicules avec quelques possessions.
+	if args.has("menu-vehicules"):
+		await get_tree().process_frame
+		EtatJeu.garage.voitures.append("tacot")
+		EtatJeu.aviation.possedes.append_array(["ulm", "helico", "jet_gros"])
+		for n: Node in scene.find_children("*", "CanvasLayer", true, false):
+			if n is MenuVehicules:
+				(n as MenuVehicules).ouvrir()
 	if args.has("telephone") and scene.get("joueur") is Joueur:
 		await get_tree().process_frame
 		for e in Compte.parcelles:

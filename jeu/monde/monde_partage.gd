@@ -18,6 +18,10 @@ var _derniere_position: Vector3 = Vector3.INF
 var _dernier_cap: float = 0.0
 var _derniere_voiture: String = ""
 var _dernier_objet: String = ""
+## Véhicules laissés par les autres : nom -> {noeud, liste}.
+var _garees: Dictionary = {}
+var _depuis_garees: float = 0.0
+var _dernier_envoi_garees: String = "[]"
 var _liste: Label
 var _protection: Label
 ## Joueur contre joueur : temps d'assommage restant (0 : debout), écran affiché, date du dernier coup par joueur.
@@ -31,12 +35,14 @@ func _ready() -> void:
 	Compte.pvp_assomme.connect(_sur_assomme)
 	Compte.parcelles_changees.connect(actualiser_parcelles)
 	Compte.joueurs_recus.connect(_sur_joueurs)
+	Compte.vehicules_recus.connect(_sur_vehicules)
 	Reseau.etat_change.connect(_sur_etat_reseau)
 	_construire_interface()
 	actualiser_parcelles()
 	_visites = VisitesEcoles.new()
 	_visites.monde = self
 	add_child(_visites)
+	_sur_vehicules()   # la liste est arrivée avant la scène
 
 
 func _exit_tree() -> void:
@@ -46,6 +52,8 @@ func _exit_tree() -> void:
 		Compte.parcelles_changees.disconnect(actualiser_parcelles)
 	if Compte.joueurs_recus.is_connected(_sur_joueurs):
 		Compte.joueurs_recus.disconnect(_sur_joueurs)
+	if Compte.vehicules_recus.is_connected(_sur_vehicules):
+		Compte.vehicules_recus.disconnect(_sur_vehicules)
 	if Reseau.etat_change.is_connected(_sur_etat_reseau):
 		Reseau.etat_change.disconnect(_sur_etat_reseau)
 
@@ -147,7 +155,7 @@ func _actualiser_liste() -> void:
 		if bool(e["en_ligne"]) and str(e["nom"]) != Compte.nom:
 			noms.append(str(e["nom"]))
 	var texte := Textes.t("monde.en_ligne", {"noms": ", ".join(noms)}) if not noms.is_empty() else Textes.t("monde.seul")
-	_liste.text = texte + "\n" + Textes.t("monde.retour", {"touche": Parametres.nom_touche("parcelle")})
+	_liste.text = texte + "\n" + Textes.t("monde.retour", {"touche": Parametres.nom_touche("parcelle"), "v": Parametres.nom_touche("vehicules")})
 
 
 # ----- Joueur contre joueur -----
@@ -204,8 +212,11 @@ func _sur_assomme(par: String, mode: String, duree_s: float) -> void:
 		var r := route as RouteEcole
 		if r.circuit != null or r.rond_point != null:
 			return   # sur la piste ou à l'examen : on ne dérange pas
-		if r.conduit():
-			r.voiture.arreter_conduite()
+	if Aeronef.actif != null:
+		return   # en vol : hors d'atteinte
+	var au_volant := Voiture.en_cours()
+	if au_volant != null:
+		au_volant.arreter_conduite()
 	_assomme_reste = duree_s
 	joueur.liberer_cible()
 	joueur.controles_actifs = false
@@ -259,10 +270,14 @@ func _retour_parcelle() -> void:
 		joueur.velocity = Vector3.ZERO
 
 
+## La voiture que je conduis sur la carte (pas celles des pistes, qui sont à part), ou null.
 func _voiture() -> Voiture:
+	var v := Voiture.en_cours()
+	if v == null:
+		return null
 	var route: Variant = ecole.get("route")
-	if route is RouteEcole and (route as RouteEcole).conduit():
-		return (route as RouteEcole).voiture
+	if v.has_meta("flotte") or (route is RouteEcole and (route as RouteEcole).voiture == v):
+		return v
 	return null
 
 
@@ -273,6 +288,7 @@ func _conduit() -> bool:
 func _sur_etat_reseau(_etat: int) -> void:
 	# Après une reconnexion le serveur ne me connaît plus : on renvoie la position même si elle n'a pas changé.
 	_derniere_position = Vector3.INF
+	_dernier_envoi_garees = ""
 
 
 func _process(delta: float) -> void:
@@ -281,6 +297,10 @@ func _process(delta: float) -> void:
 	if _depuis_envoi >= DonneesReseau.ENVOI_POSITION_S:
 		_depuis_envoi = 0.0
 		_envoyer_position()
+	_depuis_garees += delta
+	if _depuis_garees >= 0.5:
+		_depuis_garees = 0.0
+		_envoyer_garees()
 	_deplacer_distants(delta)
 
 
@@ -303,6 +323,78 @@ func _envoyer_position() -> void:
 	_derniere_voiture = id_voiture
 	var monde := MondeJeu.vers_monde(position_locale)
 	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture, objet))
+
+
+# ----- Les véhicules à l'arrêt -----
+
+## Les miens : envoyés quand ils changent (le serveur les montre aux autres et les oublie quand je pars).
+func _envoyer_garees() -> void:
+	if joueur == null or Reseau.etat != Reseau.Etat.CONNECTE or Compte.etat != Compte.Etat.CONNECTE:
+		return
+	var flotte := get_tree().get_first_node_in_group("flotte") as Flotte
+	if flotte == null:
+		return
+	var liste: Array = []
+	for e: Dictionary in flotte.garees():
+		liste.append({"v": e["v"], "pos": MondeJeu.vers_monde(e["pos"]), "cap": MondeJeu.cap_vers_monde(float(e["cap"]))})
+	var message := Protocole.message_vehicules(liste)
+	var texte := JSON.stringify(message["l"])
+	if texte == _dernier_envoi_garees:
+		return
+	_dernier_envoi_garees = texte
+	Reseau.envoyer(message)
+
+
+## Ceux des autres : un décor (sans collision, pour que personne ne puisse m'enfermer), reconstruit s'il change.
+func _sur_vehicules() -> void:
+	var presents: Dictionary = {}
+	for nom: String in Compte.vehicules:
+		var liste: Array = Compte.vehicules[nom]
+		if nom == Compte.nom or liste.is_empty():
+			continue
+		presents[nom] = true
+		var actuel: Dictionary = _garees.get(nom, {})
+		if not actuel.is_empty():
+			if actuel["liste"] == liste:
+				continue
+			(actuel["noeud"] as Node3D).queue_free()
+		var groupe := Node3D.new()
+		add_child(groupe)
+		for e: Dictionary in liste:
+			_montrer_gare(groupe, nom, e)
+		_garees[nom] = {"noeud": groupe, "liste": liste}
+	for nom: String in _garees.keys():
+		if not presents.has(nom):
+			(_garees[nom]["noeud"] as Node3D).queue_free()
+			_garees.erase(nom)
+
+
+func _montrer_gare(groupe: Node3D, nom: String, e: Dictionary) -> void:
+	var racine := Node3D.new()
+	groupe.add_child(racine)
+	racine.global_position = MondeJeu.vers_local(e["pos"])
+	racine.rotation.y = MondeJeu.cap_vers_local(float(e["cap"]))
+	var id := str(e["v"])
+	var haut := 2.6
+	if id.begins_with("air_"):
+		ModelesAeronefs.construire(racine, id.substr(4))
+		haut = float(DonneesAeroport.EMPREINTES[id.substr(4)][1]) + 1.6
+	else:
+		var visuel := Node3D.new()
+		racine.add_child(visuel)
+		Voiture.apparence(visuel, id)
+	var etiquette := Label3D.new()
+	etiquette.text = nom
+	etiquette.font = StyleJeu.police_noire
+	etiquette.font_size = 48
+	etiquette.outline_size = 14
+	etiquette.outline_modulate = Color(0.08, 0.06, 0.12, 0.95)
+	etiquette.modulate = Palette.ACCENT
+	etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	etiquette.pixel_size = 0.005
+	etiquette.visibility_range_end = 60.0
+	etiquette.position = Vector3(0, haut, 0)
+	racine.add_child(etiquette)
 
 
 # ----- Les autres joueurs -----

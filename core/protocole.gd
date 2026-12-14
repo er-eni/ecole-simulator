@@ -213,6 +213,38 @@ static func lire_pvp_protege(message: Dictionary) -> float:
 const CONTRATS: Array[String] = ["blocus", "tueur", "pizza", "controleur", "paparazzi", "depanneur"]
 
 
+## Mes véhicules à l'arrêt : [{v, pos (repère du monde), cap}].
+static func message_vehicules(liste: Array) -> Dictionary:
+	var l: Array = []
+	for e: Dictionary in liste:
+		var p: Vector3 = e["pos"]
+		l.append([str(e["v"]), snappedf(p.x, 0.01), snappedf(p.y, 0.1), snappedf(p.z, 0.01), snappedf(float(e["cap"]), 0.01)])
+	return {"t": "vehicules", "l": l}
+
+
+## « vehicules » reçu : {nom: [{v, pos, cap}]}, entrées invalides et modèles inconnus ignorés.
+static func lire_vehicules(message: Dictionary) -> Dictionary:
+	var resultat: Dictionary = {}
+	var tous: Variant = message.get("j")
+	if not (tous is Array):
+		return resultat
+	for joueur: Variant in tous:
+		if not (joueur is Array) or (joueur as Array).size() < 2 or not (joueur[0] is String) or not (joueur[1] is Array):
+			continue
+		var liste: Array[Dictionary] = []
+		for e: Variant in (joueur[1] as Array).slice(0, 16):
+			if not (e is Array) or (e as Array).size() < 5 or not (e[0] is String) or not _nombre(e[1]) or not _nombre(e[2]) \
+					or not _nombre(e[3]) or not _nombre(e[4]):
+				continue
+			var id := str(e[0])
+			var aerien := id.begins_with("air_") and Equilibrage.AERONEFS.has(id.substr(4))
+			if not aerien and not Equilibrage.VOITURES.has(id):
+				continue
+			liste.append({"v": id, "pos": Vector3(float(e[1]), float(e[2]), float(e[3])), "cap": float(e[4])})
+		resultat[str(joueur[0])] = liste
+	return resultat
+
+
 static func message_sms(a: String, texte: String) -> Dictionary:
 	return {"t": "sms", "a": a, "texte": texte}
 

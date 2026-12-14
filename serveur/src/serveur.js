@@ -4,6 +4,7 @@
 //   {t:"inscription", nom, mdp, code}   {t:"connexion", nom, mdp}   {t:"reprise", jeton}
 //   {t:"sauvegarde", donnees}           {t:"ping"}
 //   {t:"position", x, y, z, r, v}       (position dans le monde, voir presence.js)
+//   {t:"vehicules", l:[[v,x,y,z,r]]}    (mes véhicules à l'arrêt ; rediffusés à tous : {t:"vehicules", j:[[nom, l]]})
 //   {t:"defi", nom, mise}   {t:"defi_reponse", de, accepte}   défi de pétanque à un joueur en ligne
 //   {t:"petanque_coup", angle, puissance, tir}   {t:"petanque_etat", boules:[[équipe,x,y,morte]]}
 //   {t:"petanque_fin", scores:[défieur, défié]}   {t:"petanque_quitter"}
@@ -282,6 +283,7 @@ export function demarrerServeur({ config, service, journal = console }) {
     }
     envoyerRecords(ws);
     envoyerMaisons(ws);
+    if (presence.vehicules.size > 0) envoyer(ws, presence.instantaneVehiculesSansRaz());
     diffuserParcelles();
   }
 
@@ -325,6 +327,10 @@ export function demarrerServeur({ config, service, journal = console }) {
       case "position":
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         presence.placer(ws.compte, message);
+        return;
+      case "vehicules":
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        presence.garer(ws.compte, message);
         return;
       case "defi": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
@@ -601,6 +607,7 @@ export function demarrerServeur({ config, service, journal = console }) {
       presence.sale = true;
     }
     if (presence.sale) diffuser(presence.instantane(drapeaux));
+    if (presence.vehiculesSales) diffuser(presence.instantaneVehicules());
     for (const s of salles.values()) {
       if (s.sale && s.salle.pilotes.length > 0) {
         s.sale = false;

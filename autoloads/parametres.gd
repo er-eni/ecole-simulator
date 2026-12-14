@@ -48,6 +48,10 @@ const TOUCHES_DEFAUT: Dictionary = {
 	"telephone": [{"physique": KEY_Q}],
 	"carte": [{"touche": KEY_M}],
 	"parcelle": [{"touche": KEY_H}],
+	# Aux commandes d'un avion : volets et changement de vue ; partout : le menu de mes véhicules.
+	"volets": [{"physique": KEY_F}],
+	"vue": [{"physique": KEY_V}],
+	"vehicules": [{"touche": KEY_G}],
 	"pause": [{"touche": KEY_ESCAPE}],
 	"debug": [{"touche": KEY_F1}],
 	"admin": [{"touche": KEY_F2}],

@@ -60,21 +60,18 @@ static func construire(parent: Node3D, id: String, interieur: bool = true) -> No
 		"plat":
 			_b(h, Vector3(w + 0.4, 0.3, d + 0.4), centre + Vector3(0, 0.15, 0), toit)
 			_b(h, Vector3(w + 0.5, 0.12, d + 0.5), centre + Vector3(0, 0.34, 0), Color(0.9, 0.9, 0.9))
-		"crenele":
-			_b(h, Vector3(w + 0.4, 0.3, d + 0.4), centre + Vector3(0, 0.15, 0), toit)
-			for i in int(w / 1.6):
-				for s: float in [-1.0, 1.0]:
-					_b(h, Vector3(0.9, 0.7, 0.4), centre + Vector3(-w * 0.5 + 0.8 + i * 1.6, 0.65, s * (d * 0.5 + 0.1)), toit.lightened(0.1))
-			for s: float in [-1.0, 1.0]:   # tours d'angle
-				for t: float in [-1.0, 1.0]:
-					var p := Vector3(s * (w * 0.5 + 0.2), 0.0, z0 + d * 0.5 + t * (d * 0.5 + 0.2))
-					Construction.cylindre(h, 1.6, haut + 2.4, p + Vector3(0, (haut + 2.4) * 0.5, 0), st["ext"])
-					var cone := Construction.cylindre(h, 1.8, 2.2, p + Vector3(0, haut + 3.5, 0), Color(0.55, 0.2, 0.2), 0.0)
-					cone.name = "ToitTour"
 	# Perron et chemin d'entrée, jardin de devant
 	var ext: Color = st["ext"]
 	_b(h, Vector3(2.8, 0.1, 1.4), Vector3(0, 0.05, z0 - 0.7), Color(0.78, 0.76, 0.72))
 	_chemin(h, 0.0, z0 - 1.4, 1.4)
+	# Le château et le palace ont leur architecture et leur jardin à eux.
+	if id == "chateau" or id == "palace":
+		if id == "chateau":
+			FacadesNobles.chateau(h, w, d, z0, haut, ext)
+		else:
+			FacadesNobles.palais(h, w, d, z0, haut, ext)
+		FusionDecor.fusionner(h)
+		return h
 	var demi := DonneesMaisons.LARGEUR * 0.5 - 0.5
 	_cloture(h, 1.2, demi, Palette.BOIS_CLAIR if int(st["niveau"]) < 3 else BLANC)
 	var grand := 1.0 + 0.12 * float(int(st["niveau"]))   # les arbres grandissent avec le standing
@@ -87,35 +84,12 @@ static func construire(parent: Node3D, id: String, interieur: bool = true) -> No
 	if id == "piscine":   # bassin dans le jardin du fond
 		_b(h, Vector3(9.0, 0.08, 4.0), Vector3(0, 0.06, z0 + d + 3.5), Color(0.8, 0.82, 0.8))
 		_b(h, Vector3(8.4, 0.1, 3.4), Vector3(0, 0.09, z0 + d + 3.5), EAU)
-	if id == "palace":   # portique à colonnes, escalier d'honneur, dôme, fontaine et portail
-		for i in 8:
-			Construction.cylindre(h, 0.32, haut * 0.5, Vector3(-8.4 + i * 2.4, haut * 0.25, z0 - 1.6), OR)
-		_b(h, Vector3(19.0, 0.4, 2.6), Vector3(0, haut * 0.5 + 0.2, z0 - 1.2), BLANC)
-		_b(h, Vector3(19.4, 0.12, 2.8), Vector3(0, haut * 0.5, z0 - 1.2), OR)
-		for k in 5:
-			_b(h, Vector3(9.0 + k * 0.3, 0.15, 0.6), Vector3(0, 0.08, z0 - 1.9 - k * 0.5), Color(0.9, 0.9, 0.88))
-		var dome := Construction.sphere(h, 5.0, centre + Vector3(0, 0.2, 0), Color(0.93, 0.8, 0.35))
-		dome.scale = Vector3(1.0, 0.8, 1.0)
-		Construction.cylindre(h, 0.15, 3.0, centre + Vector3(0, 5.5, 0), OR)
-		_fontaine(h, Vector3(0, 0.0, 3.2), 2.6)
-		for s: float in [-1.0, 1.0]:   # portail : deux piliers dorés
-			_b(h, Vector3(0.8, 3.0, 0.8), Vector3(s * 2.2, 1.5, 1.2), BLANC)
-			Construction.sphere(h, 0.5, Vector3(s * 2.2, 3.3, 1.2), OR)
-	if id == "chateau":   # donjon central et pont de pierre
-		var pierre: Color = st["ext"]
-		Construction.cylindre(h, 3.2, haut + 5.0, centre + Vector3(0, (5.0 - haut) * 0.5, 2.0), pierre)
-		Construction.cylindre(h, 3.6, 0.8, centre + Vector3(0, 2.6, 2.0), pierre.darkened(0.15))
-		Construction.cylindre(h, 3.4, 3.0, centre + Vector3(0, 4.5, 2.0), Color(0.55, 0.2, 0.2), 0.0)
-		Construction.boite(h, Vector3(0.08, 1.6, 0.6), centre + Vector3(0.5, 8.4, 2.0), Color(0.85, 0.15, 0.15))   # oriflamme
-		_b(h, Vector3(4.0, 0.2, 3.0), Vector3(0, 0.13, z0 - 2.2), pierre.lightened(0.1))
-		for s: float in [-1.0, 1.0]:
-			_b(h, Vector3(0.4, 1.0, 3.0), Vector3(s * 1.9, 0.6, z0 - 2.2), pierre)
 	if id == "manoir":   # fontaine, perron à colonnes et ailes de lucarnes
 		_fontaine(h, Vector3(0, 0.0, 3.4), 1.9)
 		for s: float in [-1.0, 1.0]:
 			Construction.cylindre(h, 0.28, 3.3, Vector3(s * 2.2, 1.65, z0 - 1.5), BLANC)
 		_b(h, Vector3(5.2, 0.3, 2.0), Vector3(0, 3.4, z0 - 1.1), BLANC)
-	if id == "manoir" or id == "chateau":
+	if id == "manoir":
 		for s: float in [-1.0, 1.0]:
 			Construction.sphere(h, 0.5, Vector3(s * 2.6, 0.9, z0 - 1.2), Palette.PLANTE.darkened(0.2))
 	FusionDecor.fusionner(h)

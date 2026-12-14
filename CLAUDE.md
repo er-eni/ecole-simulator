@@ -148,3 +148,8 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
   poissons dans `data/poissons.gd`. Rien d'autre ne doit être placé derrière les écoles.
 - Tablette (v0.30) : accueil à tuiles (`Tablette.PAGES`, pictogrammes dessinés par `IconeTuile`). Une nouvelle rubrique va dans une
   page existante ; toute ligne créée par `_ligne` compte dans « n achats possibles », sauf si son bouton porte la méta `hors_compte`.
+- v0.31 : véhicules : `Flotte` (jeu/vehicules) sort un exemplaire de chaque véhicule possédé (menu [G]) ; leur liste à l'arrêt part
+  au serveur (`vehicules`) et les autres les voient **sans collision** (personne ne doit pouvoir enfermer un joueur). L'aéroport
+  n'expose que des maquettes à vendre. Vol : réglages `VOL_*` / `HELICO_*`, instruments dans `ui/hud/instruments_vol.gd`.
+- `FusionDecor` ne touche pas aux nœuds « mobile » / « tourne » ; un nouveau maillage fait à la main est indexé avant fusion
+  (sinon il disparaît). Pêche : la prise est tirée quand l'ombre apparaît (`Peche.tirer`), notée seulement si on la remonte.

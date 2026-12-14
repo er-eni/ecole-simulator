@@ -148,14 +148,14 @@ func test_avion_decolle_et_se_pose() -> void:
 	var decolle := false
 	for i in 60 * 30:
 		if a.vitesse > float(a.donnees["decollage"]) * 1.1:
-			Input.action_press("regarder_haut", 0.5)
+			Input.action_press("regarder_bas", 0.5)
 		a._vol_avion(1.0 / 60.0)
 		if not a.au_sol:
 			decolle = true
 			break
 	verifier(decolle, "décolle une fois la vitesse atteinte")
 	verifier(a.position.x > 0.0 and a.position.x < 200.0, "décolle sur une distance raisonnable (%.0f m)" % a.position.x)
-	Input.action_release("regarder_haut")
+	Input.action_release("regarder_bas")
 	Input.action_release("avancer")
 	Input.action_press("reculer")   # gaz coupés : ça redescend (décrochage compris) sans jamais s'écraser à vitesse douce
 	var sol := false
@@ -171,7 +171,7 @@ func test_avion_decolle_et_se_pose() -> void:
 func test_avion_trop_lent_ne_decolle_pas() -> void:
 	var a := _aeronef("jet_gros")
 	Input.action_press("avancer")
-	Input.action_press("regarder_haut")
+	Input.action_press("regarder_bas")
 	for i in 60 * 3:
 		a._vol_avion(1.0 / 60.0)
 	verifier(a.au_sol, "pas de décollage tant que la vitesse est trop faible")

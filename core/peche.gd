@@ -58,10 +58,16 @@ static func _poids(rarete: String, au_niveau: int) -> float:
 
 ## Un poisson mord : la rareté, l'espèce puis le poids sont tirés au hasard. {id, kg, nouveau}.
 func pecher(hasard: RandomNumberGenerator) -> Dictionary:
+	var prise := tirer(hasard, niveau())
+	return enregistrer(str(prise["id"]), float(prise["kg"]))
+
+
+## Tire un poisson avec une canne à ce niveau, sans l'inscrire au carnet : {id, kg}.
+static func tirer(hasard: RandomNumberGenerator, au_niveau: int) -> Dictionary:
 	var tirage := hasard.randf()
 	var rarete: String = DonneesPoissons.RARETES[0]
 	for r: String in DonneesPoissons.RARETES:
-		tirage -= chance(r, niveau())
+		tirage -= chance(r, au_niveau)
 		if tirage < 0.0:
 			rarete = r
 			break
@@ -69,7 +75,7 @@ func pecher(hasard: RandomNumberGenerator) -> Dictionary:
 	var id: String = especes[hasard.randi() % especes.size()]
 	var bornes: Array = DonneesPoissons.POISSONS[id]["kg"]
 	var kg := snappedf(hasard.randf_range(float(bornes[0]), float(bornes[1])), 0.01)
-	return enregistrer(id, kg)
+	return {"id": id, "kg": kg}
 
 
 ## Note une prise dans le carnet. « nouveau » : première fois pour cette espèce.

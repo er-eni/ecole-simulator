@@ -2,7 +2,7 @@ class_name AffichagePrise
 extends CanvasLayer
 ## Ce qu'on vient d'attraper : dessin, nom, rareté, poids. S'efface tout seul.
 
-const DUREE_S := 4.0
+const DUREE_S := 5.0
 
 var prise: Dictionary
 
@@ -37,6 +37,12 @@ func _ready() -> void:
 	boite.add_child(DessinPoisson.new(str(prise["id"]), Vector2(320, 170)))
 	_ligne(boite, [Textes.t("peche.prise", {"nom": Textes.t("poisson." + str(prise["id"])),
 		"kg": CarnetPeche.poids(float(prise["kg"]))}), 36, Palette.TEXTE])
+	# La petite phrase du pêcheur, comme dans un jeu de vie tranquille.
+	var blague := StyleJeu.label(Textes.t("peche.blague." + str(prise["id"])), 24, Palette.TEXTE_DOUX, false)
+	blague.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	blague.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	blague.custom_minimum_size = Vector2(380, 0)
+	boite.add_child(blague)
 	panneau.pivot_offset = Vector2(190, 150)
 	panneau.scale = Vector2(0.5, 0.5)
 	var tw := panneau.create_tween()

@@ -5,6 +5,8 @@ extends Node3D
 ## Repère : le nœud est au centre du lac ; le ponton et la cabane regardent vers +z, c'est-à-dire vers l'école.
 
 const EAU_Y := 0.035
+## Les ombres des poissons nagent juste sous la surface.
+const OMBRE_Y := 0.027
 ## Entre le fond du bâtiment et la berge.
 const MARGE_ECOLE := 6.0
 ## La berge la plus lointaine reste avant le mur d'enceinte (z dans le repère de la parcelle).
@@ -23,6 +25,10 @@ var _ondes: Array[MeshInstance3D] = []
 var _temps: float = 0.0
 var _zone: Interactif
 var _etiquette: Label3D
+## Les poissons qui nagent (voir OmbrePoisson) et le temps avant qu'un autre arrive.
+var ombres: Array[OmbrePoisson] = []
+var _renfort: float = 0.0
+var _hasard := RandomNumberGenerator.new()
 
 
 ## Centre du lac dans le repère d'une parcelle, derrière une école de « nb_salles » salles.
@@ -47,7 +53,50 @@ static func construire(parcelle: Node3D, nb_salles: int) -> LacEcole:
 	lac._collisions()
 	FusionDecor.fusionner(decor)
 	lac._ondes_sur_l_eau()
+	lac._hasard.randomize()
+	for i in Equilibrage.PECHE_OMBRES:
+		lac.ajouter_ombre()
 	return lac
+
+
+# ----- Les poissons -----
+
+## Un poisson de plus, tiré avec ma canne chez moi (chez les voisins, c'est du décor).
+func ajouter_ombre() -> OmbrePoisson:
+	var niveau := EtatJeu.peche.niveau() if is_in_group("mon_lac") else 0
+	var o := OmbrePoisson.creer(self, Peche.tirer(_hasard, niveau), rayon - 1.0, _hasard.randi())
+	ombres.append(o)
+	return o
+
+
+## Tous les poissons sont remplacés (nouvelle canne : d'autres chances).
+func renouveler_ombres() -> void:
+	for o in ombres:
+		if is_instance_valid(o):
+			o.queue_free()
+	ombres.clear()
+	for i in Equilibrage.PECHE_OMBRES:
+		ajouter_ombre()
+
+
+## Le poisson libre le plus proche de ce point (monde), à moins de « portee » mètres, ou null.
+func ombre_proche(point: Vector3, portee: float) -> OmbrePoisson:
+	var p := to_local(point)
+	var meilleure: OmbrePoisson = null
+	for o in ombres:
+		if not is_instance_valid(o) or not o.libre():
+			continue
+		var d := Vector2(o.position.x - p.x, o.position.z - p.z).length()
+		if d < portee:
+			portee = d
+			meilleure = o
+	return meilleure
+
+
+## Ce poisson est pris : il quitte le lac.
+func retirer_ombre(o: OmbrePoisson) -> void:
+	ombres.erase(o)
+	o.queue_free()
 
 
 ## Vrai si ce point (monde) est au-dessus de l'eau.
@@ -198,6 +247,7 @@ func _collisions() -> void:
 ## Chez moi seulement : le comptoir (canne et améliorations) et le carnet de pêche.
 func ouvrir_cabane() -> void:
 	add_to_group("mon_lac")
+	renouveler_ombres()
 	var c := place_cabane()
 	Personnage.creer(self, c + Vector3(0, 0, -0.1), "character-male-b", self)
 	_etiquette = _texte(self, "", c + Vector3(0, 1.95, 1.2), 40, Palette.ACCENT)
@@ -209,7 +259,8 @@ func ouvrir_cabane() -> void:
 		var manque := prix - EtatJeu.argent
 		return Textes.t("bloque.argent", {"montant": FormatNombres.argent(manque)}) if manque > 0.0 else ""
 	_zone.interaction_terminee.connect(func(_j: Node) -> void:
-		EtatJeu.peche.acheter()
+		if EtatJeu.peche.acheter():
+			renouveler_ombres()
 		_actualiser_cabane())
 	# Le carnet, sur un chevalet à gauche de la cabane.
 	var p := c + Vector3(-3.0, 0.0, 1.0)
@@ -232,6 +283,31 @@ func _actualiser_cabane() -> void:
 		else Textes.t("peche.ameliorer", {"niveau": peche.canne + 1, "prix": FormatNombres.argent(prix)})
 	_etiquette.text = Textes.t("peche.ma_canne", {"niveau": peche.canne,
 		"chance": CarnetPeche.pourcent(Peche.chance("legendaire", peche.niveau()))})
+
+
+## Le rond dans l'eau quand un poisson touche le bouchon.
+func eclabousser(point: Vector3, grand: bool) -> void:
+	var tore := TorusMesh.new()
+	tore.inner_radius = 0.9
+	tore.outer_radius = 1.0
+	tore.rings = 24
+	tore.ring_segments = 4
+	var matiere := StandardMaterial3D.new()
+	matiere.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	matiere.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	matiere.albedo_color = Color(1, 1, 1, 0.75)
+	var m := MeshInstance3D.new()
+	m.mesh = tore
+	m.material_override = matiere
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_position = point + Vector3(0, 0.02, 0)
+	m.scale = Vector3(0.1, 0.05, 0.1)
+	var fin := 1.3 if grand else 0.6
+	var tw := m.create_tween().set_parallel()
+	tw.tween_property(m, "scale", Vector3(fin, 0.05, fin), 0.6)
+	tw.tween_property(matiere, "albedo_color:a", 0.0, 0.6)
+	tw.chain().tween_callback(m.queue_free)
 
 
 ## Un poisson qui saute hors de l'eau (au point du bouchon).
@@ -272,6 +348,15 @@ func _ondes_sur_l_eau() -> void:
 
 func _process(delta: float) -> void:
 	_temps += delta
+	# Les poissons pêchés ou enfuis sont remplacés au bout d'un moment.
+	for i in range(ombres.size() - 1, -1, -1):
+		if not is_instance_valid(ombres[i]) or ombres[i].is_queued_for_deletion():
+			ombres.remove_at(i)
+	if ombres.size() < Equilibrage.PECHE_OMBRES:
+		_renfort += delta
+		if _renfort >= Equilibrage.PECHE_RETOUR_S:
+			_renfort = 0.0
+			ajouter_ombre()
 	for i in _ondes.size():
 		var k := fmod(_temps * 0.28 + i * 0.2, 1.0)
 		_ondes[i].scale = Vector3(0.2 + k * 1.6, 0.05, 0.2 + k * 1.6)

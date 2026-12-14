@@ -12,7 +12,7 @@ const MUR := Color(0.9, 0.9, 0.88)
 const TOIT := Color(0.18, 0.3, 0.5)
 
 var quartier: Quartier
-var aeronefs: Dictionary = {}   # id -> Aeronef
+var expositions: Dictionary = {}   # id -> {noeud, zone, etiquette}
 
 
 ## Pose l'aéroport dans le quartier (en ligne seulement).
@@ -287,11 +287,79 @@ func _manche_a_air() -> void:
 
 # ----- Les aéronefs en vente -----
 
+## Les neuf appareils exposés : on les achète ici ; une fois à soi, [E] sort son exemplaire sur la piste et on y monte.
 func _stands() -> void:
 	var zs := DonneesAeroport.z_stands()
 	for id: String in Equilibrage.AERONEFS_ORDRE:
-		var a := Aeronef.creer(self, id, quartier)
-		a.position = Vector3(DonneesAeroport.X_STAND, 0.06, float(zs[id]))
-		a.rotation.y = -PI * 0.5   # nez à l'est, vers la piste
-		a.poser_stand()
-		aeronefs[id] = a
+		_exposer(id, float(zs[id]))
+	EtatJeu.aviation.change.connect(_actualiser_expositions)
+	_actualiser_expositions()
+
+
+func _exit_tree() -> void:
+	if EtatJeu.aviation != null and EtatJeu.aviation.change.is_connected(_actualiser_expositions):
+		EtatJeu.aviation.change.disconnect(_actualiser_expositions)
+
+
+func _exposer(id: String, z: float) -> void:
+	var expo := Node3D.new()
+	expo.name = "Expo_" + id
+	expo.position = Vector3(DonneesAeroport.X_STAND, 0.06, z)
+	expo.rotation.y = -PI * 0.5   # nez à l'est, vers la piste
+	add_child(expo)
+	var visuel := ModelesAeronefs.construire(expo, id)
+	var e: Array = DonneesAeroport.EMPREINTES[id]
+	var envergure := float(DonneesAeroport.ENVERGURES[id])
+	var hauteur: float = e[1]
+	var zc: float = e[3]
+	Construction.collision_boite(expo, Vector3(float(e[0]), hauteur * 0.8, float(e[2])), Vector3(0, hauteur * 0.4 + 0.1, zc))
+	var zone := Construction.zone_interaction(expo, Vector3(envergure, hauteur, float(e[2])), Vector3(0, hauteur * 0.5, zc), "", 1.0, visuel)
+	zone.verificateur = _verifier_expo.bind(id)
+	zone.interaction_terminee.connect(func(_j: Node) -> void: _sur_expo(id))
+	var etiquette := Label3D.new()
+	etiquette.font = StyleJeu.police_noire
+	etiquette.font_size = 64
+	etiquette.pixel_size = 0.006 * maxf(1.0, envergure / 14.0)
+	etiquette.outline_size = 14
+	etiquette.outline_modulate = Color(0.08, 0.06, 0.12, 0.9)
+	etiquette.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	etiquette.position = Vector3(0, hauteur + 2.2 + envergure * 0.04, zc)
+	expo.add_child(etiquette)
+	expositions[id] = {"noeud": expo, "zone": zone, "etiquette": etiquette}
+
+
+func _actualiser_expositions() -> void:
+	for id: String in expositions:
+		var x: Dictionary = expositions[id]
+		var zone: Interactif = x["zone"]
+		var etiquette: Label3D = x["etiquette"]
+		var nom := Textes.t("aero." + id)
+		var a_moi := EtatJeu.aviation.possede(id)
+		if a_moi:
+			zone.texte_action = Textes.t("aero.sortir", {"nom": nom})
+			zone.duree_maintien = 0.0
+			etiquette.text = "%s\n%s" % [nom, Textes.t("aero.a_toi")]
+		else:
+			zone.texte_action = Textes.t("aero.acheter", {"nom": nom, "prix": FormatNombres.argent(Aviation.prix(id))})
+			zone.duree_maintien = 1.0
+			etiquette.text = "%s\n%s" % [nom, FormatNombres.argent(Aviation.prix(id))]
+		etiquette.modulate = Palette.ARGENT if a_moi else Palette.ACCENT
+
+
+func _verifier_expo(id: String) -> String:
+	if EtatJeu.aviation.possede(id):
+		return "" if Aeronef.actif == null else "-"
+	if EtatJeu.aviation.refus(id) == "argent":
+		return Textes.t("bloque.argent", {"montant": FormatNombres.argent(Aviation.prix(id) - EtatJeu.argent)})
+	return ""
+
+
+func _sur_expo(id: String) -> void:
+	if not EtatJeu.aviation.possede(id):
+		EtatJeu.aviation.acheter(id)
+		return
+	var flotte := get_tree().get_first_node_in_group("flotte") as Flotte
+	if flotte == null:
+		return
+	var a := flotte.sortir_sur_piste(id)
+	a.monter()

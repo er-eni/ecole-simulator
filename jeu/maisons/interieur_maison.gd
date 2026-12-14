@@ -32,9 +32,9 @@ const STYLES: Dictionary = {
 	"manoir": {"mur": Color(0.62, 0.25, 0.28), "plinthe": Color(0.28, 0.17, 0.12), "sol": Color(0.4, 0.26, 0.17), "plafond": Color(0.92, 0.88, 0.8),
 		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.8, 0.65, 0.25), "niveau": 3, "poutres": true, "ext": Color(0.66, 0.4, 0.3), "toit": Color(0.25, 0.28, 0.34), "forme": "pente"},
 	"chateau": {"mur": Color(0.68, 0.66, 0.64), "plinthe": Color(0.3, 0.28, 0.27), "sol": Color(0.52, 0.5, 0.5), "plafond": Color(0.78, 0.76, 0.72),
-		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.15, 0.2), "niveau": 4, "poutres": true, "ext": Color(0.64, 0.62, 0.6), "toit": Color(0.4, 0.4, 0.44), "forme": "crenele"},
+		"canape": "loungeSofaLong", "tele": "televisionVintage", "accent": Color(0.7, 0.15, 0.2), "niveau": 4, "poutres": true, "ext": Color(0.87, 0.82, 0.71), "toit": Color(0.22, 0.27, 0.38), "forme": "chateau"},
 	"palace": {"mur": Color(0.97, 0.94, 0.86), "plinthe": Color(0.85, 0.68, 0.25), "sol": Color(0.9, 0.9, 0.88), "plafond": Color(1.0, 0.99, 0.95),
-		"canape": "loungeSofaLong", "tele": "televisionModern", "accent": Color(0.85, 0.68, 0.22), "niveau": 5, "poutres": false, "ext": Color(0.97, 0.96, 0.92), "toit": Color(0.88, 0.7, 0.25), "forme": "plat"},
+		"canape": "loungeSofaLong", "tele": "televisionModern", "accent": Color(0.85, 0.68, 0.22), "niveau": 5, "poutres": false, "ext": Color(0.95, 0.92, 0.84), "toit": Color(0.3, 0.42, 0.56), "forme": "palais"},
 }
 const OR := Color(0.88, 0.7, 0.25)
 

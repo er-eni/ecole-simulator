@@ -52,6 +52,15 @@ func _ready() -> void:
 	telephone.joueur = joueur
 	telephone.contrats = contrats
 	add_child(telephone)
+	# Mes véhicules sortis dans le monde et leur menu [G].
+	var flotte := Flotte.new()
+	flotte.joueur = joueur
+	flotte.route = ecole.get("route") as RouteEcole
+	add_child(flotte)
+	var menu_vehicules := MenuVehicules.new()
+	menu_vehicules.joueur = joueur
+	menu_vehicules.flotte = flotte
+	add_child(menu_vehicules)
 	var tablette := Tablette.new()
 	tablette.joueur = joueur
 	add_child(tablette)

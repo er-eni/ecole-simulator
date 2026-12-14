@@ -31,5 +31,5 @@ func _process(_delta: float) -> void:
 ## Vrai quand on devrait tourner la tête à la souris et que le navigateur ne nous la donne pas.
 func a_montrer() -> bool:
 	return OS.has_feature("web") and joueur != null and is_instance_valid(joueur) and joueur.controles_actifs \
-		and not Tablette.ouverte and Parametres.mode_souris_jeu() == Input.MOUSE_MODE_CAPTURED \
+		and not Tablette.ouverte and not TelephoneUI.ouvert and not MenuVehicules.ouvert and Parametres.mode_souris_jeu() == Input.MOUSE_MODE_CAPTURED \
 		and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE

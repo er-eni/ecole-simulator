@@ -99,7 +99,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		fermer()
+		# Comme la tablette : Échap revient en arrière ; dans un navigateur il ne ferme pas (la vue serait perdue).
+		if _vue != "accueil":
+			_revenir()
+		elif OS.has_feature("web"):
+			_info.text = Textes.t("tablette.fermer_avec", {"touche": Parametres.nom_touche("telephone")})
+		else:
+			fermer()
 
 
 func _unhandled_input(event: InputEvent) -> void:

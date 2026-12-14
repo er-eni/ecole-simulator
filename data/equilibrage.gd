@@ -132,6 +132,19 @@ const VOL_PLAFOND: float = 320.0
 const VOL_MARGE_BORD: float = 25.0
 ## Un aéronef qui touche le sol plus vite que ça (m/s, vers le bas) s'écrase : le pilote est assommé.
 const VOL_ECRASEMENT_VITESSE: float = 16.0
+## Pilotage façon simulateur : vitesses de tangage et de roulis du manche à fond (rad/s), force du virage incliné,
+## ralentissement en montée, retour à plat des ailes (rad/s), vitesse de décrochage volets sortis ; hélicoptère :
+## montée ou descente (m/s) et sa mise en route (m/s²).
+const VOL_TANGAGE_MAX: float = 0.75
+const VOL_ROULIS_MAX: float = 1.5
+const VOL_VIRAGE_G: float = 14.0
+const VOL_GRAVITE_PENTE: float = 7.0
+const VOL_STABILITE_ROULIS: float = 0.35
+const VOL_VOLETS_DECROCHAGE: float = 0.82
+const HELICO_MONTEE: float = 11.0
+const HELICO_ACCEL_VERTICALE: float = 9.0
+## L'aide des commandes s'efface au bout de ce temps.
+const VOL_AIDE_S: float = 20.0
 ## Chute : au-delà de cette vitesse verticale (m/s) l'atterrissage sans parachute assomme (comme une voiture : voir DonneesReseau.PVP_ASSOMME_S).
 ## 22 m/s = environ 15 m de chute libre : les toits des maisons restent sans danger.
 const CHUTE_DEGATS_VITESSE: float = 22.0
@@ -215,10 +228,17 @@ const PECHE_AMELIORATIONS_PRIX: Array[float] = [2000000.0, 5000000.0, 12000000.0
 ## Poids du tirage par rareté avec la canne de base, puis ce que chaque amélioration ajoute.
 const PECHE_POIDS: Dictionary = {"commun": 70.0, "peu_commun": 22.0, "rare": 7.0, "legendaire": 1.0}
 const PECHE_POIDS_PAR_NIVEAU: Dictionary = {"commun": 0.0, "peu_commun": 2.0, "rare": 2.0, "legendaire": 1.5}
-## Attente avant que ça morde (au hasard entre les deux), puis temps pour ferrer.
-const PECHE_ATTENTE_MIN_S: float = 2.5
-const PECHE_ATTENTE_MAX_S: float = 7.0
-const PECHE_FERRAGE_S: float = 1.2
+## Poissons visibles dans le lac, et délai avant qu'un autre arrive après une prise.
+const PECHE_OMBRES: int = 4
+const PECHE_RETOUR_S: float = 4.0
+## Un poisson voit le bouchon à cette distance ; sinon, au bout de PECHE_PATIENCE_S, le plus proche vient quand même.
+const PECHE_VUE_M: float = 4.0
+const PECHE_PATIENCE_S: float = 2.5
+## Petits coups avant de mordre (de 0 à ce nombre), écart entre deux coups, puis temps pour ferrer.
+const PECHE_COUPS_MAX: int = 4
+const PECHE_COUP_MIN_S: float = 0.6
+const PECHE_COUP_MAX_S: float = 1.3
+const PECHE_FERRAGE_S: float = 1.1
 ## Distance maximale d'un lancer.
 const PECHE_PORTEE_M: float = 14.0
 ## Rayon du lac derrière l'école.

@@ -17,6 +17,8 @@ signal sauvegarde_confirmee
 signal parcelles_changees
 ## Positions des autres joueurs (voir Protocole.lire_joueurs).
 signal joueurs_recus(liste: Array)
+## Véhicules à l'arrêt des joueurs (voir "vehicules").
+signal vehicules_recus
 ## Administrateur : tableau des joueurs reçu, ordre à appliquer tout de suite, confirmation d'une action.
 signal admin_joueurs_recus(liste: Array)
 signal ordre_recu(ordre: Dictionary)
@@ -49,6 +51,8 @@ var pnj_morts: Dictionary = {}
 ## Meilleurs temps : circuit -> [{nom, temps}] (les 4 premiers).
 var records: Dictionary = {}
 var maisons: Array[Dictionary] = []
+## {nom: [{v, pos (monde), cap}]} : les véhicules laissés par les joueurs, moi compris.
+var vehicules: Dictionary = {}
 ## Écart entre l'horloge du serveur et la mienne, en secondes (serveur - moi).
 var decalage_horloge_s: float = 0.0
 ## Fil de discussion LinkedIn : un nouveau message (en ligne : de n'importe quel joueur, moi compris ; hors ligne : les miens).
@@ -170,6 +174,7 @@ func deconnecter() -> void:
 func _oublier_monde() -> void:
 	parcelle = -1
 	parcelles = []
+	vehicules = {}
 	est_admin = false
 	ordres_en_attente = []
 
@@ -336,6 +341,9 @@ func _sur_message(m: Dictionary) -> void:
 			visite_recue.emit(Protocole.lire_visite(m))
 		"joueurs":
 			joueurs_recus.emit(Protocole.lire_joueurs(m))
+		"vehicules":
+			vehicules = Protocole.lire_vehicules(m)
+			vehicules_recus.emit()
 		"ordre":
 			var ordre := Protocole.lire_ordre(m.get("ordre"))
 			if not ordre.is_empty():
@@ -397,6 +405,9 @@ func _sur_message(m: Dictionary) -> void:
 
 func _sur_bienvenue(m: Dictionary) -> void:
 	var etait_connecte := etat == Etat.CONNECTE
+	# Une nouvelle session : la liste des véhicules garés ne suit que s'il y en a.
+	vehicules = {}
+	vehicules_recus.emit()
 	nom = str(m.get("nom", ""))
 	jeton = str(m.get("jeton", ""))
 	inactivite_jours = int(m.get("inactivite_jours", 14))
