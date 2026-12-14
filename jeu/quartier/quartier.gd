@@ -57,12 +57,17 @@ func _ready() -> void:
 		var k := emplacement("constructeur", Vector3.ZERO)
 		ConstructeurMaisons.construire(self, k["pos"], k["lacet"])
 		MaisonsVille.construire(self)
+		var hangar := emplacement("salon_etudiant", Vector3.ZERO)
+		SalonEtudiant.construire(self, hangar["pos"], hangar["lacet"])
 	else:
 		_trottoir()
 	var ville := EtatJeu.ecole_actuelle
 	if DonneesQuartier.present("armurerie", ville):
 		var e := emplacement("armurerie", Armurerie.POSITION)
 		Armurerie.construire(self, e["pos"], e["lacet"])
+	if DonneesQuartier.present("boutique", ville):
+		var e := emplacement("boutique", BoutiqueMobilite.POSITION)
+		BoutiqueMobilite.construire(self, e["pos"], e["lacet"])
 	if DonneesQuartier.present("boulangerie", ville):
 		var e := emplacement("boulangerie", BOULANGERIE)
 		_boulangerie(e["pos"], e["lacet"])

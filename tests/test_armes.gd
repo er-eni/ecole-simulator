@@ -20,7 +20,7 @@ func test_achat_et_choix() -> void:
 
 func test_migration_v11_vers_v12() -> void:
 	var d := MigrationsSauvegarde.migrer({"version": 11, "etat": {"argent": 5.0}})
-	verifier_egal(int(d["version"]), 12)
+	verifier_egal(int(d["version"]), MigrationsSauvegarde.VERSION_ACTUELLE)
 	verifier(d["etat"]["arsenal"].is_empty())
 
 

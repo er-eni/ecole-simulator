@@ -269,3 +269,20 @@ test("administrateur : suppression d'un joueur, jamais de soi-même", async () =
   const luc = (await service.inscription({ nom: "Luc", mdp: "motdepasse", code: "sesame", ip: "1" })).compte;
   assert.equal(luc.parcelle, 1);
 });
+
+test("visite d'une école : élèves, salles et places lus dans la sauvegarde", async () => {
+  const { service } = creer();
+  const { compte } = await service.inscription({ nom: "Alice", mdp: "secret1", code: "sesame", ip: "1.1.1.1" });
+  await attendCode(service.visiteEcole(9), "parcelle_libre");
+  await attendCode(service.visiteEcole(-1), "format");
+  await attendCode(service.visiteEcole("x"), "format");
+  await service.sauvegarder(compte, {
+    version: 13,
+    etat: {
+      ecole_actuelle: "rennes",
+      ecoles: { rennes: { eleves: [{ id: 1 }, { id: 2 }, { id: 3 }], salles_debloquees: [true, true, false], postes_installes: [true, true, false, true] } },
+    },
+  });
+  const v = await service.visiteEcole(compte.parcelle);
+  assert.deepEqual({ ecole: v.ecole, eleves: v.eleves, salles: v.salles, postes: v.postes, nom: v.nom }, { ecole: "rennes", eleves: 3, salles: 2, postes: 3, nom: "Alice" });
+});

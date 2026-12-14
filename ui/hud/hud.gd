@@ -61,6 +61,7 @@ func _ready() -> void:
 	m.eleve_inscrit.connect(_sur_eleve_inscrit)
 	m.eleve_diplome.connect(_sur_eleve_diplome)
 	m.palier_debloque.connect(_sur_palier_debloque)
+	m.evenements.evenement.connect(_sur_evenement)
 	m.greve_change.connect(_sur_greve)
 	_actualiser_infos()
 	if EtatJeu.source_chargement == "bak":
@@ -360,6 +361,13 @@ func _sur_sauvegarde(_emplacement: int, reussi: bool) -> void:
 
 
 ## Petite notification en bas à droite, qui s'efface seule.
+## Portes ouvertes, salon étudiant, inspecteur.
+func _sur_evenement(type: String, details: Dictionary) -> void:
+	var cle := "evenement.%s_%s" % [type, str(details.get("etat", ""))]
+	var couleur := Palette.DANGER if str(details.get("etat", "")) == "amende" else Palette.ACCENT_2
+	notifier(Textes.t(cle, {"prospects": int(details.get("prospects", 0)), "montant": FormatNombres.argent(float(details.get("montant", 0.0)))}), couleur)
+
+
 func notifier(texte: String, couleur: Color = Palette.TEXTE) -> void:
 	_lbl_notification.text = texte
 	_lbl_notification.add_theme_color_override("font_color", couleur)

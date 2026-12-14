@@ -13,6 +13,9 @@ var guide: Guide
 
 
 func _ready() -> void:
+	# Les intérieurs de maison et les visites gardent leur état dans des variables statiques : à remettre à zéro.
+	EntreeMaison.oublier()
+	VisiteEcole.oublier()
 	# Lancement direct de la scène (F6 dans l'éditeur) : partie temporaire non sauvegardée.
 	if not EtatJeu.partie_en_cours:
 		EtatJeu.demarrer_partie_temporaire()
@@ -38,6 +41,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.joueur = joueur
 	add_child(hud)
+	var mini := MiniCarte.new()
+	mini.joueur = joueur
+	add_child(mini)
 	var tablette := Tablette.new()
 	tablette.joueur = joueur
 	add_child(tablette)
@@ -53,6 +59,7 @@ func _ready() -> void:
 		monde.joueur = joueur
 		monde.ecole = ecole
 		add_child(monde)
+		mini.monde = monde
 		if Compte.est_admin:
 			add_child(PanneauAdmin.new())
 		var ordres := OrdresAdmin.new()

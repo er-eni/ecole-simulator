@@ -14,7 +14,8 @@ static func toutes_salles(modele: ModeleEcole) -> bool:
 
 ## Prix de l'école `ville` : un multiple du prix de sa 2e salle.
 static func prix(ville: String) -> float:
-	return roundf(float(DonneesEcoles.ECOLES[ville]["prix_salle"]) * Equilibrage.MONTEE_PRIX_FACTEUR)
+	var base: float = float(Equilibrage.MONTEE_PRIX.get(ville, DonneesEcoles.ECOLES[ville]["prix_salle"]))
+	return roundf(base * (1.0 - EtatJeu.renaissance.remise_montee()))
 
 
 ## Ce que propose la conseillère : {"ville": id, "prix": montant}, ou {} s'il n'y a rien à proposer

@@ -35,6 +35,7 @@
 //   {t:"erreur", code}   {t:"deconnecte", raison}   {t:"pong", heure}
 //   Les messages inscription, connexion et reprise portent v : la version du jeu. Une autre version que celle du serveur
 //   reçoit {t:"deconnecte", raison:"version"} puis la connexion est fermée (le jeu propose de recharger la page).
+//   {t:"visite", p}   -> {t:"visite_ecole", p, nom, ecole, eleves, salles, postes}   (visiter l'école d'une parcelle occupée)
 //   {t:"parcelles", liste:[{p, nom, ecole, en_ligne}]}   à chaque arrivée, départ ou changement d'école
 //   {t:"joueurs", j:[[nom, parcelle, x, y, z, r, v], ...]}   10 fois par seconde tant que quelqu'un bouge
 
@@ -297,6 +298,11 @@ export function demarrerServeur({ config, service, journal = console }) {
         const maj = await service.sauvegarder(ws.compte, message.donnees);
         if (ws.compte.ecole !== ecoleAvant) diffuserParcelles();
         return envoyer(ws, { t: "sauvegarde_ok", maj });
+      }
+      case "visite": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const v = await service.visiteEcole(message.p);
+        return envoyer(ws, { t: "visite_ecole", ...v });
       }
       case "position":
         if (!ws.compte) throw new ErreurJeu("non_connecte");

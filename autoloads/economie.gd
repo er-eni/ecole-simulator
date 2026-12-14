@@ -1,7 +1,7 @@
 extends Node
 ## Fait avancer toutes les écoles en parallèle Rien n'est gagné quand le jeu est fermé.
 
-## Multiplicateur global (le prestige viendra s'y ajouter ; le Rush est appliqué en plus).
+## Multiplicateur global (la renaissance et le garage s'y ajoutent ; le Rush est appliqué en plus).
 var multiplicateur_global: float = 1.0
 
 
@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 	if not EtatJeu.partie_en_cours:
 		return
 	for e: ModeleEcole in EtatJeu.ecoles.values():
-		e.multiplicateur_externe = multiplicateur_global * EtatJeu.garage.multiplicateur() * bonus_temporaires()
+		e.multiplicateur_externe = multiplicateur_global * EtatJeu.renaissance.multiplicateur() * EtatJeu.garage.multiplicateur() * bonus_temporaires()
 		if e == EtatJeu.ecole():
 			e.avancer(delta)
 		else:

@@ -118,6 +118,14 @@ func _actualiser_liste() -> void:
 # ----- Joueur contre joueur -----
 
 ## Les autres joueurs, pour les tirs : [{nom, pieds}] (position des pieds, ou de la voiture).
+## Positions (repère du monde) des autres joueurs, pour la mini-carte.
+func positions_distantes() -> Array[Vector3]:
+	var liste: Array[Vector3] = []
+	for nom: String in _distants:
+		liste.append(MondeJeu.vers_monde(((_distants[nom] as Dictionary)["racine"] as Node3D).global_position))
+	return liste
+
+
 func cibles_tir() -> Array[Dictionary]:
 	var cibles: Array[Dictionary] = []
 	for nom: String in _distants:
@@ -200,6 +208,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _retour_parcelle() -> void:
 	if joueur == null or not joueur.controles_actifs or _conduit():
 		return
+	# Depuis une maison ou une visite, on en sort d'abord (sinon le jeu nous croirait toujours dedans).
+	EntreeMaison.sortir(joueur)
+	VisiteEcole.sortir(joueur)
 	var apparition := ecole.get_node_or_null("PointApparition") as Node3D
 	if apparition != null:
 		joueur.global_transform = apparition.global_transform

@@ -20,6 +20,7 @@ signal dechet_apparu(emplacement: int)
 signal dechet_ramasse(emplacement: int)
 signal contrat_signe(prime: float)
 signal employe_embauche(type: String)
+signal employe_forme(type: String)
 signal employe_agit(type: String)
 signal cours_ameliore(niveau: int)
 signal confort_achete(id: String)
@@ -37,6 +38,8 @@ var definition: Dictionary
 var portefeuille: Portefeuille
 var stats: Dictionary
 var rng := RandomNumberGenerator.new()
+## Portes ouvertes, salon étudiant, inspecteur.
+var evenements: EvenementsEcole
 ## Multiplicateur venant d'ailleurs (Rush, prestige…), appliqué aux revenus.
 var multiplicateur_externe: float = 1.0
 ## Cartes de promotion et Rush de la partie (absents dans les tests isolés).
@@ -100,6 +103,7 @@ var minuteur_dechet: float = Equilibrage.DECHET_INTERVALLE_S
 func _init(p_id: String, p_portefeuille: Portefeuille, p_stats: Dictionary = {}) -> void:
 	id = p_id
 	definition = DonneesEcoles.definition(p_id)
+	evenements = EvenementsEcole.new(self)
 	portefeuille = p_portefeuille
 	stats = p_stats
 	var salles: Array = definition["salles"]
@@ -267,7 +271,7 @@ func satisfaction_cible() -> float:
 
 
 func multiplicateur_arrivee() -> float:
-	return lerpf(Equilibrage.ARRIVEE_MULT_MIN, Equilibrage.ARRIVEE_MULT_MAX, satisfaction / 100.0)
+	return lerpf(Equilibrage.ARRIVEE_MULT_MIN, Equilibrage.ARRIVEE_MULT_MAX, satisfaction / 100.0) * evenements.facteur_arrivee()
 
 
 func duree_session() -> float:
@@ -335,6 +339,34 @@ func a_employe(type: String) -> bool:
 
 func prix_employe(type: String) -> float:
 	return prix_local(float(Equilibrage.EMPLOYES[type]["prix"]))
+
+
+## Niveau de formation d'un employé (0 s'il n'est pas embauché).
+func niveau_employe(type: String) -> int:
+	return int(employes[type]["niveau"]) if employes.has(type) else 0
+
+
+func vitesse_employe(type: String) -> float:
+	var vitesses := Equilibrage.EMPLOYES_VITESSES
+	return vitesses[clampi(niveau_employe(type) - 1, 0, vitesses.size() - 1)]
+
+
+## Prix de la prochaine formation de l'employé, ou -1 s'il n'est pas embauché ou au niveau maximum.
+func prix_formation_employe(type: String) -> float:
+	var n := niveau_employe(type)
+	if n < 1 or n > Equilibrage.EMPLOYES_FORMATION_PRIX.size():
+		return -1.0
+	return prix_local(Equilibrage.EMPLOYES_FORMATION_PRIX[n - 1])
+
+
+func former_employe(type: String) -> bool:
+	var prix := prix_formation_employe(type)
+	if prix < 0.0 or not portefeuille.depenser(prix):
+		return false
+	employes[type]["niveau"] = niveau_employe(type) + 1
+	_stat("employes_formes")
+	employe_forme.emit(type)
+	return true
 
 
 ## Cibles de panne possibles (PC occupés + équipements), hors cibles déjà en panne.
@@ -668,6 +700,7 @@ func avancer(delta: float) -> void:
 	recharge_telephone = maxf(recharge_telephone - delta, 0.0)
 	recharge_linkedin = maxf(recharge_linkedin - delta, 0.0)
 	_avancer_employes(delta)
+	evenements.avancer(delta)
 	_avancer_agent(delta)
 	_avancer_greve_eleves()
 	_avancer_greve(delta)
@@ -829,8 +862,8 @@ func _avancer_cours(delta: float) -> void:
 		var poste := int(e["poste"])
 		if poste_en_panne(poste):
 			continue
-		if greve_eleves:
-			continue
+		if greve_eleves or evenements.est_guide(cle):
+			continue   # un guide des portes ouvertes ne suit pas les cours
 		var gain := Equilibrage.XP_PASSIF_S * delta + Equilibrage.XP_SESSION_S * temps_session[salle_du_poste(poste)]
 		e["xp"] = float(e["xp"]) + gain * (1.0 + bonus("xp"))
 		if float(e["xp"]) >= Equilibrage.XP_DIPLOME:
@@ -884,7 +917,7 @@ func _avancer_employes(delta: float) -> void:
 		emp["minuteur"] = float(emp["minuteur"]) - delta
 		if float(emp["minuteur"]) > 0.0:
 			continue
-		var intervalle := float(Equilibrage.EMPLOYES[type]["intervalle_s"]) / (1.0 + 0.25 * (int(emp["niveau"]) - 1))
+		var intervalle := float(Equilibrage.EMPLOYES[type]["intervalle_s"]) / vitesse_employe(type)
 		emp["minuteur"] = intervalle
 		if _travail_employe(type):
 			employe_agit.emit(type)
@@ -913,6 +946,7 @@ func vers_dictionnaire() -> Dictionary:
 		"salles_debloquees": salles_debloquees.duplicate(),
 		"eleves": liste_eleves,
 		"prochain_id_eleve": prochain_id_eleve,
+		"evenements": evenements.vers_dictionnaire(),
 		"file_prospects": file_prospects.duplicate(),
 		"minuteur_prospect": minuteur_prospect,
 		"cartons": cartons,
@@ -1025,6 +1059,8 @@ func depuis_dictionnaire(d: Dictionary) -> void:
 			if type is String and Equilibrage.EMPLOYES.has(type) and em[type] is Dictionary:
 				employes[type] = {"niveau": maxi(int(_n(em[type].get("niveau"), 1.0)), 1),
 					"minuteur": clampf(_n(em[type].get("minuteur"), 1.0), 0.0, 100.0)}
+	var ev: Variant = d.get("evenements")
+	evenements.depuis_dictionnaire(ev if ev is Dictionary else {})
 	minuteur_panne = clampf(_n(d.get("minuteur_panne"), Equilibrage.PANNE_INTERVALLE_S), 0.0, 1000.0)
 	minuteur_dechet = clampf(_n(d.get("minuteur_dechet"), Equilibrage.DECHET_INTERVALLE_S), 0.0, 1000.0)
 

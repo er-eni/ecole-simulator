@@ -19,7 +19,7 @@ func test_rien_tant_que_des_salles_sont_fermees() -> void:
 	verifier(MonteeNiveau.toutes_salles(m), "toutes les salles ouvertes")
 	var offre := MonteeNiveau.proposition(m)
 	verifier(offre["ville"] == "rennes", "Rennes est proposée après Nantes")
-	verifier_egal(offre["prix"], 2.0 * float(DonneesEcoles.ECOLES["rennes"]["prix_salle"]), "prix = 2 x la 2e salle de Rennes")
+	verifier_egal(offre["prix"], float(Equilibrage.MONTEE_PRIX["rennes"]), "prix de la table d'équilibrage")
 
 
 func test_derniere_ecole_sans_proposition() -> void:

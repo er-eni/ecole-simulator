@@ -26,7 +26,8 @@ static func seuil(k: int) -> int:
 
 
 func diplomes() -> int:
-	return int(stats.get("eleves_diplomes", 0.0))
+	# « cartes_base » : diplômés déjà comptés avant la dernière renaissance (les cartes repartent de zéro).
+	return maxi(int(stats.get("eleves_diplomes", 0.0)) - int(stats.get("cartes_base", 0.0)), 0)
 
 
 func en_attente() -> bool:

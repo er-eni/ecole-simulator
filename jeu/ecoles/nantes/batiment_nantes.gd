@@ -73,6 +73,11 @@ static func _environnement(racine: Node3D) -> void:
 	if not Parametres.graphismes_eleves:
 		soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	racine.add_child(soleil)
+	var cycle := CycleJour.new()
+	cycle.env = env
+	cycle.ciel = ciel
+	cycle.soleil = soleil
+	racine.add_child(cycle)
 
 
 ## Parvis, cour, allée de livraison et ornements : plus la ville est loin, plus ils sont soignés.
@@ -266,50 +271,56 @@ static func _murs(racine: Node3D) -> void:
 
 ## Mur parallèle à l'axe X (à la profondeur z), de x1 à x2, avec ouvertures [centre_x, largeur].
 static func _mur_x(racine: Node3D, z: float, x1: float, x2: float, ouvertures: Array, exterieur: bool) -> void:
-	var segments := _segments(x1, x2, ouvertures)
-	for s: Vector2 in segments:
-		var longueur := s.y - s.x
-		if longueur > 0.01:
-			_bloc_mur(racine, Vector3(longueur, PlanNantes.HAUTEUR_MUR, PlanNantes.EPAISSEUR), Vector3((s.x + s.y) * 0.5, PlanNantes.HAUTEUR_MUR * 0.5, z), true)
-	for o: Array in ouvertures:
-		var h := PlanNantes.HAUTEUR_MUR - PlanNantes.HAUTEUR_PORTE
-		_bloc_mur(racine, Vector3(float(o[1]), h, PlanNantes.EPAISSEUR), Vector3(float(o[0]), PlanNantes.HAUTEUR_PORTE + h * 0.5, z), true)
+	var noeud := Node3D.new()
+	noeud.position = Vector3(0, 0, z)
+	racine.add_child(noeud)
+	_mur(noeud, x1, x2, ouvertures, exterieur)
+
+
+## Mur parallèle à l'axe Z (à l'abscisse x), de z1 à z2, avec ouvertures [centre_z, largeur].
+static func _mur_z(racine: Node3D, x: float, z1: float, z2: float, ouvertures: Array, exterieur: bool) -> void:
+	var noeud := Node3D.new()
+	noeud.position = Vector3(x, 0, 0)
+	noeud.rotation.y = -PI * 0.5   # l'axe x du mur suit alors l'axe z du monde
+	racine.add_child(noeud)
+	_mur(noeud, z1, z2, ouvertures, exterieur)
+
+
+## Un mur dans son repère (x le long du mur). Un mur extérieur est percé de fenêtres vitrées tous les 3 m.
+static func _mur(noeud: Node3D, debut: float, fin: float, ouvertures: Array, exterieur: bool) -> void:
+	var haut := PlanNantes.HAUTEUR_MUR
+	var e := PlanNantes.EPAISSEUR
+	var fenetres: Array[Rect2] = []
 	if exterieur:
-		var pas := 3.0
-		var x := x1 + 2.0
-		while x < x2 - 1.5:
+		var x := debut + 2.0
+		while x < fin - 1.5:
 			var libre := true
 			for o: Array in ouvertures:
 				if absf(x - float(o[0])) < float(o[1]) * 0.5 + 1.2:
 					libre = false
 			if libre:
-				for cote: float in [-1.0, 1.0]:
-					var zz := z + cote * (PlanNantes.EPAISSEUR * 0.5 + 0.015)
-					Construction.boite(racine, Vector3(1.9, 1.55, 0.03), Vector3(x, 1.75, zz), FacadeEcole.CADRE)
-					Construction.boite(racine, Vector3(1.74, 1.4, 0.04), Vector3(x, 1.75, zz), Palette.FENETRE, 1.0)
-					Construction.boite(racine, Vector3(0.07, 1.4, 0.05), Vector3(x, 1.75, zz), FacadeEcole.CADRE)
-			x += pas
-
-
-## Mur parallèle à l'axe Z (à l'abscisse x), de z1 à z2, avec ouvertures [centre_z, largeur].
-static func _mur_z(racine: Node3D, x: float, z1: float, z2: float, ouvertures: Array, exterieur: bool) -> void:
-	for s: Vector2 in _segments(z1, z2, ouvertures):
+				fenetres.append(Rect2(x - 0.87, 1.05, 1.74, 1.4))
+			x += 3.0
+	for s: Vector2 in _segments(debut, fin, ouvertures):
 		var longueur := s.y - s.x
-		if longueur > 0.01:
-			_bloc_mur(racine, Vector3(PlanNantes.EPAISSEUR, PlanNantes.HAUTEUR_MUR, longueur), Vector3(x, PlanNantes.HAUTEUR_MUR * 0.5, (s.x + s.y) * 0.5), false)
+		if longueur <= 0.01:
+			continue
+		var milieu := (s.x + s.y) * 0.5
+		# La collision reste pleine : on ne passe pas par les fenêtres.
+		Construction.collision_boite(noeud, Vector3(longueur, haut, e), Vector3(milieu, haut * 0.5, 0))
+		var trous: Array[Rect2] = []
+		for f: Rect2 in fenetres:
+			if f.position.x >= s.x and f.end.x <= s.y:
+				trous.append(f)
+		Construction.mur_perce(noeud, s.x, s.y, 0.0, haut, e, trous, _couleur("mur"))
+		for f: Rect2 in trous:
+			Construction.fenetre(noeud, f, e, FacadeEcole.CADRE)
+		# Soubassement coloré sur les deux faces (sous les fenêtres).
+		Construction.boite(noeud, Vector3(longueur, 1.0, e + 0.04), Vector3(milieu, 0.5, 0), _couleur("bas"))
 	for o: Array in ouvertures:
-		var h := PlanNantes.HAUTEUR_MUR - PlanNantes.HAUTEUR_PORTE
-		_bloc_mur(racine, Vector3(PlanNantes.EPAISSEUR, h, float(o[1])), Vector3(x, PlanNantes.HAUTEUR_PORTE + h * 0.5, float(o[0])), false)
-	if exterieur:
-		var z := z1 + 2.0
-		while z < z2 - 1.5:
-			for cote: float in [-1.0, 1.0]:
-				var xx := x + cote * (PlanNantes.EPAISSEUR * 0.5 + 0.015)
-				Construction.boite(racine, Vector3(0.03, 1.55, 1.9), Vector3(xx, 1.75, z), FacadeEcole.CADRE)
-				Construction.boite(racine, Vector3(0.04, 1.4, 1.74), Vector3(xx, 1.75, z), Palette.FENETRE, 1.0)
-				Construction.boite(racine, Vector3(0.05, 1.4, 0.07), Vector3(xx, 1.75, z), FacadeEcole.CADRE)
-			z += 3.0
-
+		var h := haut - PlanNantes.HAUTEUR_PORTE
+		Construction.boite_solide(noeud, Vector3(float(o[1]), h, e), Vector3(float(o[0]), PlanNantes.HAUTEUR_PORTE + h * 0.5, 0), _couleur("mur"))
+	FusionDecor.fusionner(noeud)
 
 static func _segments(debut: float, fin: float, ouvertures: Array) -> Array[Vector2]:
 	var bornes: Array[Vector2] = []
@@ -322,18 +333,6 @@ static func _segments(debut: float, fin: float, ouvertures: Array) -> Array[Vect
 		curseur = float(o[0]) + float(o[1]) * 0.5
 	bornes.append(Vector2(curseur, fin))
 	return bornes
-
-
-## Bloc de mur avec soubassement coloré sur les deux faces.
-static func _bloc_mur(racine: Node3D, taille: Vector3, centre: Vector3, le_long_de_x: bool) -> void:
-	Construction.boite_solide(racine, taille, centre, _couleur("mur"))
-	if centre.y > PlanNantes.HAUTEUR_PORTE:
-		return
-	var h := 1.0
-	if le_long_de_x:
-		Construction.boite(racine, Vector3(taille.x, h, taille.z + 0.04), Vector3(centre.x, h * 0.5, centre.z), _couleur("bas"))
-	else:
-		Construction.boite(racine, Vector3(taille.x + 0.04, h, taille.z), Vector3(centre.x, h * 0.5, centre.z), _couleur("bas"))
 
 
 static func _mobilier(racine: Node3D) -> void:

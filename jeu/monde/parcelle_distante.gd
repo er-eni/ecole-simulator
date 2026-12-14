@@ -20,6 +20,8 @@ static func construire(parent: Node3D, parcelle: int, entree: Dictionary) -> Nod
 	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
 	FusionDecor.fusionner(racine)
 	panneau(racine, entree)
+	if not entree.is_empty() and str(entree.get("nom", "")) != Compte.nom:
+		VisiteEcole.poser_porte(racine, parcelle, str(entree.get("ecole", "nantes")) if DonneesEcoles.ECOLES.has(str(entree.get("ecole", ""))) else "nantes")
 	return racine
 
 
@@ -50,7 +52,7 @@ static func _ecole(racine: Node3D, id: String) -> void:
 	Construction.boite(racine, Vector3(2.4, PlanNantes.HAUTEUR_PORTE, 0.1), Vector3(0, PlanNantes.HAUTEUR_PORTE * 0.5, facade + 0.03), Palette.FOND_SOMBRE)
 	for x: float in [-8.0, 8.0]:
 		if x > 0.0 or bool(definition["bureau"]):
-			FacadeEcole.vitrage(racine, x, 5.0, facade + 0.06, 1.1, 2.5)
+			FacadeEcole.vitrage(racine, x, 5.0, facade + 0.06, 1.1, 2.5, true)
 	for cote: int in [-1, 1]:
 		var n := PlanNantes.salles_aile(nb, cote)
 		if n == 0:

@@ -372,7 +372,7 @@ func _quartier() -> void:
 	_lancer_jeu()
 	await _attendre(0.5)
 	var q: Quartier = _ecole.quartier
-	_verifier(q != null and q.zones.size() == 6, "quartier : trois armes, boulangerie, Kévin, pétanque")
+	_verifier(q != null and q.zones.size() == 8, "quartier : trois armes, boulangerie, Kévin, pétanque et deux montures")
 
 	(q.zones["boulangerie"] as Interactif).interagir(null)
 	var vitrine: VitrineBoulangerie = _ecole._mini_jeu
@@ -421,7 +421,7 @@ func _lieux_suivants() -> void:
 	_lancer_jeu()
 	await _attendre(0.5)
 	var q: Quartier = _ecole.quartier
-	_verifier(q.zones.size() == 18, "Lyon : tous les lieux, neuf voitures et la borne des essais")
+	_verifier(q.zones.size() == 20, "Lyon : tous les lieux, neuf voitures et la borne des essais")
 
 	(q.zones["voiture_kart"] as Interactif).interagir(null)
 	_verifier(EtatJeu.garage.active == "kart", "kart acheté au salon")

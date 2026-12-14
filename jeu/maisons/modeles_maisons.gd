@@ -5,7 +5,6 @@ extends RefCounted
 ## et sur z de 0 à 30. Seuls les volumes principaux sont solides : on peut se promener dans les jardins.
 
 const VERRE := Color(0.42, 0.68, 0.85)
-const VERRE_SOMBRE := Color(0.14, 0.22, 0.34)
 const BRIQUE := Color(0.62, 0.3, 0.22)
 const PIERRE := Color(0.64, 0.62, 0.58)
 const ARDOISE := Color(0.25, 0.28, 0.34)
@@ -29,13 +28,21 @@ const GABARITS: Dictionary = {
 	"palace": [22.0, 10.0, 10.0, 14.0],
 }
 
+## Agrandissement de l'extérieur des petites maisons (les plus grosses remplissent déjà leur parcelle de 24 m).
+const ECHELLES: Dictionary = {"petite": 1.6, "pavillon": 1.25, "bretonne": 1.25, "etage": 1.25, "longere": 1.1, "moderne": 1.1, "piscine": 1.1}
+
 static var _maillages: Dictionary = {}
+
+
+static func echelle(id: String) -> float:
+	return float(ECHELLES.get(id, 1.0))
 
 
 ## Construit la maison « id » dans un nœud posé à l'origine de la parcelle ; renvoie ce nœud.
 static func construire(parent: Node3D, id: String) -> Node3D:
 	var h := Node3D.new()
 	h.name = "Maison"
+	h.scale = Vector3.ONE * echelle(id)
 	parent.add_child(h)
 	match id:
 		"petite": _petite(h)
@@ -179,18 +186,18 @@ static func _moderne(h: Node3D) -> void:
 	_b(h, Vector3(13.0, 0.3, 9.0), Vector3(0, 3.45, z0 + 4.0), anthracite)
 	_b(h, Vector3(8.3, 0.3, 6.8), Vector3(2.2, 6.45, z0 + 3.5), anthracite)
 	_b(h, Vector3(4.0, 2.6, 0.1), Vector3(3.6, 4.8, z0 + 0.45), bois)
-	_b(h, Vector3(6.0, 2.4, 0.08), Vector3(-2.6, 1.6, z0 - 0.03), VERRE_SOMBRE)
+	Construction.vitre(h, Vector3(6.0, 2.4, 0.08), Vector3(-2.6, 1.6, z0 - 0.03), true)
 	for x: float in [-5.6, -2.6, 0.4]:
 		_b(h, Vector3(0.1, 2.4, 0.1), Vector3(x, 1.6, z0 - 0.08), anthracite)
 	_b(h, Vector3(1.3, 2.3, 0.08), Vector3(3.5, 1.15, z0 - 0.03), bois)
-	_b(h, Vector3(2.8, 1.6, 0.08), Vector3(-0.2, 4.8, z0 + 0.47), VERRE_SOMBRE)
+	Construction.vitre(h, Vector3(2.8, 1.6, 0.08), Vector3(-0.2, 4.8, z0 + 0.47), true)
 	_b(h, Vector3(12.6, 0.06, 0.06), Vector3(0, 3.28, z0 - 0.06), Color(1.0, 0.9, 0.6), 2.0)
 	# Carport et voiture
 	_b(h, Vector3(4.6, 0.2, 6.0), Vector3(-9.0, 2.9, z0 + 3.0), anthracite)
 	for z: float in [z0, z0 + 6.0]:
 		Construction.cylindre(h, 0.08, 2.8, Vector3(-11.1, 1.4, z), anthracite)
 	_b(h, Vector3(1.8, 0.6, 3.8), Vector3(-9.0, 0.55, z0 + 3.0), Color(0.15, 0.25, 0.5))
-	_b(h, Vector3(1.6, 0.5, 2.0), Vector3(-9.0, 1.05, z0 + 3.2), VERRE_SOMBRE)
+	Construction.vitre(h, Vector3(1.6, 0.5, 2.0), Vector3(-9.0, 1.05, z0 + 3.2))
 	_b(h, Vector3(2.0, 0.03, z0), Vector3(3.5, 0.05, z0 * 0.5), GRAVIER)
 	for i in 4:   # pas japonais
 		_b(h, Vector3(0.9, 0.04, 0.5), Vector3(3.5, 0.06, 1.0 + i * 1.9), Color(0.55, 0.55, 0.57))
@@ -205,8 +212,8 @@ static func _piscine(h: Node3D) -> void:
 	_solide(h, Vector3(6.0, 2.8, 5.0), Vector3(-6.5, 4.6, z0 + 3.0), Color(0.95, 0.93, 0.88))
 	_b(h, Vector3(12.8, 0.3, 7.8), Vector3(-4.0, 3.35, z0 + 3.5), BLANC)
 	_b(h, Vector3(6.8, 0.3, 5.8), Vector3(-6.5, 6.15, z0 + 3.0), BLANC)
-	_b(h, Vector3(7.0, 2.4, 0.08), Vector3(-3.2, 1.5, z0 - 0.03), VERRE_SOMBRE)
-	_b(h, Vector3(4.5, 1.7, 0.08), Vector3(-6.5, 4.6, z0 + 0.47), VERRE_SOMBRE)
+	Construction.vitre(h, Vector3(7.0, 2.4, 0.08), Vector3(-3.2, 1.5, z0 - 0.03), true)
+	Construction.vitre(h, Vector3(4.5, 1.7, 0.08), Vector3(-6.5, 4.6, z0 + 0.47), true)
 	_b(h, Vector3(1.1, 2.2, 0.08), Vector3(-9.2, 1.1, z0 - 0.03), bois)
 	_b(h, Vector3(3.0, 2.4, 0.1), Vector3(-0.2, 1.4, z0 - 0.03), bois.darkened(0.15))
 	# Terrasse, piscine, transats, parasol, palmiers
@@ -278,7 +285,7 @@ static func _chateau(h: Node3D) -> void:
 			Construction.cylindre(h, 3.1, 5.0, Vector3(s * 8.4, 15.5, z), Color(0.28, 0.34, 0.62), 0.0)
 			Construction.collision_boite(h, Vector3(4.8, 13.0, 4.8), Vector3(s * 8.4, 6.5, z))
 		for y: float in [5.0, 9.0]:
-			_b(h, Vector3(0.5, 0.9, 0.1), Vector3(s * 8.4, y, z0 - 2.0), Color(0.1, 0.1, 0.14))
+			Construction.vitre(h, Vector3(0.5, 0.9, 0.1), Vector3(s * 8.4, y, z0 - 2.0), true)
 	# Créneaux, porte à herse, fenêtres
 	for i in 8:
 		_b(h, Vector3(1.0, 0.9, 0.9), Vector3(-7.0 + i * 2.0, 9.45, z0 + 0.45), pierre.darkened(0.1))
@@ -286,7 +293,7 @@ static func _chateau(h: Node3D) -> void:
 	for i in 5:
 		_b(h, Vector3(0.08, 4.0, 0.1), Vector3(-1.2 + i * 0.6, 2.1, z0 - 0.1), Color(0.35, 0.35, 0.4))
 	for x: float in [-6.0, -3.5, 3.5, 6.0]:
-		_b(h, Vector3(0.9, 1.8, 0.1), Vector3(x, 6.0, z0 - 0.03), Color(0.1, 0.1, 0.14))
+		Construction.vitre(h, Vector3(0.9, 1.8, 0.1), Vector3(x, 6.0, z0 - 0.03), true)
 	for s: float in [-1.0, 1.0]:
 		Construction.sphere(h, 0.18, Vector3(s * 2.2, 3.0, z0 - 0.4), Color(1.0, 0.7, 0.25))
 		_b(h, Vector3(0.1, 0.5, 0.1), Vector3(s * 2.2, 2.7, z0 - 0.3), Palette.METAL)
@@ -307,7 +314,7 @@ static func _palace(h: Node3D) -> void:
 	var anim := h.is_inside_tree()
 	# Niveaux blancs empilés, baies vitrées, colonnes et toits dorés
 	_solide(h, Vector3(22.0, 4.2, 10.0), Vector3(0, 2.1, z0 + 5.0), Color(0.97, 0.97, 0.95))
-	_b(h, Vector3(14.0, 3.4, 0.08), Vector3(0, 2.1, z0 - 0.03), VERRE_SOMBRE, 0.3)
+	Construction.vitre(h, Vector3(14.0, 3.4, 0.08), Vector3(0, 2.1, z0 - 0.03), true)
 	for i in 7:
 		_b(h, Vector3(0.12, 3.4, 0.12), Vector3(-7.0 + i * 2.333, 2.1, z0 - 0.08), BLANC)
 	for i in 8:
@@ -316,12 +323,12 @@ static func _palace(h: Node3D) -> void:
 	_b(h, Vector3(23.2, 0.12, 12.2), Vector3(0, 4.15, z0 + 4.4), OR)
 	_b(h, Vector3(22.0, 0.06, 0.06), Vector3(0, 4.0, z0 - 1.6), Color(1.0, 0.9, 0.6), 2.0)
 	_solide(h, Vector3(15.0, 3.6, 7.5), Vector3(0, 6.35, z0 + 5.5), Color(0.97, 0.97, 0.95))
-	_b(h, Vector3(10.0, 2.6, 0.08), Vector3(0, 6.35, z0 + 1.72), VERRE_SOMBRE, 0.3)
-	_b(h, Vector3(22.0, 0.9, 0.08), Vector3(0, 5.0, z0 - 1.3), VERRE)
+	Construction.vitre(h, Vector3(10.0, 2.6, 0.08), Vector3(0, 6.35, z0 + 1.72), true)
+	Construction.vitre(h, Vector3(22.0, 0.9, 0.08), Vector3(0, 5.0, z0 - 1.3))
 	_b(h, Vector3(16.0, 0.3, 8.5), Vector3(0, 8.3, z0 + 5.5), BLANC)
 	_b(h, Vector3(16.2, 0.12, 8.7), Vector3(0, 8.12, z0 + 5.5), OR)
 	_solide(h, Vector3(8.0, 3.0, 5.0), Vector3(0, 9.95, z0 + 6.0), Color(0.97, 0.97, 0.95))
-	_b(h, Vector3(5.5, 2.2, 0.08), Vector3(0, 9.95, z0 + 3.47), VERRE_SOMBRE, 0.3)
+	Construction.vitre(h, Vector3(5.5, 2.2, 0.08), Vector3(0, 9.95, z0 + 3.47), true)
 	_b(h, Vector3(9.0, 0.3, 6.0), Vector3(0, 11.6, z0 + 6.0), BLANC)
 	Construction.sphere(h, 2.3, Vector3(0, 12.4, z0 + 6.0), OR)
 	# Héliport sur le toit du deuxième niveau
@@ -375,7 +382,7 @@ static func _solide(h: Node3D, taille: Vector3, pos: Vector3, c: Color) -> void:
 ## Fenêtre posée sur la façade (z = plan du mur), avec cadre et croisillon.
 static func _fenetre(h: Node3D, x: float, y: float, z: float, l: float, ht: float, cadre: Color = Color.WHITE) -> void:
 	_b(h, Vector3(l + 0.18, ht + 0.18, 0.06), Vector3(x, y, z - 0.015), cadre)
-	_b(h, Vector3(l, ht, 0.08), Vector3(x, y, z - 0.03), VERRE)
+	Construction.vitre(h, Vector3(l, ht, 0.08), Vector3(x, y, z - 0.03), true)
 	_b(h, Vector3(0.05, ht, 0.1), Vector3(x, y, z - 0.05), cadre)
 
 

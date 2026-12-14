@@ -10,7 +10,6 @@ const BASE := 3.65
 const BLANC := Color(0.9, 0.88, 0.83)
 const BOIS := Color(0.66, 0.42, 0.24)
 const CADRE := Color(0.16, 0.18, 0.22)
-const VERRE := Color(0.36, 0.62, 0.74)
 const VERDURE := Color(0.3, 0.55, 0.28)
 
 # Nombre d'étages de chaque partie, ville après ville (dans l'ordre de DonneesEcoles.ORDRE).
@@ -66,17 +65,39 @@ static func _volume(r: Node3D, emprise: Rect2, etages: int, mur: Color, accent: 
 	var p := emprise.size.y
 	var sommet := BASE + etages * ETAGE
 	if etages > 0:
-		Construction.boite(r, Vector3(l, sommet - BASE, p), centre + Vector3(0, (BASE + sommet) * 0.5, 0), mur)
+		_interieur_etages(r, centre, l, p, etages, mur)
 		for face in 4:
 			var f := _face(r, centre, l, p, face)
 			var large := l if face % 2 == 0 else p
 			for e in etages:
 				var y := BASE + e * ETAGE
-				vitrage(f, 0.0, large - 1.0, 0.04, y + 0.7, y + 2.1)
+				# Le mur est percé derrière le vitrage : on voit à travers les étages.
+				var trous: Array[Rect2] = [Rect2(-(large - 1.0) * 0.5, y + 0.7, large - 1.0, 1.4)]
+				Construction.mur_perce(f, -large * 0.5, large * 0.5, y, y + ETAGE, 0.14, trous, mur, -0.07)
+				vitrage(f, 0.0, large - 1.0, 0.02, y + 0.7, y + 2.1)
 				Construction.boite(f, Vector3(large - 0.6, 0.08, 0.4), Vector3(0, y + 2.3, 0.2), accent)
 		Construction.boite(r, Vector3(l + 0.25, 0.3, p + 0.25), centre + Vector3(0, sommet + 0.15, 0), CADRE)
 	var toit := sommet + (0.34 if etages > 0 else 0.07)
 	Construction.boite(r, Vector3(l - 0.9, 0.12, p - 0.9), centre + Vector3(0, toit, 0), VERDURE)
+
+
+## Ce qu'on aperçoit par les fenêtres des étages : planchers, plafonds, plafonniers allumés et tables.
+static func _interieur_etages(r: Node3D, centre: Vector3, l: float, p: float, etages: int, mur: Color) -> void:
+	var long_x := l >= p
+	var longueur := maxf(l, p)
+	var recul := (p if long_x else l) * 0.5 - 1.2
+	var nb := maxi(int(longueur / 3.5), 1)
+	for e in etages:
+		var y := BASE + e * ETAGE
+		Construction.boite(r, Vector3(l - 0.3, 0.12, p - 0.3), centre + Vector3(0, y + 0.06, 0), mur.darkened(0.45))
+		Construction.boite(r, Vector3(l - 0.3, 0.04, p - 0.3), centre + Vector3(0, y + ETAGE - 0.04, 0), BLANC, 0.35)
+		for i in nb:
+			var t := -longueur * 0.5 + (i + 0.5) * longueur / nb
+			var axe := Vector3(t, 0, 0) if long_x else Vector3(0, 0, t)
+			Construction.boite(r, Vector3(1.4, 0.05, 0.35), centre + axe + Vector3(0, y + ETAGE - 0.09, 0), Color(1.0, 0.93, 0.8), 1.3)
+			for cote: float in [-1.0, 1.0]:
+				var ecart := Vector3(0, 0, cote * recul) if long_x else Vector3(cote * recul, 0, 0)
+				Construction.boite(r, Vector3(1.2, 0.75, 0.6), centre + axe + ecart + Vector3(0, y + 0.5, 0), BOIS)
 
 
 ## Un nœud posé au milieu d'une face (0 sud, 1 est, 2 nord, 3 ouest), son axe z vers l'extérieur.
@@ -89,10 +110,10 @@ static func _face(r: Node3D, centre: Vector3, l: float, p: float, face: int) -> 
 	return f
 
 
-## Vitrage à cadres sombres, face à +z.
-static func vitrage(r: Node3D, cx: float, l: float, z: float, y1: float, y2: float) -> void:
+## Vitrage à cadres sombres, face à +z. « plein » : posé sur un mur (la vitre simule alors une pièce derrière).
+static func vitrage(r: Node3D, cx: float, l: float, z: float, y1: float, y2: float, plein: bool = false) -> void:
 	var cy := (y1 + y2) * 0.5
-	Construction.boite(r, Vector3(l, y2 - y1, 0.06), Vector3(cx, cy, z), VERRE, 0.12)
+	Construction.vitre(r, Vector3(l, y2 - y1, 0.04), Vector3(cx, cy, z), plein)
 	var travees := maxi(roundi(l / 2.0), 1)
 	for i in travees + 1:
 		Construction.boite(r, Vector3(0.08, y2 - y1, 0.06), Vector3(cx - l * 0.5 + i * l / travees, cy, z + 0.04), CADRE)
@@ -100,21 +121,36 @@ static func vitrage(r: Node3D, cx: float, l: float, z: float, y1: float, y2: flo
 		Construction.boite(r, Vector3(l + 0.08, 0.08, 0.1), Vector3(cx, y, z + 0.04), CADRE)
 
 
-## Le hall : une verrière plus haute que le reste, encadrée de deux lames de couleur.
+## Le hall : une verrière plus haute que le reste, vitrée devant et derrière, encadrée de deux lames de couleur.
 static func _atrium(r: Node3D, h: float, etages: int, accent: Color) -> void:
 	var l := 10.0
 	var p := PlanNantes.PROFONDEUR_ACCUEIL - 0.4
 	var sommet := BASE + etages * ETAGE + 0.7
 	var centre := Vector3(0, 0, h + 0.2 + p * 0.5)
 	var avant := h + 0.2 + p
-	Construction.boite(r, Vector3(l, sommet - BASE, p), centre + Vector3(0, (BASE + sommet) * 0.5, 0), BLANC)
-	vitrage(r, 0.0, l - 0.8, avant + 0.04, BASE + 0.9, sommet - 0.4)
+	for cote: float in [-1.0, 1.0]:
+		Construction.boite(r, Vector3(0.15, sommet - BASE, p), centre + Vector3(cote * (l * 0.5 - 0.075), (BASE + sommet) * 0.5, 0), BLANC)
+	for sens: float in [1.0, -1.0]:
+		var f := Node3D.new()
+		f.position = centre + Vector3(0, 0, sens * (p * 0.5 - 0.07))
+		f.rotation.y = 0.0 if sens > 0.0 else PI
+		r.add_child(f)
+		var trous: Array[Rect2] = [Rect2(-(l - 0.8) * 0.5, BASE + 0.9, l - 0.8, sommet - BASE - 1.3)]
+		Construction.mur_perce(f, -l * 0.5, l * 0.5, BASE, sommet, 0.14, trous, BLANC)
+		vitrage(f, 0.0, l - 0.8, 0.07, BASE + 0.9, sommet - 0.4)
+		for e in range(1, etages):
+			Construction.boite(f, Vector3(l - 0.8, 0.14, 0.12), Vector3(0, BASE + 0.4 + e * ETAGE, 0.14), CADRE)
+	# Plancher, mezzanines au fond et suspensions, visibles par la verrière
+	Construction.boite(r, Vector3(l - 0.3, 0.12, p - 0.3), centre + Vector3(0, BASE + 0.06, 0), BOIS)
 	for e in range(1, etages):
-		Construction.boite(r, Vector3(l - 0.8, 0.14, 0.12), Vector3(0, BASE + 0.4 + e * ETAGE, avant + 0.12), CADRE)
+		Construction.boite(r, Vector3(l - 0.3, 0.14, p * 0.35), centre + Vector3(0, BASE + e * ETAGE + 0.3, -p * 0.3), BLANC)
+	for i in 3:
+		var bas_lampe := sommet - 1.1 - 0.4 * (i % 2)
+		Construction.boite(r, Vector3(0.03, sommet - bas_lampe, 0.03), centre + Vector3(-2.5 + i * 2.5, (sommet + bas_lampe) * 0.5, 0), CADRE)
+		Construction.boite(r, Vector3(0.5, 0.3, 0.5), centre + Vector3(-2.5 + i * 2.5, bas_lampe, 0), Color(1.0, 0.9, 0.65), 1.4)
 	for cote: float in [-1.0, 1.0]:
 		Construction.boite(r, Vector3(0.4, sommet - BASE + 0.5, 1.0), Vector3(cote * l * 0.5, (BASE + sommet) * 0.5 + 0.25, avant - 0.2), accent)
 	Construction.boite(r, Vector3(l + 0.8, 0.35, p + 0.8), centre + Vector3(0, sommet + 0.15, 0), CADRE)
-
 
 ## Auvent bois et métal devant l'entrée.
 static func _auvent(r: Node3D, facade: float) -> void:

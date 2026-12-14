@@ -84,7 +84,7 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
   `maison_construire`, `maisons_etat` diffusé à tous, `maison_ok` à l'acheteur) ; le jeu ne débite qu'à `maison_ok` (`Compte._sur_maison_ok`).
   `ReglesMaisons` (core/) : règles pures ; `MaisonsVille` pose les parcelles (rafraîchies chaque seconde), `ChantierMaison` montre le chantier par
   paliers, `ConstructeurMaisons` est le magasin, `FenetreConstructeur` son écran. Changer de maison démolit l'ancienne, sans remboursement.
-- Attentes (v0.24) : EcranChargement (ui/) : tout changement de scène lourd passe par EcranChargement.changer_scene (ou fficher puis masquer_apres_frames, appelé en fin de jeu.gd). Sur le web il double l'écran en HTML/CSS (animé par le navigateur même quand le jeu est bloqué). fficher_bandeau : reconnexion au serveur (Compte._sur_etat_reseau). jeu.gd._ready reste synchrone (outils et scénario l'instancient directement). Catalogue du constructeur : ApercuMaison (SubViewport 3D).
+- Attentes (v0.24) : EcranChargement (ui/) : tout changement de scène lourd passe par EcranChargement.changer_scene (ou `afficher` puis `masquer_apres_frames`, appelé en fin de jeu.gd). Sur le web il double l'écran en HTML/CSS (animé par le navigateur même quand le jeu est bloqué). `afficher_bandeau` : reconnexion au serveur (Compte._sur_etat_reseau). jeu.gd._ready reste synchrone (outils et scénario l'instancient directement). Catalogue du constructeur : ApercuMaison (SubViewport 3D).
 - Administrateur (v0.17) : le compte nommé `ADMIN_NOM` (variable du serveur) est admin ; le serveur vérifie chaque
   action (`admin_joueurs`, `admin_ordre`, `admin_supprimer`) et la journalise. Un ordre (argent, école) part en
   direct au joueur présent, sinon il est gardé en base (colonne `ordres`) et remis à sa connexion
@@ -122,3 +122,10 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Les scripts .ps1 doivent rester en UTF-8 **avec BOM** (PowerShell 5.1).
 - Le dossier `user://` est partagé entre l'éditeur et l'exe : les tests n'écrivent que dans
   `user://tests_sauvegarde` (jamais dans les vrais emplacements).
+
+- v0.26 : intérieurs de maison (`jeu/maisons/interieur_maison.gd`, `entree_maison.gd`) et visites d'école
+  (`jeu/monde/visite_ecole.gd`) sont construits à (4000,0,4000) / (6000,0,6000), très loin du monde : le tir y est
+  refusé par `Balistique.dans_l_ecole`. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
+- Fenêtres transparentes (v0.26) : `Construction.vitre` (verre `jeu/verre.gdshader` ; `plein = true` sur un mur plein :
+  `verre_plein.gdshader` simule une pièce), `Construction.mur_perce` + `fenetre` pour percer un mur (la collision reste pleine).
+  Les reflets suivent l'heure (`CycleJour` -> `Construction.eclairer_verres`). Ne plus poser de vitre opaque.

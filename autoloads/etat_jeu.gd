@@ -28,6 +28,9 @@ var aides: Aides
 var boulangerie: Boulangerie
 var startup: Startup
 var fast_food: FastFood
+var renaissance: Renaissance
+var mobilite: Mobilite
+var perso: Personnalisation
 ## Vrai quand on arrive dans une ville au volant (non sauvegardé). -1 ou 1 : sens de la route.
 var arrivee_en_voiture: int = 0
 
@@ -77,6 +80,9 @@ func reinitialiser() -> void:
 	boulangerie = Boulangerie.new(portefeuille, statistiques, cartes, pauses)
 	startup = Startup.new(portefeuille, statistiques)
 	fast_food = FastFood.new()
+	renaissance = Renaissance.new()
+	mobilite = Mobilite.new(portefeuille)
+	perso = Personnalisation.new(portefeuille)
 	arrivee_en_voiture = 0
 	ecoles = {}
 	for id_ecole: String in DonneesEcoles.ORDRE:
@@ -127,6 +133,32 @@ func monter_de_niveau() -> String:
 	return suivante
 
 
+## Points que rapporterait une renaissance maintenant.
+func points_renaissance() -> int:
+	return Renaissance.points_pour(portefeuille.total_gagne)
+
+
+## Renaissance : on repart de zéro mais on garde le garage, l'armurerie, le profil, le casino, les aides, les
+## statistiques et les points. Renvoie les points gagnés (0 = pas assez de revenus). Recharger ensuite la scène.
+func renaitre() -> int:
+	var gain := renaissance.renaitre(portefeuille.total_gagne)
+	if gain <= 0:
+		return 0
+	var ancien := vers_dictionnaire()
+	var garde := {"statistiques": ancien["statistiques"]}
+	for cle: String in ["garage", "arsenal", "profil", "casino", "aides", "renaissance", "mobilite", "perso"]:
+		garde[cle] = ancien[cle]
+	# Les cartes de promotion sont perdues (elles ne sont pas dans « garde ») et leur compteur repart de zéro.
+	garde["statistiques"]["cartes_base"] = float(ancien["statistiques"].get("eleves_diplomes", 0.0))
+	depuis_dictionnaire(garde)
+	portefeuille.argent = Equilibrage.ARGENT_DEPART + renaissance.argent_depart()
+	if renaissance.secretaire_offerte():
+		(ecoles["nantes"] as ModeleEcole).employes["secretaire"] = {"niveau": 1, "minuteur": 1.0}
+	incrementer_stat("renaissances")
+	argent_change.emit(portefeuille.argent, 0.0)
+	return gain
+
+
 ## Démarre une partie non sauvegardée (lancement direct d'une scène, captures, tests).
 func demarrer_partie_temporaire() -> void:
 	reinitialiser()
@@ -168,6 +200,9 @@ func vers_dictionnaire() -> Dictionary:
 		"boulangerie": boulangerie.vers_dictionnaire(),
 		"startup": startup.vers_dictionnaire(),
 		"fast_food": fast_food.vers_dictionnaire(),
+		"renaissance": renaissance.vers_dictionnaire(),
+		"mobilite": mobilite.vers_dictionnaire(),
+		"perso": perso.vers_dictionnaire(),
 	}
 
 
@@ -195,7 +230,7 @@ func depuis_dictionnaire(d: Dictionary) -> void:
 		garage.depuis_dictionnaire(donnees_garage)
 	for paire: Array in [["cartes", cartes], ["pauses", pauses], ["casino", casino], ["aides", aides],
 			["boulangerie", boulangerie], ["startup", startup],
-			["fast_food", fast_food], ["arsenal", arsenal]]:
+			["fast_food", fast_food], ["arsenal", arsenal], ["renaissance", renaissance], ["mobilite", mobilite], ["perso", perso]]:
 		var donnees: Variant = d.get(paire[0], {})
 		if donnees is Dictionary:
 			paire[1].depuis_dictionnaire(donnees)

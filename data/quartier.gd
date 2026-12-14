@@ -5,6 +5,7 @@ extends RefCounted
 
 const LIEUX: Dictionary = {
 	"armurerie": "nantes",
+	"boutique": "nantes",
 	"boulangerie": "quimper",
 	"petanque": "quimper",
 	"kevin": "quimper",

@@ -10,6 +10,11 @@ extends Node
 ##     [--confirmer=petite:palace] : fenêtre « Es-tu sûr ? »)
 ##   [--chargement] : l'écran de chargement plein écran
 ##   [--voisins=paris] : avec --monde, les neuf autres parcelles occupées par des écoles de cette ville
+##   [--tablette --onglet=3 --defiler --prestige=4] : tablette ouverte, page défilée en bas, renaissance possible
+##   [--visite=rennes:2:12:9] : visite d'une école (ville, salles ouvertes, places, élèves)
+##   [--maison=etage] : entre dans l'intérieur de ce modèle de maison
+##   [--heure=22] : heure du jour (cycle jour/nuit)
+##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
@@ -19,6 +24,8 @@ func _ready() -> void:
 	var chemin_scene: String = args.get("scene", "res://jeu/jeu.tscn")
 	var sortie: String = args.get("sortie", "docs/captures/capture.png")
 	var attente := int(args.get("attente", "90"))
+	if args.has("heure"):
+		Ambiance.heure_forcee = float(args["heure"])
 	# La position du curseur ne doit pas faire tourner la vue pendant la capture (non enregistré).
 	Parametres.souris_distance = false
 
@@ -27,6 +34,11 @@ func _ready() -> void:
 		EtatJeu.argent = float(args.get("argent", "0"))
 		if args.has("ville"):
 			EtatJeu.ecole_actuelle = str(args["ville"])
+		if args.has("prestige"):   # --prestige=4 : revenus cumulés pour 4 points, une renaissance déjà faite
+			EtatJeu.portefeuille.total_gagne = Equilibrage.RENAISSANCE_SEUIL * pow(float(args["prestige"]), 2.0)
+			EtatJeu.renaissance.nombre = 1
+			EtatJeu.renaissance.points = 3
+			EtatJeu.renaissance.points_gagnes = 3
 		if args.has("voiture"):
 			EtatJeu.garage.permis = true
 			EtatJeu.garage.voitures.append(str(args["voiture"]))
@@ -213,15 +225,31 @@ func _ready() -> void:
 		var table := FenetreCasino.new()
 		table.jeu = "roulette" if str(args["casino"]) == "1" else str(args["casino"])
 		ec.call("ouvrir_mini_jeu", table)
+	if args.has("visite") and scene.get("joueur") is Joueur:   # --visite=rennes:2:5:12 : école, salles ouvertes, places, élèves
+		await get_tree().process_frame
+		var vv := str(args["visite"]).split(":")
+		VisiteEcole.entrer(scene.get("joueur") as Joueur, {"nom": "Alice", "ecole": vv[0], "salles": int(vv[1]), "postes": int(vv[2]), "eleves": int(vv[3])})
+	if args.has("maison") and scene.get("joueur") is Joueur:   # --maison=etage : intérieur de ce modèle (--position pour un étage)
+		await get_tree().process_frame
+		EntreeMaison.entrer(scene.get("joueur") as Joueur, str(args["maison"]))
 	if args.has("position") and scene.get("joueur") is Joueur:
 		var c := str(args["position"]).split(",")
 		(scene.get("joueur") as Joueur).global_position = Vector3(float(c[0]), float(c[1]), float(c[2]))
+	if args.has("grandecarte"):
+		var ev := InputEventAction.new()
+		ev.action = "carte"
+		ev.pressed = true
+		Input.parse_input_event(ev)
 	if args.has("tablette"):
 		await get_tree().process_frame
 		for n: Node in scene.get_children():
 			if n is Tablette:
 				(n as Tablette).ouvrir()
 				(n as Tablette)._afficher_onglet(int(args.get("onglet", "0")))
+				if args.has("defiler"):
+					await get_tree().create_timer(0.4).timeout
+					for d: Node in (n as Tablette).find_children("*", "ScrollContainer", true, false):
+						(d as ScrollContainer).scroll_vertical = 100000
 	if args.has("mini_jeu") and scene.get("ecole") != null:
 		await get_tree().process_frame
 		var ecole: Node = scene.get("ecole")
@@ -266,6 +294,18 @@ func _ready() -> void:
 			(e.get("route") as RouteEcole).demander_examen()
 		else:
 			(e.get("route") as RouteEcole).lancer_rond_point()
+	if args.has("vue-maison"):
+		var m := str(args["vue-maison"]).split_floats(",")
+		var parcelle: Array = DonneesMaisons.PARCELLES[int(m[0])]
+		var base := Vector3(float(parcelle[0]), 0, float(parcelle[1]))
+		var tourne := Basis(Vector3.UP, float(parcelle[2]))
+		var oeil := MondeJeu.vers_local(base + tourne * Vector3(3.0, m[2], -m[1]))
+		var cible := MondeJeu.vers_local(base + tourne * Vector3(0, 2.5, 10.0))
+		var vue := Camera3D.new()
+		vue.fov = 60.0
+		scene.add_child(vue)
+		vue.look_at_from_position(oeil, cible)
+		vue.make_current()
 	if args.has("camera"):
 		var v := str(args["camera"]).split_floats(",")
 		var cam := Camera3D.new()

@@ -97,6 +97,48 @@ const TELEPHONE_ERREURS_TOLEREES: int = 1
 const EMPLOYES: Dictionary = {
 	"secretaire": {"prix": 500.0, "intervalle_s": 4.0},
 }
+## Formation du personnel : vitesse de travail par niveau (le niveau 1 est l'embauche) et prix de chaque
+## formation (x facteur de la ville). Avec 3 s de gestes à la main, la secrétaire n'est plus un frein à partir du niveau 3.
+const EMPLOYES_VITESSES: Array[float] = [1.0, 1.8, 3.2, 5.5, 9.0]
+const EMPLOYES_FORMATION_PRIX: Array[float] = [1500.0, 6000.0, 25000.0, 100000.0]
+
+# --- Déplacements : trottinette puis chariot (boutique Roule-Malin, touche « mobilite ») ---
+## « prix », facteur de « vitesse » (marche et course) et « cartons » portés en plus par le chariot.
+const MOBILITES: Dictionary = {
+	"trottinette": {"prix": 2500.0, "vitesse": 1.7, "cartons": 0},
+	"chariot": {"prix": 12000.0, "vitesse": 1.2, "cartons": 3},
+}
+const MOBILITES_ORDRE: Array[String] = ["trottinette", "chariot"]
+
+# --- Événements d'école ---
+## Portes ouvertes : des élèves guides présentent l'école (leur formation est suspendue), puis les visiteurs deviennent des prospects.
+const PO_GUIDES_MAX: int = 3
+const PO_DUREE_S: float = 45.0
+const PO_RECHARGE_S: float = 240.0
+const PO_PROSPECTS_PAR_GUIDE: int = 3
+const PO_REPUTATION: float = 4.0
+## Salon étudiant : le stand se paie (de quoi couvrir ~SALON_PRIX_S secondes de revenus, avec un minimum) et multiplie les arrivées.
+const SALON_PRIX_S: float = 90.0
+const SALON_PRIX_MIN: float = 300.0
+const SALON_DUREE_S: float = 150.0
+const SALON_RECHARGE_S: float = 420.0
+const SALON_FACTEUR: float = 3.0
+## Inspecteur : visite toutes les INSPECTION_INTERVALLE_S, verdict après INSPECTION_DUREE_S.
+## Conforme (satisfaction >= seuil, ni panne ni déchet) : prime de INSPECTION_PRIME_S secondes de revenus + réputation.
+## Sinon : amende de INSPECTION_AMENDE_S secondes de revenus (jamais plus que l'argent en caisse).
+const INSPECTION_INTERVALLE_S: float = 600.0
+const INSPECTION_DUREE_S: float = 40.0
+const INSPECTION_SATISFACTION_MIN: float = 55.0
+const INSPECTION_PRIME_S: float = 150.0
+const INSPECTION_AMENDE_S: float = 45.0
+const INSPECTION_REPUTATION: float = 6.0
+const INSPECTION_ELEVES_MIN: int = 2
+
+# --- Renaissances (prestige) ---
+## Revenus cumulés (€) de la vie en cours pour gagner un 1er point ; les suivants suivent une racine carrée.
+const RENAISSANCE_SEUIL: float = 2000000.0
+## Bonus de revenus par point de renaissance gagné (dépensé ou non).
+const RENAISSANCE_BONUS_PAR_POINT: float = 0.02
 
 ## Professeurs : un par salle, dans l'ordre ; chaque prof coûte plus cher que le précédent.
 const PROF_PRIX_BASE: float = 6000.0
@@ -175,8 +217,12 @@ const VOITURE_BRAQUAGE_DEG_S: float = 90.0
 const ROUTE_LIMITE_X: float = 62.0
 
 # --- Montée de niveau d'école (en ligne) ---
-## Prix de l'école suivante = ce facteur x le prix de sa 2e salle (voir DonneesEcoles).
-const MONTEE_PRIX_FACTEUR: float = 2.0
+## Prix de l'école d'arrivée. Il vaut ~10 minutes du revenu plein de l'école quittée, pour qu'une ville
+## prenne un temps comparable (10-15 min) quelle que soit sa taille : avant, la fin de partie s'emballait.
+const MONTEE_PRIX: Dictionary = {
+	"rennes": 8000.0, "niort": 65000.0, "quimper": 290000.0,
+	"bordeaux": 1000000.0, "lyon": 3000000.0, "paris": 8000000.0,
+}
 
 # --- Course à plusieurs sur le circuit (en ligne) ---
 ## Prime des trois premiers (x3, x2, x1) : « secondes » de revenus, avec un minimum.

@@ -38,6 +38,11 @@ static func message_reprise(jeton: String) -> Dictionary:
 	return {"t": "reprise", "jeton": jeton, "v": version_jeu()}
 
 
+## Demande de visite de l'école de la parcelle p (réponse : visite_ecole).
+static func message_visite(p: int) -> Dictionary:
+	return {"t": "visite", "p": p}
+
+
 static func message_sauvegarde(donnees: Dictionary) -> Dictionary:
 	return {"t": "sauvegarde", "donnees": donnees}
 

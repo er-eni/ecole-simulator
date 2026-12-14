@@ -36,6 +36,8 @@ var protege_fin_s: float = 0.0
 signal records_changes(circuit: String)
 ## Les parcelles de maison ont changé (achat, début ou fin de chantier d'un joueur).
 signal maisons_changees
+## Réponse à une demande de visite : {p, nom, ecole, eleves, salles, postes}.
+signal visite_recue(visite: Dictionary)
 ## Réponse du serveur à un achat ou un chantier : {"t": "maison_ok", ...} ou {"t": "maison_erreur", "code"}.
 signal maison_message(message: Dictionary)
 ## Passants à terre : numéro -> date de la mort (ms de l'horloge du serveur).
@@ -259,6 +261,10 @@ func _recevoir_linkedin(message: Dictionary) -> void:
 
 ## --- Actions de l'administrateur (le serveur les refuse à tout autre compte) ---
 
+func demander_visite(parcelle: int) -> void:
+	Reseau.envoyer(Protocole.message_visite(parcelle))
+
+
 func demander_joueurs() -> void:
 	if est_admin:
 		Reseau.envoyer(Protocole.message_admin_joueurs())
@@ -308,6 +314,10 @@ func _sur_message(m: Dictionary) -> void:
 		"parcelles":
 			parcelles = Protocole.lire_parcelles(m)
 			parcelles_changees.emit()
+		"visite_ecole":
+			visite_recue.emit({"p": int(m.get("p", -1)), "nom": str(m.get("nom", "")), "ecole": str(m.get("ecole", "nantes")),
+				"eleves": clampi(int(m.get("eleves", 0)), 0, 200), "salles": clampi(int(m.get("salles", 1)), 0, 20),
+				"postes": clampi(int(m.get("postes", 0)), 0, 200)})
 		"joueurs":
 			joueurs_recus.emit(Protocole.lire_joueurs(m))
 		"ordre":

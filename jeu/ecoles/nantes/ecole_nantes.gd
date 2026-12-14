@@ -136,6 +136,7 @@ func _connecter_modele() -> void:
 	modele.dechet_ramasse.connect(_sur_dechet_ramasse)
 	modele.contrat_signe.connect(_sur_contrat_signe)
 	modele.employe_embauche.connect(_sur_employe_embauche)
+	modele.evenements.evenement.connect(_sur_evenement)
 	modele.employe_agit.connect(_sur_employe_agit)
 	modele.confort_achete.connect(_sur_confort_achete)
 	modele.cours_ameliore.connect(_sur_cours_ameliore)
@@ -175,6 +176,8 @@ func _synchroniser_etat_initial() -> void:
 		_creer_secretaire(false)
 	for c in modele.confort:
 		DecorAmeliorations.confort(self, c)
+	_poser_decor_salles()
+	EtatJeu.perso.change.connect(_poser_decor_salles)
 	for s in modele.profs:
 		_creer_prof(s, false)
 	if modele.greve:
@@ -1210,6 +1213,60 @@ func _verifier_ouverture(salle: int) -> String:
 	if not EtatJeu.portefeuille.peut_payer(prix):
 		return Textes.t("bloque.argent", {"montant": FormatNombres.argent(prix - EtatJeu.argent)})
 	return ""
+
+
+var _inspecteur: Personnage
+var _etiquettes_guides: Dictionary = {}
+
+
+## Inspecteur à l'accueil pendant sa visite ; « Guide » au-dessus des élèves missionnés aux portes ouvertes.
+func _sur_evenement(type: String, details: Dictionary) -> void:
+	var etat := str(details.get("etat", ""))
+	if type == "inspection":
+		if etat == "arrivee":
+			_inspecteur = Personnage.creer(self, PlanNantes.ENTREE + Vector3(2.0, 0, -2.0), "character-male-d")
+			_inspecteur.rotation.y = PI
+			var l := Label3D.new()
+			l.text = Textes.t("evenement.inspecteur_nom")
+			l.font = StyleJeu.police_noire
+			l.font_size = 40
+			l.pixel_size = 0.005
+			l.outline_size = 12
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.position = Vector3(0, 2.2, 0)
+			_inspecteur.add_child(l)
+			Effets.apparition(_inspecteur)
+		elif is_instance_valid(_inspecteur):
+			_inspecteur.queue_free()
+			_inspecteur = null
+	elif type == "portes_ouvertes":
+		if etat == "debut":
+			for id: int in details["guides"]:
+				if _eleves.has(id):
+					var l := Label3D.new()
+					l.text = Textes.t("evenement.guide")
+					l.font = StyleJeu.police_noire
+					l.font_size = 36
+					l.pixel_size = 0.005
+					l.outline_size = 12
+					l.modulate = Palette.ACCENT
+					l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+					l.position = Vector3(0, 2.0, 0)
+					(_eleves[id] as Node3D).add_child(l)
+					_etiquettes_guides[id] = l
+		else:
+			for l: Node in _etiquettes_guides.values():
+				if is_instance_valid(l):
+					l.queue_free()
+			_etiquettes_guides.clear()
+
+
+## (Re)pose la décoration intérieure du thème choisi.
+func _poser_decor_salles() -> void:
+	var ancien := get_node_or_null("DecorSalles")
+	if ancien != null:
+		ancien.free()
+	DecorSalles.construire(self, EtatJeu.perso.theme)
 
 
 func _sur_salle_debloquee(salle: int) -> void:

@@ -20,8 +20,14 @@ static func construire(q: Quartier, pos: Vector3, lacet: float) -> void:
 	for x: float in [-9.0, -1.0]:
 		Construction.boite_solide(s, Vector3(0.2, 3.4, 5.0), Vector3(x, 1.7, 7.5), mur)
 	for x: float in [-7.9, -2.1]:
-		Construction.boite_solide(s, Vector3(2.2, 3.4, 0.2), Vector3(x, 1.7, 5.0), mur)
-		Construction.boite(s, Vector3(1.6, 1.6, 0.08), Vector3(x, 1.9, 4.92), ModelesMaisons.VERRE)
+		Construction.collision_boite(s, Vector3(2.2, 3.4, 0.2), Vector3(x, 1.7, 5.0))
+		var trou := Rect2(x - 0.8, 1.1, 1.6, 1.6)
+		var facade := Node3D.new()
+		facade.position.z = 5.0
+		s.add_child(facade)
+		var trous: Array[Rect2] = [trou]
+		Construction.mur_perce(facade, x - 1.1, x + 1.1, 0.0, 3.4, 0.2, trous, mur)
+		Construction.fenetre(facade, trou, 0.2, Color.WHITE)
 	Construction.boite(s, Vector3(3.6, 0.8, 0.2), Vector3(-5.0, 3.0, 5.0), bleu)
 	Construction.boite(s, Vector3(8.8, 0.25, 5.8), Vector3(-5.0, 3.52, 7.5), Color(0.3, 0.31, 0.35))
 	for x: float in [-9.0, -1.0]:

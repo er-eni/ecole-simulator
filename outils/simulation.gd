@@ -9,6 +9,9 @@ extends SceneTree
 
 const PAS := 0.25
 
+## École simulée (--ville=rennes…). Le joueur démarre avec de quoi la rejoindre : rien de plus.
+var _ville := "nantes"
+
 ## Durée de chaque action du joueur (secondes, déplacement compris).
 const DUREES := {
 	"accueil": 4.0, "commande": 3.0, "installation": 10.0, "cours": 6.0, "reparation": 7.0,
@@ -28,6 +31,8 @@ const PALIERS := [
 	["clim", "Climatisation", ""],
 	["cours_max", "Cours au niveau max", ""],
 	["premier_prof", "1er professeur", ""],
+	["toutes_salles", "Toutes les salles ouvertes", ""],
+	["tous_postes", "Toutes les places installées", ""],
 ]
 
 
@@ -39,6 +44,7 @@ func _initialize() -> void:
 			args[m[0]] = m[1]
 	var nb_parties := int(args.get("parties", "8"))
 	var minutes := float(args.get("minutes", "30"))
+	_ville = str(args.get("ville", "nantes"))
 
 	var resultats: Dictionary = {}
 	var stats_finales: Array[String] = []
@@ -71,7 +77,7 @@ func _initialize() -> void:
 func _jouer(graine: int, duree_s: float) -> Dictionary:
 	var p := Portefeuille.new()
 	var stats := {}
-	var m := ModeleEcole.new("nantes", p, stats)
+	var m := ModeleEcole.new(_ville, p, stats)
 	m.rng.seed = graine
 	# Récompenses : le joueur moyen enchaîne ses actions, prend une carte et attrape un doré sur deux.
 	var cartes := Cartes.new(stats)
@@ -103,6 +109,10 @@ func _jouer(graine: int, duree_s: float) -> Dictionary:
 		m.avancer(PAS)
 		t += PAS
 		horloge["t"] = t
+		if not paliers.has("toutes_salles") and not m.salles_debloquees.has(false):
+			paliers["toutes_salles"] = t
+		if not paliers.has("tous_postes") and not m.postes_installes.has(false):
+			paliers["tous_postes"] = t
 		if p.total_gagne >= 5000.0 and not paliers.has("ca_5000"):
 			paliers["ca_5000"] = t
 		if t < occupe_jusqua:

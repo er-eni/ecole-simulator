@@ -5,7 +5,11 @@ extends RefCounted
 
 const COUCHE_MONDE := 1
 
+const _SHADER_VERRE := preload("res://jeu/verre.gdshader")
+const _SHADER_VERRE_PLEIN := preload("res://jeu/verre_plein.gdshader")
+
 static var _materiaux: Dictionary = {}
+static var _verres: Dictionary = {}
 ## Maillages partagés par dimensions : le moteur regroupe alors les objets identiques.
 static var _maillages: Dictionary = {}
 
@@ -24,6 +28,68 @@ static func materiau(couleur: Color, rugosite: float = 0.85, emission: float = 0
 		m.emission_energy_multiplier = emission
 	_materiaux[cle] = m
 	return m
+
+
+## Verre partagé : transparent, ou « plein » (vitre posée sur un mur, qui simule une pièce derrière).
+static func materiau_verre(plein: bool = false) -> ShaderMaterial:
+	if not _verres.has(plein):
+		var m := ShaderMaterial.new()
+		m.shader = _SHADER_VERRE_PLEIN if plein else _SHADER_VERRE
+		# Avant les textes et les effets transparents : une enseigne derrière une vitre reste lisible.
+		m.render_priority = -1
+		m.set_shader_parameter("ciel_haut", Ambiance.CIEL_HAUT)
+		m.set_shader_parameter("horizon", Ambiance.CIEL_HORIZON)
+		_verres[plein] = m
+	return _verres[plein]
+
+
+## Les reflets des vitres suivent le ciel de l'heure (voir CycleJour).
+static func eclairer_verres(ciel_haut: Color, horizon: Color, clarte: float) -> void:
+	for plein: bool in [false, true]:
+		var m := materiau_verre(plein)
+		m.set_shader_parameter("ciel_haut", ciel_haut)
+		m.set_shader_parameter("horizon", horizon)
+		m.set_shader_parameter("clarte", clarte)
+
+
+## Une vitre (boîte fine sans collision, sans ombre : le soleil passe).
+static func vitre(parent: Node3D, taille: Vector3, position: Vector3, plein: bool = false) -> MeshInstance3D:
+	var mi := boite(parent, taille, position, Color.WHITE)
+	mi.material_override = materiau_verre(plein)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Mur visuel percé, dans le repère de « parent » : de x1 à x2, de y1 à y2, épaisseur sur z. « trous » : rectangles
+## (x, y, largeur, hauteur) entièrement dans le mur et qui ne se chevauchent pas en x. La collision reste à l'appelant.
+static func mur_perce(parent: Node3D, x1: float, x2: float, y1: float, y2: float, epaisseur: float,
+		trous: Array[Rect2], couleur: Color, z: float = 0.0) -> void:
+	var tries := trous.duplicate()
+	tries.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.x < b.position.x)
+	var curseur := x1
+	for t: Rect2 in tries:
+		_pan(parent, curseur, t.position.x, y1, y2, epaisseur, couleur, z)
+		_pan(parent, t.position.x, t.end.x, y1, t.position.y, epaisseur, couleur, z)
+		_pan(parent, t.position.x, t.end.x, t.end.y, y2, epaisseur, couleur, z)
+		curseur = t.end.x
+	_pan(parent, curseur, x2, y1, y2, epaisseur, couleur, z)
+
+
+static func _pan(parent: Node3D, x1: float, x2: float, y1: float, y2: float, epaisseur: float, couleur: Color, z: float) -> void:
+	if x2 - x1 > 0.005 and y2 - y1 > 0.005:
+		boite(parent, Vector3(x2 - x1, y2 - y1, epaisseur), Vector3((x1 + x2) * 0.5, (y1 + y2) * 0.5, z), couleur)
+
+
+## Vitre, cadre et meneau dans une ouverture de mur_perce.
+static func fenetre(parent: Node3D, trou: Rect2, epaisseur: float, cadre: Color) -> void:
+	var c := trou.get_center()
+	vitre(parent, Vector3(trou.size.x, trou.size.y, 0.03), Vector3(c.x, c.y, 0))
+	var p := epaisseur + 0.04
+	for x: float in [trou.position.x, trou.end.x]:
+		boite(parent, Vector3(0.08, trou.size.y + 0.08, p), Vector3(x, c.y, 0), cadre)
+	for y: float in [trou.position.y, trou.end.y]:
+		boite(parent, Vector3(trou.size.x + 0.08, 0.08, p), Vector3(c.x, y, 0), cadre)
+	boite(parent, Vector3(0.05, trou.size.y, 0.06), Vector3(c.x, c.y, 0), cadre)
 
 
 ## Boîte visuelle sans collision. « position » = centre de la boîte.

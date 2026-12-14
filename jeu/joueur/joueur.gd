@@ -44,6 +44,11 @@ func _appliquer_parametres() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if controles_actifs and event.is_action_pressed("mobilite"):
+		var m := EtatJeu.mobilite.basculer()
+		Effets.nombre_flottant(get_parent(), global_position + Vector3(0, 2.0, 0) - global_transform.basis.z * 1.2,
+			Textes.t("mobilite.etat_" + (m if m != "" else "pied")), Palette.ACCENT, 48)
+		return
 	if not controles_actifs or not (event is InputEventMouseMotion):
 		return
 	var mm := event as InputEventMouseMotion
@@ -122,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	direction.y = 0.0
 	direction = direction.normalized() * minf(entree.length(), 1.0)
 	var vitesse := Equilibrage.JOUEUR_VITESSE_COURSE if courir else Equilibrage.JOUEUR_VITESSE_MARCHE
-	vitesse *= EtatJeu.pauses.facteur_vitesse() * EtatJeu.boulangerie.facteur_vitesse() * (1.0 + EtatJeu.cartes.bonus("vitesse"))
+	vitesse *= EtatJeu.mobilite.facteur_vitesse() * EtatJeu.pauses.facteur_vitesse() * EtatJeu.boulangerie.facteur_vitesse() * (1.0 + EtatJeu.cartes.bonus("vitesse"))
 	var facteur := 1.0 - exp(-Equilibrage.JOUEUR_ACCELERATION * delta * (1.0 if is_on_floor() else 0.3))
 	velocity.x = lerpf(velocity.x, direction.x * vitesse, facteur)
 	velocity.z = lerpf(velocity.z, direction.z * vitesse, facteur)

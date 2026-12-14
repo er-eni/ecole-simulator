@@ -41,7 +41,7 @@ func ameliorer(type: String) -> bool:
 
 
 func capacite_cartons() -> int:
-	return Equilibrage.CARTONS_CAPACITES[niveau("cartons")]
+	return Equilibrage.CARTONS_CAPACITES[niveau("cartons")] + EtatJeu.mobilite.cartons_en_plus()
 
 
 ## Multiplie la durée des actions où l'on maintient E (plus grand = plus lent).

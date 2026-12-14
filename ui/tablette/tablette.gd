@@ -78,6 +78,9 @@ func _ready() -> void:
 	_construire_ameliorations(_pages[1])
 	_construire_personnel(_pages[2])
 	_construire_stats(_pages[3])
+	_construire_portes_ouvertes(_pages[3])
+	_construire_decor(_pages[3])
+	_construire_renaissance(_pages[3])
 	_construire_aide(_pages[4])
 	_afficher_onglet(0)
 	visible = false
@@ -309,15 +312,26 @@ func _construire_personnel(page: VBoxContainer) -> void:
 		var t := type
 		var l := _ligne(page, Textes.t("employe." + type), Textes.t("employe.%s_desc" % type))
 		l["bouton"].pressed.connect(func() -> void:
-			if EtatJeu.ecole().embaucher(t):
+			var e := EtatJeu.ecole()
+			if e.a_employe(t):
+				if e.former_employe(t):
+					_succes(l["bouton"], Textes.t("tablette.employe_forme", {"nom": Textes.t("employe." + t)}))
+			elif e.embaucher(t):
 				_succes(l["bouton"], Textes.t("employe." + t)))
 		_maj.append(func() -> void:
 			var e := EtatJeu.ecole()
 			var b: Button = l["bouton"]
 			(l["etat"] as Label).text = ""
 			if e.a_employe(t):
-				b.text = Textes.t("tablette.en_poste")
-				b.disabled = true
+				var prix_f := e.prix_formation_employe(t)
+				(l["etat"] as Label).text = Textes.t("tablette.employe_niveau", {"niveau": e.niveau_employe(t),
+					"vitesse": "%.1f" % e.vitesse_employe(t)})
+				if prix_f < 0.0:
+					b.text = Textes.t("amelioration.max")
+					b.disabled = true
+				else:
+					b.text = Textes.t("tablette.former", {"niveau": e.niveau_employe(t) + 1, "prix": FormatNombres.argent(prix_f)})
+					b.disabled = not EtatJeu.portefeuille.peut_payer(prix_f)
 			else:
 				b.text = Textes.t("tablette.embaucher", {"prix": FormatNombres.argent(e.prix_employe(t))})
 				b.disabled = not EtatJeu.portefeuille.peut_payer(e.prix_employe(t)))
@@ -357,6 +371,102 @@ func _construire_stats(page: VBoxContainer) -> void:
 		]
 		for i in valeurs.size():
 			valeurs[i].text = textes[i])
+
+
+## Portes ouvertes : on missionne des élèves (leur formation est suspendue) pour attirer de nouveaux prospects.
+func _construire_portes_ouvertes(page: VBoxContainer) -> void:
+	var l := _ligne(page, Textes.t("evenement.po_titre"), Textes.t("evenement.po_desc",
+		{"guides": Equilibrage.PO_GUIDES_MAX, "secondes": int(Equilibrage.PO_DUREE_S)}))
+	l["bouton"].pressed.connect(func() -> void:
+		var r := EtatJeu.ecole().evenements.lancer_portes_ouvertes()
+		if r == "ok":
+			_succes(l["bouton"], Textes.t("evenement.po_titre")))
+	_maj.append(func() -> void:
+		var ev := EtatJeu.ecole().evenements
+		var b: Button = l["bouton"]
+		(l["etat"] as Label).text = ""
+		if ev.portes_ouvertes_en_cours():
+			b.text = Textes.t("evenement.po_en_cours", {"secondes": ceili(ev.po_restant)})
+			b.disabled = true
+		elif ev.po_recharge > 0.0:
+			b.text = Textes.t("evenement.recharge", {"secondes": ceili(ev.po_recharge)})
+			b.disabled = true
+		else:
+			b.text = Textes.t("evenement.po_lancer")
+			b.disabled = EtatJeu.ecole().nb_eleves() == 0)
+
+
+## Thèmes de décoration de l'école (personnalisation).
+func _construire_decor(page: VBoxContainer) -> void:
+	for id: String in DonneesDecor.ORDRE:
+		var theme := id
+		var l := _ligne(page, Textes.t("decor.%s.nom" % id), Textes.t("decor.desc"))
+		l["bouton"].pressed.connect(func() -> void:
+			var prix := EtatJeu.ecole().prix_local(float(DonneesDecor.THEMES[theme]["prix"]))
+			if EtatJeu.perso.choisir(theme, prix):
+				_succes(l["bouton"], Textes.t("decor.%s.nom" % theme)))
+		_maj.append(func() -> void:
+			var p := EtatJeu.perso
+			var prix := EtatJeu.ecole().prix_local(float(DonneesDecor.THEMES[theme]["prix"]))
+			var b: Button = l["bouton"]
+			if p.theme == theme:
+				b.text = Textes.t("decor.actuel")
+				b.disabled = true
+			elif p.possedes.has(theme):
+				b.text = Textes.t("decor.choisir")
+				b.disabled = false
+			else:
+				b.text = Textes.t("decor.acheter", {"prix": FormatNombres.argent(prix)})
+				b.disabled = not EtatJeu.portefeuille.peut_payer(prix))
+
+
+## Renaissance : points à gagner, bouton (confirmation en deux temps) et boosts permanents.
+func _construire_renaissance(page: VBoxContainer) -> void:
+	var l := _ligne(page, Textes.t("renaissance.titre"), Textes.t("renaissance.desc"))
+	var etat := {"confirme": false}
+	l["bouton"].pressed.connect(func() -> void:
+		if EtatJeu.points_renaissance() < 1:
+			return
+		if not etat["confirme"]:
+			etat["confirme"] = true
+			get_tree().create_timer(4.0).timeout.connect(func() -> void: etat["confirme"] = false)
+			_rafraichir()
+			return
+		etat["confirme"] = false
+		var gain := EtatJeu.renaitre()
+		if gain > 0:
+			Sauvegarde.sauvegarder()
+			fermer()
+			EcranChargement.changer_scene(get_tree(), "res://jeu/jeu.tscn", "chargement.ecole"))
+	_maj.append(func() -> void:
+		var points := EtatJeu.points_renaissance()
+		_montrer(l, points >= 1 or EtatJeu.renaissance.nombre > 0)
+		var b: Button = l["bouton"]
+		(l["etat"] as Label).text = Textes.t("renaissance.etat", {"points": EtatJeu.renaissance.points,
+			"nombre": EtatJeu.renaissance.nombre, "bonus": int(roundf((EtatJeu.renaissance.multiplicateur() - 1.0) * 100.0))})
+		b.disabled = points < 1
+		if points < 1:
+			b.text = Textes.t("renaissance.rien", {"seuil": FormatNombres.argent(Equilibrage.RENAISSANCE_SEUIL)})
+		elif etat["confirme"]:
+			b.text = Textes.t("renaissance.confirmer")
+		else:
+			b.text = Textes.t("renaissance.bouton", {"points": points}))
+	for id: String in DonneesRenaissance.ORDRE:
+		var boost := id
+		var lb := _ligne(page, Textes.t("renaissance.%s.nom" % id), Textes.t("renaissance.%s.desc" % id))
+		lb["bouton"].pressed.connect(func() -> void:
+			if EtatJeu.renaissance.acheter(boost):
+				Sauvegarde.sauvegarder()
+				_succes(lb["bouton"], Textes.t("renaissance.%s.nom" % boost)))
+		_maj.append(func() -> void:
+			var r := EtatJeu.renaissance
+			_montrer(lb, r.nombre > 0)
+			var prix := r.prix(boost)
+			(lb["etat"] as Label).text = Textes.t("renaissance.niveau", {"niveau": r.niveau(boost),
+				"max": int(DonneesRenaissance.BOOSTS[boost]["niveau_max"])})
+			var b: Button = lb["bouton"]
+			b.text = Textes.t("amelioration.max") if prix < 0 else Textes.t("renaissance.acheter", {"prix": prix})
+			b.disabled = prix < 0 or prix > r.points)
 
 
 ## Collection de cartes et fiches déjà découvertes (reconstruites quand elles changent).
