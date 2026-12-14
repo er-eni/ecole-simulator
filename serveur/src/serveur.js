@@ -57,6 +57,7 @@ import { Pvp, RAYON_LIBRE_M } from "./pvp.js";
 import { Telephone } from "./telephone.js";
 import { Maisons } from "./maisons.js";
 import { Tour } from "./tour.js";
+import { Chocs } from "./chocs.js";
 import { Etages } from "./etages.js";
 import { CIRCUITS, RECORDS_AFFICHES, circuitValide, tempsCredible } from "./circuits.js";
 
@@ -95,6 +96,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   const linkedin = new FilLinkedin();
   const pnj = new PnjMonde();
   const tour = new Tour();
+  const chocs = new Chocs();
   const pvp = new Pvp(config.pvpProtectionMs);
   const telephone = new Telephone();
   const maisons = new Maisons(service.stockage);
@@ -355,6 +357,24 @@ export function demarrerServeur({ config, service, journal = console }) {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         presence.garer(ws.compte, message);
         return;
+      case "choc": {
+        if (!ws.compte) throw new ErreurJeu("non_connecte");
+        const maintenant = Date.now();
+        let cible = null;
+        if (message.n) {
+          try {
+            cible = trouverEnLigne(message.n).compte;
+          } catch {
+            return; // parti entre-temps : ses véhicules aussi
+          }
+          // Un joueur protégé (arrivée, réveil) ne peut ni percuter ni être percuté.
+          if (pvp.protege(ws.compte.id, maintenant) || pvp.protege(cible.id, maintenant)) return;
+        }
+        if (!chocs.signaler(presence, ws.compte.id, cible?.id ?? null, message, maintenant)) return;
+        const boum = { t: "explosion", x: message.x, y: message.y, z: message.z, de: ws.compte.nom, a: cible?.nom ?? "", v: message.v };
+        for (const autre of sessions.values()) envoyer(autre, boum);
+        return;
+      }
       case "tour_crash": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const maintenant = Date.now();

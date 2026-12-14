@@ -57,8 +57,31 @@ static func message_sauvegarde(donnees: Dictionary) -> Dictionary:
 
 
 ## Ma position dans le monde (x en coordonnées « monde », voir MondeJeu) ; v = id de la voiture conduite, "" à pied.
-static func message_position(x: float, y: float, z: float, r: float, v: String, o: String = "") -> Dictionary:
-	return {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v, "o": o}
+## « a » : à bord de l'avion de transport d'un joueur, [son nom, x, y, z] dans le repère de l'avion.
+static func message_position(x: float, y: float, z: float, r: float, v: String, o: String = "", a: Array = []) -> Dictionary:
+	var m := {"t": "position", "x": snappedf(x, 0.01), "y": snappedf(y, 0.1), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "v": v, "o": o}
+	if a.size() == 4:
+		m["a"] = [str(a[0]), snappedf(float(a[1]), 0.01), snappedf(float(a[2]), 0.01), snappedf(float(a[3]), 0.01)]
+	return m
+
+
+static func _lire_a_bord(a: Variant) -> Array:
+	if not (a is Array) or (a as Array).size() != 4 or not (a[0] is String) or not _nombre(a[1]) or not _nombre(a[2]) or not _nombre(a[3]):
+		return []
+	return [a[0], float(a[1]), float(a[2]), float(a[3])]
+
+
+## Deux véhicules se sont percutés : « n » le joueur percuté ("" : un des miens), « v » son véhicule.
+static func message_choc(n: String, v: String, p: Vector3) -> Dictionary:
+	return {"t": "choc", "n": n, "v": v, "x": snappedf(p.x, 0.1), "y": snappedf(p.y, 0.1), "z": snappedf(p.z, 0.1)}
+
+
+## « explosion » reçu : {x, y, z, de, a, v}, ou {}.
+static func lire_explosion(m: Dictionary) -> Dictionary:
+	if not _nombre(m.get("x")) or not _nombre(m.get("y")) or not _nombre(m.get("z")) or not (m.get("de") is String) \
+			or not (m.get("a") is String) or not (m.get("v") is String):
+		return {}
+	return {"x": float(m["x"]), "y": float(m["y"]), "z": float(m["z"]), "de": m["de"], "a": m["a"], "v": m["v"]}
 
 
 ## Drapeaux d'un joueur (colonne « e » de la liste) : assommé, protégé.
@@ -80,7 +103,8 @@ static func lire_joueurs(message: Dictionary) -> Array[Dictionary]:
 			continue
 		resultat.append({"nom": e[0], "parcelle": int(e[1]), "x": float(e[2]), "y": float(e[3]), "z": float(e[4]),
 			"r": float(e[5]), "v": e[6], "e": int(e[7]) if e.size() > 7 and _nombre(e[7]) else 0,
-			"o": e[8] if e.size() > 8 and e[8] is String else ""})
+			"o": e[8] if e.size() > 8 and e[8] is String else "",
+			"a": _lire_a_bord(e[9]) if e.size() > 9 else []})
 	return resultat
 
 

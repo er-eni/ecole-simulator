@@ -78,7 +78,7 @@ func faire_venir(id: String) -> String:
 		decalage_z = float(e[3])
 	var cap := joueur.rotation.y if avion else joueur.rotation.y + PI * 0.5
 	var ignorer: Array[RID] = []
-	var deja := _noeud(id)
+	var deja := noeud(id)
 	if deja != null:
 		for c: Node in deja.find_children("*", "StaticBody3D", true, false):
 			ignorer.append((c as StaticBody3D).get_rid())
@@ -166,13 +166,30 @@ func _retirer(id: String) -> void:
 		a.queue_free()
 
 
-func _noeud(id: String) -> Node3D:
+## Mon véhicule de ce modèle qui est dehors (la voiture de l'école comprise), ou null.
+func noeud(id: String) -> Node3D:
 	if aeronefs.has(id):
 		return aeronefs[id]
 	var v := _voiture_ecole()
 	if v != null and v.id == id:
 		return v
 	return voitures.get(id)
+
+
+## Ma voiture a explosé : je descends si je la conduisais ; celle de l'école retourne à sa place, les autres disparaissent.
+func detruire_voiture(id: String) -> void:
+	var v := noeud(id) as Voiture
+	if v == null:
+		return
+	if v.en_conduite:
+		v.arreter_conduite()
+	if voitures.get(id) == v:
+		voitures.erase(id)
+		v.queue_free()
+	else:
+		v.global_position = RouteEcole.PLACE_GAREE
+		v.rotation.y = PI * 0.5
+		v.velocity = Vector3.ZERO
 
 
 func _voiture_ecole() -> Voiture:

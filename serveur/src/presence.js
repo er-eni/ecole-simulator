@@ -5,6 +5,7 @@
 //   (x, y, z) est la position dans le MONDE : une carte ronde dont le centre (le quartier commun) est en (0, 0),
 //   les parcelles étant sur un cercle de 160 m autour ; r est le cap en radians (dans le monde), v l'id de la
 //   voiture conduite ("" à pied), o ce qu'il tient ou chevauche (arme, canne, trottinette, chariot ou "").
+//   a (facultatif) : à bord de l'avion de transport d'un joueur, [son nom, x, y, z] dans le repère de l'avion.
 
 // Limites du monde (mètres) : au-delà, la position est refusée (client truqué ou erreur).
 // La carte fait 640 m de rayon (l'aéroport est à l'est) et les aéronefs volent jusqu'à 320 m d'altitude.
@@ -20,6 +21,15 @@ export const VEHICULES_MAX = 4; // comme Equilibrage.VEHICULES_SORTIS_MAX (un te
 
 function nombre(v) {
   return typeof v === "number" && Number.isFinite(v);
+}
+
+// La place à bord d'un avion de transport, ou null.
+function aBord(a) {
+  if (!Array.isArray(a) || a.length !== 4) return null;
+  const [nom, x, y, z] = a;
+  if (typeof nom !== "string" || nom.length < 1 || nom.length > 24) return null;
+  if (![x, y, z].every((v) => nombre(v) && Math.abs(v) <= 20)) return null;
+  return [nom, x, y, z];
 }
 
 function dansLeMonde(x, y, z) {
@@ -82,6 +92,7 @@ export class Presence {
       r: Math.round((m.r % (2 * Math.PI)) * 100) / 100,
       v,
       o,
+      a: aBord(m.a),
     });
     this.sale = true;
     return true;
@@ -103,7 +114,11 @@ export class Presence {
     this.sale = false;
     return {
       t: "joueurs",
-      j: [...this.joueurs.entries()].map(([id, j]) => [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v, drapeaux(id), j.o]),
+      j: [...this.joueurs.entries()].map(([id, j]) => {
+        const ligne = [j.nom, j.parcelle, j.x, j.y, j.z, j.r, j.v, drapeaux(id), j.o];
+        if (j.a) ligne.push(j.a);
+        return ligne;
+      }),
     };
   }
 }

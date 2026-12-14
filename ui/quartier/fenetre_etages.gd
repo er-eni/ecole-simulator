@@ -42,7 +42,7 @@ func construire() -> void:
 		bouton.pressed.connect(_choisir.bind(e))
 		rang.add_child(bouton)
 		_boutons[e] = bouton
-	ligne(Textes.t("tour.regle"), 18, Palette.TEXTE_DOUX)
+	ligne(Textes.t("tour.regle", {"max": Equilibrage.TOUR_ETAGES_MAX}), 18, Palette.TEXTE_DOUX)
 	_message = ligne(" ", 22, Palette.ACCENT_2)
 	var fermer := Button.new()
 	fermer.text = Textes.t("tour.fermer")
@@ -85,7 +85,10 @@ func _actualiser() -> void:
 			bouton.disabled = tour == null or tour.a_terre()
 		else:
 			bouton.text = Textes.t("tour.acheter" if occupant.is_empty() else "tour.racheter", {"prix": FormatNombres.argent(prix)})
-			bouton.disabled = EtatJeu.argent < prix or _attente_s > 0.0
+			var plein := Compte.mes_etages().size() >= Equilibrage.TOUR_ETAGES_MAX
+			if plein:
+				bouton.text = Textes.t("tour.plein", {"max": Equilibrage.TOUR_ETAGES_MAX})
+			bouton.disabled = plein or EtatJeu.argent < prix or _attente_s > 0.0
 
 
 func _choisir(e: int) -> void:

@@ -62,6 +62,7 @@ var _ignorer: bool = false
 var _envergure: float = 10.0
 var _oeil: Vector3 = Vector3(0, 2, -1)
 var _recul_camera: Vector3 = Vector3.ZERO
+var _cap_camera := Vector3.ZERO   # hélicoptère de voltige : le cap suivi par la caméra
 var _temps: float = 0.0
 var _regime_affiche: float = 0.0   # 0 = hélices à l'arrêt, plus rien à animer
 var _en_vol_depuis: float = 0.0   # depuis que je suis aux commandes (l'aide s'efface)
@@ -165,6 +166,17 @@ func _arreter() -> void:
 	_stationnaire = false
 	_demarrage = 0.0
 	_tete = Vector2.ZERO
+
+
+## Contact avec un autre véhicule : me voilà repoussé ; au sol je m'arrête net, en l'air je ne descends plus à travers.
+func repousser(deplacement: Vector3) -> void:
+	global_position += deplacement
+	if au_sol:
+		vitesse = 0.0
+		_vel_h = Vector3.ZERO
+	vitesse_verticale = maxf(vitesse_verticale, 0.0)
+	if pilote and joueur != null:
+		joueur.global_position = global_position
 
 
 # ----- Monter, descendre, sauter -----
@@ -591,6 +603,9 @@ func _dire(texte: String) -> void:
 ## Le rotor porte dans son axe : penché, il fait avancer ou glisser. L'élan se garde, on cabre pour freiner. En croisière
 ## l'inclinaison fait virer et l'appareil suit son nez ; en stationnaire la souris pivote.
 func _vol_helico(delta: float) -> void:
+	if bool(donnees.get("voltige", false)):
+		_vol_voltige(delta)
+		return
 	_lire_manche(delta)
 	var vmax: float = donnees["vitesse"]
 	var agilite: float = donnees["agilite"]
@@ -663,6 +678,98 @@ func _vol_helico(delta: float) -> void:
 			_toucher(vitesse_verticale)
 		vitesse_verticale = maxf(vitesse_verticale, 0.0)
 
+# ----- Vol : hélicoptère de voltige -----
+
+## Rien n'est bridé : l'appareil tourne librement sur ses trois axes (boucles, tonneaux, vol sur le dos) et garde
+## l'assiette qu'on lui laisse ; le rotor pousse dans son axe et l'élan se garde dans les trois directions. Manche
+## lâché et pas trop penché, il tient son altitude ; au-delà de 60°, c'est au collectif de le faire.
+func _vol_voltige(delta: float) -> void:
+	_lire_manche(delta)
+	var vmax: float = donnees["vitesse"]
+	var agilite: float = donnees["agilite"]
+	var g := Equilibrage.HELICO_GRAVITE
+	_demarrage = maxf(_demarrage - delta, 0.0)
+	var collectif := Input.get_axis("vol_descendre", "vol_monter") if _demarrage <= 0.0 else 0.0
+	var palonnier := Input.get_axis("palonnier_gauche", "palonnier_droit")
+	var vel := _vel_h + Vector3(0.0, vitesse_verticale, 0.0)
+
+	if au_sol:
+		# Posé : à plat, on peut seulement pivoter une fois en l'air.
+		_omega_tang = 0.0
+		_omega_roul = 0.0
+		_omega_lacet = 0.0
+		_noter_assiette()
+		_tang = move_toward(_tang, 0.0, 1.5 * delta)
+		_roul = move_toward(_roul, 0.0, 1.5 * delta)
+		rotation = Vector3(_tang, rotation.y, _roul)
+	elif _stationnaire:
+		# Stationnaire automatique : il se redresse de n'importe quelle position, puis freine.
+		var cap := Basis(Vector3.UP, rotation.y)
+		var frein := (-_vel_h).limit_length(g * tan(Equilibrage.VOLTIGE_STATIONNAIRE_INCLINAISON))
+		var cible := cap * Basis(Vector3.RIGHT, -atan(frein.dot(cap * Vector3(0, 0, -1)) / g)) \
+			* Basis(Vector3.BACK, -atan(frein.dot(cap * Vector3(1, 0, 0)) / g))
+		var q := transform.basis.get_rotation_quaternion().slerp(cible.get_rotation_quaternion(), minf(2.5 * delta, 1.0))
+		transform.basis = Basis(q)
+		_omega_tang = 0.0
+		_omega_roul = 0.0
+		_omega_lacet = 0.0
+	else:
+		_omega_tang = move_toward(_omega_tang, manche.y * Equilibrage.VOLTIGE_TANGAGE * agilite, 7.0 * delta)
+		_omega_roul = move_toward(_omega_roul, -manche.x * Equilibrage.VOLTIGE_ROULIS * agilite, 12.0 * delta)
+		_omega_lacet = move_toward(_omega_lacet, -palonnier * Equilibrage.VOLTIGE_LACET * agilite, 7.0 * delta)
+		transform.basis = (transform.basis.orthonormalized() * Basis(Vector3.RIGHT, _omega_tang * delta) * Basis(Vector3.BACK, _omega_roul * delta)
+			* Basis(Vector3.UP, _omega_lacet * delta)).orthonormalized()
+		# En vitesse le nez suit la trajectoire (la queue fait girouette), ce qui donne de vrais virages inclinés.
+		if absf(palonnier) < 0.05 and transform.basis.y.y > 0.3 and _vel_h.length() > 8.0:
+			var nez := Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z)
+			if nez.length() > 0.2 and nez.normalized().dot(_vel_h.normalized()) > 0.0:
+				var ecart := nez.signed_angle_to(_vel_h, Vector3.UP)
+				var part := clampf((_vel_h.length() - 8.0) / 15.0, 0.0, 1.0)
+				transform.basis = (Basis(Vector3.UP, clampf(ecart, -1.0, 1.0) * 1.4 * part * delta) * transform.basis).orthonormalized()
+	_noter_assiette()
+
+	# Poussée du rotor, dans son axe.
+	var haut := transform.basis.y.normalized()
+	var poussee := g
+	if collectif > 0.01:
+		poussee = g * (1.0 + collectif * (Equilibrage.VOLTIGE_POUSSEE_MAX - 1.0))
+	elif collectif < -0.01:
+		poussee = g * (1.0 + collectif)
+	elif haut.y > 0.5:
+		poussee = clampf((g - vitesse_verticale * 2.0) / haut.y, 0.0, g * Equilibrage.VOLTIGE_POUSSEE_MAX)
+	if haut.y < 0.0:
+		poussee *= Equilibrage.VOLTIGE_POUSSEE_DOS   # sur le dos le rotor mord beaucoup moins : les boucles passent
+	if _demarrage > 0.0:
+		poussee = 0.0
+	if not au_sol or (collectif > 0.0 and poussee > g):
+		vel += (haut * poussee + Vector3(0.0, -g, 0.0)) * delta
+		vel -= vel * minf((0.02 + 0.0018 * vel.length()) * delta, 1.0)
+		if collectif == 0.0 and haut.y > 0.8:
+			vel.y -= vel.y * minf(0.6 * delta, 1.0)
+	if au_sol:
+		vel.x *= exp(-6.0 * delta)
+		vel.z *= exp(-6.0 * delta)
+	_vel_h = Vector3(vel.x, 0.0, vel.z).limit_length(vmax * 1.25)
+	vitesse_verticale = clampf(vel.y, -vmax, vmax * 0.6)
+	# L'arrondi : appareil à plat et collectif baissé, il freine tout seul près du sol.
+	if not au_sol and collectif < -0.01 and haut.y > 0.85:
+		vitesse_verticale = maxf(vitesse_verticale, -maxf(2.5, (position.y - _sol) * 1.2))
+	vitesse = _vel_h.dot(Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -1))
+
+	position += _vel_h * delta
+	var etait_au_sol := au_sol
+	position.y = maxf(position.y + vitesse_verticale * delta, _sol)
+	au_sol = position.y <= _sol + 0.05
+	if au_sol:
+		if not etait_au_sol:
+			if vitesse_verticale < -Equilibrage.VOL_ECRASEMENT_VITESSE or _vel_h.length() > Equilibrage.HELICO_ATTERRISSAGE_VMAX \
+					or transform.basis.y.y < cos(0.6):
+				ecraser()
+				return
+			_toucher(vitesse_verticale)
+		vitesse_verticale = maxf(vitesse_verticale, 0.0)
+
+
 ## Reste dans la carte (mur d'enceinte) et sous le plafond.
 func _limiter_a_la_carte() -> void:
 	var centre := MondeJeu.centre()
@@ -707,7 +814,17 @@ func _placer_camera(poids: float) -> void:
 		camera.near = 0.05
 		return
 	var cap := Basis(Vector3.UP, rotation.y) * Vector3(0, 0, -1)
-	var sens := (cap * cos(_tang * 0.6) + Vector3.UP * sin(_tang * 0.6)).normalized()
+	var pente := _tang * 0.6
+	if bool(donnees.get("voltige", false)):
+		# En pleine boucle ou sur le dos, la caméra garde son dernier cap au lieu de sauter de l'autre côté.
+		var nez := -global_basis.z.normalized()
+		var plat := Vector3(nez.x, 0.0, nez.z)
+		var droit := global_basis.y.normalized().y > 0.35 and plat.length() > 0.3
+		if droit or _cap_camera == Vector3.ZERO:
+			_cap_camera = plat.normalized() if plat.length() > 0.3 else cap
+		cap = _cap_camera
+		pente = asin(clampf(nez.y, -0.8, 0.8)) * 0.6 if droit else 0.0
+	var sens := (cap * cos(pente) + Vector3.UP * sin(pente)).normalized()
 	var dist := _envergure * 0.9 + 10.0
 	var haut := _envergure * 0.18 + 3.0
 	var recul := -sens * dist + Vector3(0, haut, 0)
@@ -742,7 +859,10 @@ func _construire_hud() -> void:
 		"pg": Parametres.nom_touche("palonnier_gauche"), "pd": Parametres.nom_touche("palonnier_droit"),
 		"st": Parametres.nom_touche("vol_stationnaire"), "al": Parametres.nom_touche("regard_libre"), "sa": Parametres.nom_touche("sauter"),
 		"so": Parametres.nom_touche("vol_sortir"), "vo": Parametres.nom_touche("volets"), "vu": Parametres.nom_touche("vue")}
-	_aide.text = Textes.t("aero.aide_helico" if bool(donnees["helico"]) else "aero.aide_avion", touches)
+	var aide := "aero.aide_avion"
+	if bool(donnees["helico"]):
+		aide = "aero.aide_voltige" if bool(donnees.get("voltige", false)) else "aero.aide_helico"
+	_aide.text = Textes.t(aide, touches)
 
 func _actualiser_hud() -> void:
 	if _instruments == null:

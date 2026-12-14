@@ -397,3 +397,28 @@ test("tour du casino : un étage acheté puis racheté, tout le monde voit le no
     await serveur.arreter();
   }
 });
+
+test("choc : deux joueurs connectés voient l'explosion, avec le véhicule à détruire", async () => {
+  const { serveur, url } = await lancer();
+  try {
+    const a = await inscrit(url, "Alice");
+    const b = await inscrit(url, "Bob");
+    b.envoyer({ t: "vehicules", l: [["air_avion", 99, 0, 100, 0]] });
+    await b.type("vehicules");
+    a.envoyer({ t: "position", x: 101, y: 0, z: 100, r: 0, v: "air_helico", a: ["Bob", 0.5, 1.5, 2] });
+    for (;;) {
+      const moi = (await b.type("joueurs")).j.find((l) => l[0] === "Alice" && l[6] === "air_helico");
+      if (moi) {
+        assert.deepEqual(moi[9], ["Bob", 0.5, 1.5, 2], "la place à bord arrive aux autres");
+        break;
+      }
+    }
+    a.envoyer({ t: "choc", n: "Bob", v: "air_avion", x: 100, y: 1, z: 100 });
+    for (const c of [a, b]) {
+      const boum = await c.type("explosion");
+      assert.deepEqual([boum.de, boum.a, boum.v], ["Alice", "Bob", "air_avion"]);
+    }
+  } finally {
+    await serveur.arreter();
+  }
+});

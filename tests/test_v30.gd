@@ -11,10 +11,10 @@ func apres_chaque() -> void:
 		Input.action_release(action)
 
 
-func test_neuf_aeronefs_complets() -> void:
-	verifier_egal(Equilibrage.AERONEFS.size(), 9)
-	verifier_egal(Equilibrage.AERONEFS_ORDRE.size(), 9)
-	verifier_egal(ModelesAeronefs.LISTE.size(), 9)
+func test_dix_aeronefs_complets() -> void:
+	verifier_egal(Equilibrage.AERONEFS.size(), 10)
+	verifier_egal(Equilibrage.AERONEFS_ORDRE.size(), 10)
+	verifier_egal(ModelesAeronefs.LISTE.size(), 10)
 	for id: String in Equilibrage.AERONEFS_ORDRE:
 		verifier(Equilibrage.AERONEFS.has(id), id)
 		verifier(ModelesAeronefs.LISTE.has(id), "modèle " + id)
@@ -105,7 +105,7 @@ func test_aeroport_dans_la_carte() -> void:
 
 func test_stands_sans_chevauchement() -> void:
 	var zs := DonneesAeroport.z_stands()
-	verifier_egal(zs.size(), 9)
+	verifier_egal(zs.size(), 10)
 	var ids: Array = Equilibrage.AERONEFS_ORDRE
 	for i in ids.size() - 1:
 		var a: String = ids[i]

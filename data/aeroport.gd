@@ -26,13 +26,13 @@ const TERMINAL_DEMI_Z := 46.0
 
 ## Envergure de chaque aéronef (m), pour espacer les stands.
 const ENVERGURES: Dictionary = {
-	"ulm": 10.0, "avion": 10.4, "helico": 9.0, "chasseur": 10.0, "jet_petit": 11.7,
+	"ulm": 10.0, "avion": 10.4, "helico": 9.0, "helico_voltige": 9.6, "chasseur": 10.0, "jet_petit": 11.7,
 	"avion_gros": 22.0, "jet_moyen": 17.0, "jet_gros": 25.4, "gros_porteur": 77.6,
 }
 const ECART_STANDS := 9.0
 ## Emprise de chaque aéronef garé : [largeur du fuselage, hauteur, longueur, décalage z du centre] (pour la collision et la zone de visée).
 const EMPREINTES: Dictionary = {
-	"ulm": [1.8, 3.0, 3.0, 0.3], "avion": [1.9, 3.0, 8.2, 1.2], "helico": [2.6, 3.6, 11.2, 1.0], "chasseur": [1.9, 3.5, 13.8, -0.3],
+	"ulm": [1.8, 3.0, 3.0, 0.3], "avion": [1.9, 3.0, 8.2, 1.2], "helico": [2.6, 3.6, 11.2, 1.0], "helico_voltige": [2.2, 3.4, 11.4, 1.0], "chasseur": [1.9, 3.5, 13.8, -0.3],
 	"jet_petit": [1.9, 5.0, 15.8, 0.4], "avion_gros": [3.8, 6.8, 19.4, 1.3], "jet_moyen": [2.7, 6.8, 22.9, 0.6],
 	"jet_gros": [4.0, 9.6, 34.4, 0.9], "gros_porteur": [9.0, 14.0, 104.0, 3.0],
 }

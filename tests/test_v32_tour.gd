@@ -175,6 +175,38 @@ func test_monter_chez_soi() -> void:
 	racine.free()
 
 
+func test_chaque_appartement_a_son_plancher() -> void:
+	Compte.etages = [{"e": 4, "nom": Compte.nom, "paye": 10.0}, {"e": 5, "nom": Compte.nom, "paye": 10.0}, {"e": 6, "nom": Compte.nom, "paye": 10.0}]
+	var racine := _monde()
+	var tour := _tour(racine)
+	for e: int in [4, 5, 6]:
+		var y := ReglesTour.plancher(e)
+		var trouve := false
+		for forme: Node in tour._debout.find_children("*", "CollisionShape3D", true, false):
+			var c := forme as CollisionShape3D
+			var boite := c.shape as BoxShape3D
+			if boite == null or boite.size.x < 15.0 or boite.size.z < 15.0:
+				continue
+			var dessus := tour.to_local(c.global_position).y + boite.size.y * 0.5
+			trouve = trouve or absf(dessus - y) < 0.01
+		verifier(trouve, "plancher solide à l'étage %d" % e)
+	racine.free()
+
+
+func test_trois_appartements_au_plus() -> void:
+	EtatJeu.argent = Equilibrage.TOUR_ETAGE_PRIX * 10.0
+	for e: int in [0, 1, 2]:
+		verifier_egal(Compte.acheter_etage(e), "")
+	verifier_egal(Compte.acheter_etage(3), "reseau.erreur.etage_max")
+	verifier_egal(Compte.mes_etages().size(), Equilibrage.TOUR_ETAGES_MAX)
+	var racine := _monde()
+	var f := FenetreEtages.new()
+	racine.add_child(f)
+	verifier(f._boutons[3].disabled, "le quatrième est refusé")
+	verifier_egal(f._boutons[3].text, Textes.t("tour.plein", {"max": Equilibrage.TOUR_ETAGES_MAX}))
+	racine.free()
+
+
 func test_evacue_de_son_appartement() -> void:
 	var racine := _monde()
 	Compte.etages = [{"e": 3, "nom": Compte.nom, "paye": 10.0}]

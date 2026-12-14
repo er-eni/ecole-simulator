@@ -121,6 +121,9 @@ func tirer(disperser: bool = true) -> void:
 				distance = t
 				victime = null
 				joueur_touche = str(c["nom"])
+	# La carrosserie d'un autre joueur au volant : la balle est pour lui.
+	if joueur_touche == "" and victime == null and acteur_touche.is_empty() and not mur.is_empty() and (mur["collider"] as Node).has_meta("conducteur"):
+		joueur_touche = str((mur["collider"] as Node).get_meta("conducteur"))
 	var impact := origine + direction * distance
 	if joueur_touche == "" and not acteur_touche.is_empty():
 		ActeursTirables.toucher(acteur_touche)

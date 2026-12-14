@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Etages, NB_ETAGES, PRIX_BASE, SURENCHERE, INTERVALLE_MIN_MS, prixAchat } from "../src/etages.js";
+import { Etages, NB_ETAGES, PRIX_BASE, SURENCHERE, INTERVALLE_MIN_MS, prixAchat, ETAGES_MAX } from "../src/etages.js";
 import { StockageMemoire } from "../src/stockage_memoire.js";
 
 const alice = { id: 1, nom: "Alice" };
@@ -35,10 +35,21 @@ test("étages : deux acheteurs au même instant, un seul l'emporte ; un compte s
   assert.deepEqual(await e.etat(), []);
 });
 
+test("étages : trois appartements par joueur au plus, même en rachetant", async () => {
+  const e = new Etages(new StockageMemoire());
+  for (let i = 0; i < ETAGES_MAX; i++) assert.equal((await e.acheter(alice, i, PRIX_BASE, 1000 * (i + 1))).ok, true);
+  assert.equal((await e.acheter(alice, 5, PRIX_BASE, 10_000)).raison, "max");
+  assert.equal((await e.acheter(bob, 5, PRIX_BASE, 11_000)).ok, true);
+  assert.equal((await e.acheter(alice, 5, prixAchat(PRIX_BASE), 12_000)).raison, "max");
+  assert.equal((await e.acheter(bob, 0, prixAchat(PRIX_BASE), 13_000)).ok, true);
+  assert.equal((await e.acheter(alice, 6, PRIX_BASE, 14_000)).ok, true, "une place s'est libérée");
+});
+
 test("étages : mêmes prix que le jeu", () => {
   const gd = readFileSync(new URL("../../data/equilibrage.gd", import.meta.url), "utf8");
   const tour = readFileSync(new URL("../../core/regles_tour.gd", import.meta.url), "utf8");
   assert.equal(Number(/TOUR_ETAGE_PRIX: float = ([\d.]+)/.exec(gd)[1]), PRIX_BASE);
   assert.equal(Number(/TOUR_ETAGE_SURENCHERE: float = ([\d.]+)/.exec(gd)[1]), SURENCHERE);
   assert.equal(Number(/const ETAGES := (\d+)/.exec(tour)[1]), NB_ETAGES);
+  assert.equal(Number(/TOUR_ETAGES_MAX: int = (\d+)/.exec(gd)[1]), ETAGES_MAX);
 });

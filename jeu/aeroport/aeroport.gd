@@ -217,7 +217,7 @@ func _tarifs(pos: Vector3) -> void:
 		var l := quartier.texte_3d(self, "%s   %s" % [Textes.t("aero." + id), FormatNombres.argent(Aviation.prix(id))],
 			pos + Vector3(0.12, y, 0.0), 38, Color.WHITE, PI * 0.5)
 		l.outline_size = 0
-		y -= 0.42
+		y -= 0.39
 	var p := quartier.texte_3d(self, "%s   %s" % [Textes.t("aero.parachute"), FormatNombres.argent(Equilibrage.PARACHUTE_PRIX)],
 		pos + Vector3(0.12, y - 0.1, 0.0), 38, Palette.ARGENT, PI * 0.5)
 	p.outline_size = 0
@@ -287,7 +287,7 @@ func _manche_a_air() -> void:
 
 # ----- Les aéronefs en vente -----
 
-## Les neuf appareils exposés : on les achète ici ; une fois à soi, [E] sort son exemplaire sur la piste et on y monte.
+## Les dix appareils exposés : on les achète ici ; une fois à soi, [E] sort son exemplaire sur la piste et on y monte.
 func _stands() -> void:
 	var zs := DonneesAeroport.z_stands()
 	for id: String in Equilibrage.AERONEFS_ORDRE:

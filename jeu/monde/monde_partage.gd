@@ -10,6 +10,7 @@ var ecole: Node3D
 
 var _parcelles: Dictionary = {}      # numéro de parcelle -> {noeud: Node3D, entree: Dictionary}
 var _visites: VisitesEcoles
+var _collisions: CollisionsVehicules
 var _panneau_moi: Node3D
 var _entree_moi: Dictionary = {}
 var _distants: Dictionary = {}       # nom -> {racine, perso, voiture, id_voiture, cible, cap, nom_affiche}
@@ -42,6 +43,9 @@ func _ready() -> void:
 	_visites = VisitesEcoles.new()
 	_visites.monde = self
 	add_child(_visites)
+	_collisions = CollisionsVehicules.new()
+	_collisions.monde = self
+	add_child(_collisions)
 	_sur_vehicules()   # la liste est arrivée avant la scène
 
 
@@ -285,6 +289,50 @@ func _conduit() -> bool:
 	return _voiture() != null
 
 
+## La voiture que je conduis sur la carte, ou null.
+func voiture_conduite() -> Voiture:
+	return _voiture()
+
+
+# ----- Les véhicules des autres (collisions) -----
+
+## Ceux qu'ils conduisent et ceux qu'ils ont laissés : [{cle, nom, v, noeud, corps, protege, vitesse}].
+func vehicules_distants() -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	for nom: String in _distants:
+		var d: Dictionary = _distants[nom]
+		if str(d["id_voiture"]) != "" and d["voiture"] != null:
+			liste.append({"cle": nom, "nom": nom, "v": d["id_voiture"], "noeud": d["voiture"], "corps": d["corps"],
+				"protege": bool(d.get("protege", false)), "vitesse": d["vitesse"]})
+	for nom: String in _garees:
+		var protege: bool = _distants.has(nom) and bool((_distants[nom] as Dictionary).get("protege", false))
+		for e: Dictionary in _garees[nom]["vehicules"]:
+			liste.append({"cle": "%s/%s" % [nom, e["v"]], "nom": nom, "v": e["v"], "noeud": e["noeud"], "corps": e["corps"],
+				"protege": protege, "vitesse": Vector3.ZERO})
+	return liste
+
+
+## Les avions de transport des autres (leur soute est ouverte à tous).
+func cargos() -> Array[Dictionary]:
+	var liste: Array[Dictionary] = []
+	for e: Dictionary in vehicules_distants():
+		if str(e["v"]) == CollisionsVehicules.CARGO:
+			liste.append(e)
+	return liste
+
+
+## L'avion de transport de ce joueur (le mien compris), {noeud, vitesse}, ou {}. En vol de préférence.
+func cargo_de(nom: String) -> Dictionary:
+	if nom == Compte.nom:
+		var flotte := get_tree().get_first_node_in_group("flotte") as Flotte
+		var mien: Node3D = flotte.noeud(Soute.ID) if flotte != null else null
+		return {} if mien == null else {"noeud": mien, "vitesse": Vector3.ZERO}
+	for e: Dictionary in cargos():   # ceux en vol viennent en premier
+		if str(e["nom"]) == nom:
+			return e
+	return {}
+
+
 func _sur_etat_reseau(_etat: int) -> void:
 	# Après une reconnexion le serveur ne me connaît plus : on renvoie la position même si elle n'a pas changé.
 	_derniere_position = Vector3.INF
@@ -322,7 +370,8 @@ func _envoyer_position() -> void:
 	_dernier_cap = cap
 	_derniere_voiture = id_voiture
 	var monde := MondeJeu.vers_monde(position_locale)
-	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture, objet))
+	var a_bord: Array = _collisions.place_a_bord() if avion == null and voiture == null else []
+	Reseau.envoyer(Protocole.message_position(monde.x, monde.y, monde.z, MondeJeu.cap_vers_monde(cap), id_voiture, objet, a_bord))
 
 
 # ----- Les véhicules à l'arrêt -----
@@ -345,7 +394,7 @@ func _envoyer_garees() -> void:
 	Reseau.envoyer(message)
 
 
-## Ceux des autres : un décor (sans collision, pour que personne ne puisse m'enfermer), reconstruit s'il change.
+## Ceux des autres : leur décor et ses collisions, reconstruits s'ils changent.
 func _sur_vehicules() -> void:
 	var presents: Dictionary = {}
 	for nom: String in Compte.vehicules:
@@ -360,16 +409,17 @@ func _sur_vehicules() -> void:
 			(actuel["noeud"] as Node3D).queue_free()
 		var groupe := Node3D.new()
 		add_child(groupe)
+		var vehicules: Array[Dictionary] = []
 		for e: Dictionary in liste:
-			_montrer_gare(groupe, nom, e)
-		_garees[nom] = {"noeud": groupe, "liste": liste}
+			vehicules.append(_montrer_gare(groupe, nom, e))
+		_garees[nom] = {"noeud": groupe, "liste": liste, "vehicules": vehicules}
 	for nom: String in _garees.keys():
 		if not presents.has(nom):
 			(_garees[nom]["noeud"] as Node3D).queue_free()
 			_garees.erase(nom)
 
 
-func _montrer_gare(groupe: Node3D, nom: String, e: Dictionary) -> void:
+func _montrer_gare(groupe: Node3D, nom: String, e: Dictionary) -> Dictionary:
 	var racine := Node3D.new()
 	groupe.add_child(racine)
 	racine.global_position = MondeJeu.vers_local(e["pos"])
@@ -395,6 +445,7 @@ func _montrer_gare(groupe: Node3D, nom: String, e: Dictionary) -> void:
 	etiquette.visibility_range_end = 60.0
 	etiquette.position = Vector3(0, haut, 0)
 	racine.add_child(etiquette)
+	return {"v": id, "noeud": racine, "corps": CollisionsVehicules.solidifier(racine, id)}
 
 
 # ----- Les autres joueurs -----
@@ -411,6 +462,7 @@ func _sur_joueurs(liste: Array) -> void:
 			_distants[nom] = _creer_distant(nom, cible)
 		var d: Dictionary = _distants[nom]
 		d["cible"] = cible
+		d["a"] = e.get("a", [])
 		d["cap"] = MondeJeu.cap_vers_local(float(e["r"]))
 		_regler_voiture(d, str(e["v"]))
 		_regler_objet(d, str(e.get("o", "")))
@@ -441,7 +493,7 @@ func _creer_distant(nom: String, position_depart: Vector3) -> Dictionary:
 	etiquette.position = Vector3(0.0, Personnage.HAUTEUR + 0.45, 0.0)
 	racine.add_child(etiquette)
 	return {"racine": racine, "perso": perso, "voiture": null, "id_voiture": "", "cible": position_depart, "cap": 0.0,
-		"etiquette": etiquette}
+		"etiquette": etiquette, "nom": nom, "corps": [], "vitesse": Vector3.ZERO, "a": []}
 
 
 ## À pied : le personnage ; en voiture : sa voiture, avec le nom au-dessus.
@@ -455,6 +507,7 @@ func _regler_voiture(d: Dictionary, id_voiture: String) -> void:
 	if d["voiture"] != null:
 		(d["voiture"] as Node3D).queue_free()
 		d["voiture"] = null
+		d["corps"] = []
 	var perso := d["perso"] as Personnage
 	perso.visible = id_voiture == ""
 	if id_voiture != "":
@@ -465,6 +518,9 @@ func _regler_voiture(d: Dictionary, id_voiture: String) -> void:
 		else:
 			Voiture.apparence(visuel, id_voiture)
 		d["voiture"] = visuel
+		d["corps"] = CollisionsVehicules.solidifier(visuel, id_voiture)
+		for b: StaticBody3D in d["corps"]:
+			b.set_meta("conducteur", d["nom"])   # une balle dans sa caisse le touche
 		(d["etiquette"] as Label3D).position.y = 2.4 if not aerien else 6.0 + float(DonneesAeroport.ENVERGURES[id_voiture.substr(4)]) * 0.15
 	else:
 		(d["etiquette"] as Label3D).position.y = Personnage.HAUTEUR + 0.45
@@ -489,12 +545,19 @@ func _deplacer_distants(delta: float) -> void:
 		var racine := d["racine"] as Node3D
 		var cible: Vector3 = d["cible"]
 		var avant := racine.global_position
-		if avant.distance_to(cible) > DonneesReseau.SAUT_DISTANT_M:
+		var a: Array = d["a"]
+		var porteur: Dictionary = cargo_de(str(a[0])) if a.size() == 4 else {}
+		if not porteur.is_empty():   # à bord : posé dans la soute, sans retard sur l'avion
+			racine.global_position = (porteur["noeud"] as Node3D).global_transform * Vector3(float(a[1]), float(a[2]), float(a[3]))
+		elif avant.distance_to(cible) > DonneesReseau.SAUT_DISTANT_M:
 			racine.global_position = cible
 		else:
 			racine.global_position = avant.lerp(cible, poids)
 		racine.rotation.y = lerp_angle(racine.rotation.y, float(d["cap"]), poids)
-		var vitesse := (racine.global_position - avant).length() / maxf(delta, 0.0001)
+		var deplacement := racine.global_position - avant
+		var saut := deplacement.length() > DonneesReseau.SAUT_DISTANT_M
+		d["vitesse"] = Vector3.ZERO if saut else (d["vitesse"] as Vector3).lerp(deplacement / maxf(delta, 0.0001), minf(8.0 * delta, 1.0))
+		var vitesse := deplacement.length() / maxf(delta, 0.0001) if a.size() != 4 else 0.0
 		var perso := d["perso"] as Personnage
 		if not bool(d.get("assomme", false)):
 			perso.animation_repos = "sprint" if vitesse > Equilibrage.PNJ_VITESSE_MARCHE * 2.2 \

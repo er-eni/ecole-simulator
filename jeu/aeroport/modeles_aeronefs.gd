@@ -1,13 +1,13 @@
 class_name ModelesAeronefs
 extends RefCounted
-## Les neuf aéronefs de l'aéroport (maquettes low-poly génériques, sans marque). Le nez pointe vers -z, le sol est à y = 0.
+## Les dix aéronefs de l'aéroport (maquettes low-poly génériques, sans marque). Le nez pointe vers -z, le sol est à y = 0.
 ## Les hélices et les rotors sont des nœuds « Tourne » (axe z pour une hélice, axe y pour un rotor) que l'aéronef fait tourner.
 
 const VITRE := Color(0.55, 0.8, 0.95)
 const SOMBRE := Color(0.18, 0.2, 0.24)
 const GRIS := Color(0.62, 0.65, 0.7)
 
-const LISTE: Array[String] = ["ulm", "avion", "helico", "avion_gros", "jet_petit", "jet_moyen", "jet_gros", "chasseur", "gros_porteur"]
+const LISTE: Array[String] = ["ulm", "avion", "helico", "helico_voltige", "avion_gros", "jet_petit", "jet_moyen", "jet_gros", "chasseur", "gros_porteur"]
 ## Variante retenue de chaque modèle (A ou B, voir les essais de la v0.29).
 const VARIANTE_B: Dictionary = {"avion_gros": true, "jet_moyen": true, "jet_gros": true, "chasseur": true}
 
@@ -21,6 +21,7 @@ static func construire(parent: Node3D, id: String) -> Node3D:
 		"ulm": _ulm(n, b)
 		"avion": _avion(n, b)
 		"helico": _helico(n, b)
+		"helico_voltige": _helico_voltige(n)
 		"avion_gros": _avion_gros(n, b)
 		"jet_petit": _jet_petit(n, b)
 		"jet_moyen": _jet_moyen(n, b)
@@ -178,6 +179,38 @@ static func _helico(n: Node3D, b: bool) -> void:
 		Construction.boite(n, Vector3(0.1, 0.1, 3.4), Vector3(s * 1.0, 0.15, -0.4), GRIS)
 		for z: float in [-1.2, 0.5]:
 			Construction.boite(n, Vector3(0.08, 0.8, 0.08), Vector3(s * 1.0, 0.55, z), GRIS)
+
+
+## L'hélicoptère de voltige : fuselage étroit et noir, verrière en tandem, ailettes, rotor à quatre pales.
+static func _helico_voltige(n: Node3D) -> void:
+	var col := Color(0.13, 0.15, 0.2)
+	var acc := Color(1.0, 0.55, 0.1)
+	Construction.sphere(n, 1.2, Vector3(0, 1.8, -0.7), col).scale = Vector3(0.75, 0.85, 1.9)
+	Construction.sphere(n, 0.75, Vector3(0, 2.25, -1.9), VITRE).scale = Vector3(0.8, 0.75, 1.25)
+	Construction.sphere(n, 0.8, Vector3(0, 2.55, -0.75), VITRE).scale = Vector3(0.75, 0.7, 1.2)
+	Construction.boite(n, Vector3(1.3, 0.8, 2.2), Vector3(0, 2.35, 0.55), col)
+	for s: float in [-1.0, 1.0]:
+		# Ailettes avec leurs réservoirs, et les bandes orange.
+		Construction.boite(n, Vector3(1.7, 0.1, 0.8), Vector3(s * 1.5, 1.7, 0.2), col)
+		_tube(n, 1.0, -0.7, 0.28, acc, 1.5, s * 2.1)
+		Construction.boite(n, Vector3(0.05, 0.14, 2.8), Vector3(s * 0.91, 1.85, -0.5), acc)
+		# Patins.
+		Construction.boite(n, Vector3(0.1, 0.1, 3.4), Vector3(s * 1.0, 0.15, -0.4), GRIS)
+		for z: float in [-1.2, 0.5]:
+			Construction.boite(n, Vector3(0.08, 0.95, 0.08), Vector3(s * 0.9, 0.62, z), GRIS).rotation.z = s * 0.2
+	_tube(n, 1.4, 6.2, 0.38, col, 2.3, 0.0, 0.16)
+	Construction.boite(n, Vector3(0.1, 1.7, 0.9), Vector3(0, 3.1, 6.1), acc)
+	Construction.boite(n, Vector3(2.2, 0.08, 0.55), Vector3(0, 2.3, 5.3), col)
+	Construction.boite(n, Vector3(0.1, 0.12, 1.5), Vector3(0.14, 3.2, 6.1), SOMBRE)
+	Construction.cylindre(n, 0.12, 0.8, Vector3(0, 3.0, 0.0), GRIS)
+	var rot := Node3D.new()
+	rot.position = Vector3(0, 3.45, 0.0)
+	rot.set_meta("tourne", Vector3.UP)
+	n.add_child(rot)
+	for i in 2:
+		var p := Construction.boite(rot, Vector3(9.6, 0.05, 0.3), Vector3.ZERO, SOMBRE)
+		p.rotation.y = i * PI * 0.5 + 0.5
+	Construction.cylindre(rot, 0.28, 0.18, Vector3.ZERO, acc)
 
 
 static func _avion_gros(n: Node3D, b: bool) -> void:

@@ -44,6 +44,8 @@ signal records_changes(circuit: String)
 signal maisons_changees
 ## Les étages de la tour ont changé de mains.
 signal etages_changes
+## Deux véhicules viennent d'exploser : {x, y, z (monde), de, a, v} (voir Protocole.lire_explosion).
+signal explosion_recue(explosion: Dictionary)
 ## Réponse à mon achat d'étage : {"t": "etage_ok", e, prix} ou {"t": "etage_erreur", code}.
 signal etage_message(message: Dictionary)
 ## Un autre joueur vient de me racheter un étage.
@@ -257,6 +259,8 @@ func acheter_etage(e: int) -> String:
 	var occupant := ReglesTour.entree(etages, e)
 	if not occupant.is_empty() and str(occupant["nom"]) == nom:
 		return "reseau.erreur.etage_deja"
+	if mes_etages().size() >= Equilibrage.TOUR_ETAGES_MAX:
+		return "reseau.erreur.etage_max"
 	var prix := ReglesTour.prix_achat(float(occupant.get("paye", 0.0)))
 	if EtatJeu.argent < prix:
 		return "bloque.argent"
@@ -297,6 +301,12 @@ func _recevoir_etages(liste: Array[Dictionary]) -> void:
 ## La tour est-elle encore à terre ?
 func tour_a_terre() -> bool:
 	return not tour.is_empty() and Time.get_ticks_msec() - int(tour["debut_ms"]) < int(Equilibrage.TOUR_RECONSTRUCTION_S * 1000.0)
+
+
+## Mon véhicule en a percuté un autre : le joueur visé ("" si c'est l'un des miens) est prévenu et tous voient l'explosion.
+func signaler_choc(n: String, v: String, point_scene: Vector3) -> void:
+	if etat == Etat.CONNECTE:
+		Reseau.envoyer(Protocole.message_choc(n, v, MondeJeu.vers_monde(point_scene)))
 
 
 ## Mon appareil a percuté la tour. En ligne, c'est le serveur qui la fait tomber pour tout le monde.
@@ -468,6 +478,10 @@ func _sur_message(m: Dictionary) -> void:
 			protege_fin_s = heure_serveur_s() + Protocole.lire_pvp_protege(m)
 		"tour":
 			_recevoir_tour(Protocole.lire_tour(m))
+		"explosion":
+			var explosion := Protocole.lire_explosion(m)
+			if not explosion.is_empty():
+				explosion_recue.emit(explosion)
 		"etages_etat":
 			_recevoir_etages(Protocole.lire_etages(m))
 		"etage_ok":

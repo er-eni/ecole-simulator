@@ -117,6 +117,8 @@ const AERONEFS: Dictionary = {
 	"ulm": {"prix": 180000.0, "vitesse": 22.0, "decollage": 11.0, "accel": 0.14, "agilite": 0.9, "helico": false},
 	"avion": {"prix": 650000.0, "vitesse": 38.0, "decollage": 17.0, "accel": 0.13, "agilite": 1.0, "helico": false},
 	"helico": {"prix": 1500000.0, "vitesse": 30.0, "decollage": 0.0, "accel": 0.3, "agilite": 1.0, "helico": true},
+	# Le second hélicoptère (« voltige ») : assiette entièrement libre, plus puissant, plus rapide, bien plus cher.
+	"helico_voltige": {"prix": 25000000.0, "vitesse": 58.0, "decollage": 0.0, "accel": 0.4, "agilite": 1.0, "helico": true, "voltige": true},
 	"avion_gros": {"prix": 4500000.0, "vitesse": 48.0, "decollage": 22.0, "accel": 0.11, "agilite": 0.85, "helico": false},
 	"jet_petit": {"prix": 14000000.0, "vitesse": 70.0, "decollage": 28.0, "accel": 0.12, "agilite": 1.0, "helico": false},
 	"jet_moyen": {"prix": 45000000.0, "vitesse": 85.0, "decollage": 32.0, "accel": 0.11, "agilite": 0.95, "helico": false},
@@ -125,7 +127,7 @@ const AERONEFS: Dictionary = {
 	"gros_porteur": {"prix": 1500000000.0, "vitesse": 90.0, "decollage": 38.0, "accel": 0.08, "agilite": 0.7, "helico": false},
 }
 ## Ordre des stands (du sud au nord) et de la boutique.
-const AERONEFS_ORDRE: Array[String] = ["ulm", "avion", "helico", "chasseur", "jet_petit", "avion_gros", "jet_moyen", "jet_gros", "gros_porteur"]
+const AERONEFS_ORDRE: Array[String] = ["ulm", "avion", "helico", "helico_voltige", "chasseur", "jet_petit", "avion_gros", "jet_moyen", "jet_gros", "gros_porteur"]
 const PARACHUTE_PRIX: float = 25000.0
 ## Vol : plafond (m) et marge avec le mur d'enceinte (m).
 const VOL_PLAFOND: float = 320.0
@@ -153,6 +155,17 @@ const HELICO_STATIONNAIRE_INCLINAISON: float = 0.3
 const HELICO_ATTERRISSAGE_VMAX: float = 18.0
 ## Avion : vitesse de lacet au palonnier (rad/s).
 const VOL_PALONNIER: float = 0.35
+## Deux véhicules qui se heurtent avec au moins cette différence de vitesse (m/s) explosent.
+const CHOC_VITESSE: float = 8.0
+## Hélicoptère de voltige : vitesses de rotation au manche et au palonnier (rad/s), poussée maximale (en « g ») et ce
+## qu'il en reste sur le dos.
+const VOLTIGE_TANGAGE: float = 1.8
+const VOLTIGE_ROULIS: float = 3.0
+const VOLTIGE_LACET: float = 1.8
+const VOLTIGE_POUSSEE_MAX: float = 2.4
+const VOLTIGE_POUSSEE_DOS: float = 0.35
+## Inclinaison permise au stationnaire automatique pour freiner (rad).
+const VOLTIGE_STATIONNAIRE_INCLINAISON: float = 0.5
 ## L'aide des commandes s'efface au bout de ce temps.
 const VOL_AIDE_S: float = 20.0
 ## Véhicules dehors en même temps, par joueur (voiture de l'école comprise). Même valeur que serveur/src/presence.js.
@@ -162,6 +175,8 @@ const VEHICULES_SORTIS_MAX: int = 4
 ## payé, et lui ne touche rien. Mêmes valeurs que serveur/src/etages.js (un test le vérifie).
 const TOUR_ETAGE_PRIX: float = 10000000.0
 const TOUR_ETAGE_SURENCHERE: float = 1.2
+## Appartements qu'un même joueur peut avoir à la fois.
+const TOUR_ETAGES_MAX: int = 3
 ## Au-delà de cette vitesse (m/s), un appareil casse la tour ; en dessous, elle l'arrête.
 const TOUR_CRASH_VITESSE: float = 15.0
 ## Durée avant reconstruction, et hauteurs entre lesquelles la tour peut casser. Mêmes valeurs que serveur/src/tour.js.
