@@ -30,6 +30,9 @@ func _ready() -> void:
 	ecole.set("joueur", joueur)
 	add_child(ecole)
 	add_child(joueur)
+	var chute := Chute.new()
+	chute.joueur = joueur
+	joueur.add_child(chute)
 	var apparition := ecole.get_node_or_null("PointApparition") as Node3D
 	if apparition != null:
 		joueur.global_transform = apparition.global_transform

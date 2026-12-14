@@ -14,6 +14,9 @@ extends Node
 ##   [--visite=paris:12:7] : avec --monde, école voisine construite en entier (ville, places, élèves) ; la caméra
 ##     --vue-visite=x,y,z,tx,ty,tz est dans son repère (--a-pied met le joueur à la place de la caméra)
 ##   [--devant=0:6] : se place à 6 m devant la maison de la parcelle 0 (avec --monde et --maisons), face à elle
+##   [--vue=x,y,z,tx,ty,tz] : caméra libre en coordonnées du monde (centre de la carte en 0,0) ; [--fov=70] ; [--sanshud] : sans interface
+##   [--aeronef=jet_moyen:x,y,z,cap,tangage,roulis] : pose cet aéronef de l'aéroport (monde, degrés) ; plusieurs séparés par « ; »
+##   [--parachute=40] : le joueur tombe de 40 m (--position pour l'endroit) avec un parachute ouvert
 ##   [--heure=22] : heure du jour (cycle jour/nuit)
 ##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
 ##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
@@ -285,6 +288,39 @@ func _ready() -> void:
 		if parcelle != null:
 			j.global_position = parcelle.global_position + parcelle.global_transform.basis * Vector3(0.0, 0.3, 8.0 - (float(dv[1]) if dv.size() > 1 else 6.0))
 			j.global_rotation.y = parcelle.global_rotation.y + PI
+	if args.has("vue") and args.has("monde"):
+		await get_tree().process_frame
+		var vw := str(args["vue"]).split_floats(",")
+		var oeil_libre := Camera3D.new()
+		oeil_libre.fov = float(args.get("fov", "70"))
+		oeil_libre.far = 4000.0
+		scene.add_child(oeil_libre)
+		oeil_libre.look_at_from_position(MondeJeu.vers_local(Vector3(vw[0], vw[1], vw[2])), MondeJeu.vers_local(Vector3(vw[3], vw[4], vw[5])))
+		oeil_libre.make_current()
+	if args.has("aeronef") and args.has("monde"):
+		await get_tree().process_frame
+		for texte: String in str(args["aeronef"]).split(";"):
+			var morceaux := texte.split(":")
+			var node_aero := scene.find_child("Aeronef_" + morceaux[0], true, false) as Aeronef
+			if node_aero == null:
+				continue
+			var vals := morceaux[1].split_floats(",")
+			node_aero.global_position = MondeJeu.vers_local(Vector3(vals[0], vals[1], vals[2]))
+			node_aero.global_rotation = Vector3(deg_to_rad(vals[4]) if vals.size() > 4 else 0.0, MondeJeu.cap_vers_local(deg_to_rad(vals[3])),
+				deg_to_rad(vals[5]) if vals.size() > 5 else 0.0)
+	if args.has("parachute") and scene.get("joueur") is Joueur:
+		await get_tree().process_frame
+		var jp := scene.get("joueur") as Joueur
+		EtatJeu.aviation.parachute = true
+		for n: Node in jp.get_children():
+			if n is Chute:
+				jp.global_position.y = float(args["parachute"])
+				jp.velocity = Vector3(0, -8.0, 0)
+				(n as Chute).call("_ouvrir")
+	if args.has("sanshud"):
+		await get_tree().process_frame
+		for c: Node in scene.find_children("*", "CanvasLayer", true, false):
+			(c as CanvasLayer).visible = false
 	if args.has("position") and scene.get("joueur") is Joueur:
 		var c := str(args["position"]).split(",")
 		(scene.get("joueur") as Joueur).global_position = Vector3(float(c[0]), float(c[1]), float(c[2]))

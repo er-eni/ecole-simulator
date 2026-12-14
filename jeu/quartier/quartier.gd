@@ -57,6 +57,7 @@ func _ready() -> void:
 		var k := emplacement("constructeur", Vector3.ZERO)
 		ConstructeurMaisons.construire(self, k["pos"], k["lacet"])
 		MaisonsVille.construire(self)
+		AeroportVille.construire(self)
 		var hangar := emplacement("salon_etudiant", Vector3.ZERO)
 		SalonEtudiant.construire(self, hangar["pos"], hangar["lacet"])
 	else:

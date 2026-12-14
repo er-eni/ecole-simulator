@@ -31,6 +31,10 @@ var attendre_relachement: bool = false
 var _phase_balancement: float = 0.0
 var _hauteur_tete: float = 1.6
 var _temps_nausee: float = 0.0
+## Chute : vitesse de descente maximale, contrôle en l'air et vitesse en l'air (réglés par Chute quand le parachute est ouvert).
+var vitesse_chute_max: float = Equilibrage.CHUTE_VITESSE_MAX
+var facteur_air: float = 0.3
+var facteur_vitesse_air: float = 1.0
 
 
 func _ready() -> void:
@@ -104,7 +108,7 @@ func _force_bord(t: float, marge: float) -> float:
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
-		velocity.y -= GRAVITE * delta
+		velocity.y = maxf(velocity.y - GRAVITE * delta, -vitesse_chute_max)
 
 	var entree := Vector2.ZERO
 	var courir := false
@@ -125,7 +129,9 @@ func _physics_process(delta: float) -> void:
 	direction = direction.normalized() * minf(entree.length(), 1.0)
 	var vitesse := Equilibrage.JOUEUR_VITESSE_COURSE if courir else Equilibrage.JOUEUR_VITESSE_MARCHE
 	vitesse *= EtatJeu.mobilite.facteur_vitesse() * EtatJeu.pauses.facteur_vitesse() * EtatJeu.boulangerie.facteur_vitesse() * (1.0 + EtatJeu.cartes.bonus("vitesse") + EtatJeu.renaissance.bonus("vitesse"))
-	var facteur := 1.0 - exp(-Equilibrage.JOUEUR_ACCELERATION * delta * (1.0 if is_on_floor() else 0.3))
+	if not is_on_floor():
+		vitesse *= facteur_vitesse_air
+	var facteur := 1.0 - exp(-Equilibrage.JOUEUR_ACCELERATION * delta * (1.0 if is_on_floor() else facteur_air))
 	velocity.x = lerpf(velocity.x, direction.x * vitesse, facteur)
 	velocity.z = lerpf(velocity.z, direction.z * vitesse, facteur)
 	move_and_slide()

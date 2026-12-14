@@ -19,10 +19,10 @@ extends RefCounted
 ##   v11 : plus d'armurerie (achats remboursés).
 ##   v12 : retour d'une armurerie (arsenal vide).
 ##   v13 : renaissances, trottinette/chariot, personnalisation, événements (sections vides).
-
 ##   v14 : canne à pêche et carnet des poissons (section vide).
+##   v15 : aéroport (aéronefs et parachute : section vide).
 
-const VERSION_ACTUELLE := 14
+const VERSION_ACTUELLE := 15
 
 ## Prix payés au format v10, pour le remboursement (figé).
 const _PRIX_ARMES_V10: Dictionary = {"glock": 3000.0, "ak47": 14000.0}
@@ -72,6 +72,8 @@ static func migrer(donnees: Dictionary) -> Dictionary:
 				d = _v12_vers_v13(d)
 			13:
 				d = _v13_vers_v14(d)
+			14:
+				d = _v14_vers_v15(d)
 			_:
 				return {}
 		v += 1
@@ -272,4 +274,12 @@ static func _v13_vers_v14(d: Dictionary) -> Dictionary:
 	var etat: Variant = d.get("etat", {})
 	if etat is Dictionary:
 		etat.merge({"peche": {}})
+	return d
+
+
+## v14 -> v15 : aucun aéronef, pas de parachute.
+static func _v14_vers_v15(d: Dictionary) -> Dictionary:
+	var etat: Variant = d.get("etat", {})
+	if etat is Dictionary:
+		etat.merge({"aviation": {}})
 	return d

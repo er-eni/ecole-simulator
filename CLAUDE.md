@@ -127,6 +127,7 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
   `user://tests_sauvegarde` (jamais dans les vrais emplacements).
 
 - v0.29 : les maisons sont praticables sur la parcelle (`jeu/maisons/interieur_maison.gd` + `modeles_maisons.gd`), plus aucune téléportation ;
+- v0.30 : aéroport en ligne (`jeu/aeroport/`, `data/aeroport.gd`, `core/aviation.gd`), parachute (`jeu/joueur/chute.gd`), sauvegarde v15 ; l'aéroport est à l'est, hors zone PvP (`RAYON_MONDE` 640) ;
   le tir y reste permis comme dehors. Le jour/nuit vient de `Ambiance.etat(heure)` (horloge réelle, identique pour tous).
 - Fenêtres transparentes (v0.26) : `Construction.vitre` (verre `jeu/verre.gdshader` ; `plein = true` sur un mur plein :
   `verre_plein.gdshader` simule une pièce), `Construction.mur_perce` + `fenetre` pour percer un mur (la collision reste pleine).

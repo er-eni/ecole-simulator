@@ -18,6 +18,7 @@ var _centre: Vector3
 func _ready() -> void:
 	_centre = MondeJeu.centre()
 	_sol()
+	_horizon()
 	_anneau(RAYON_PLACE, 0.0, 0.012, COULEUR_TROTTOIR)
 	var demi := DonneesReseau.LARGEUR_ROUTE * 0.5
 	_anneau(DonneesReseau.RAYON_ROUTE - demi - 2.0, DonneesReseau.RAYON_ROUTE - demi, 0.012, COULEUR_TROTTOIR)
@@ -50,6 +51,22 @@ func _sol() -> void:
 	instance.mesh = mesh
 	instance.material_override = Construction.materiau(COULEUR_HERBE)
 	corps.add_child(instance)
+
+
+## Au-delà du mur d'enceinte : de l'herbe jusqu'à l'horizon (et non le vide), pour que l'aéroport et le ciel aient un horizon vert.
+func _horizon() -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 6000.0
+	mesh.bottom_radius = 6000.0
+	mesh.height = 0.1
+	mesh.radial_segments = 48
+	mesh.rings = 1
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = Construction.materiau(COULEUR_HERBE.darkened(0.08))
+	instance.position = _centre + Vector3(0, -0.4, 0)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
 
 
 ## Un anneau plat (ou un disque si r_int = 0) entre deux rayons, à la hauteur « y ».
@@ -88,7 +105,7 @@ func _pointilles() -> void:
 
 ## Mur d'enceinte : une haie qu'on voit et un mur invisible qu'on ne franchit pas.
 func _mur() -> void:
-	var n := 72
+	var n := 144
 	var rayon := DonneesReseau.RAYON_MONDE - 0.5
 	var longueur := TAU * rayon / n + 0.6
 	for i in n:

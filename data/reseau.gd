@@ -48,8 +48,8 @@ const RAYON_PARCELLES := 160.0
 ## Rayon de la route (axe) : la route passe à 14 m devant l'école (PlanNantes.ROUTE_Z), et fait 6 m de large.
 const RAYON_ROUTE := RAYON_PARCELLES - 14.0
 const LARGEUR_ROUTE := 6.0
-## Mur extérieur de la carte (haie et mur invisible).
-const RAYON_MONDE := 232.0
+## Mur extérieur de la carte (haie et mur invisible). Il est loin : l'aéroport (v0.29) est à l'est, entre deux écoles.
+const RAYON_MONDE := 640.0
 ## Centre du quartier commun dans ses propres coordonnées (les lieux sont posés de x -35 à 55, z 24 à 46).
 const CENTRE_QUARTIER := Vector2(10.0, 35.0)
 ## Intervalle d'envoi de ma position, et vitesse de lissage des positions reçues des autres.

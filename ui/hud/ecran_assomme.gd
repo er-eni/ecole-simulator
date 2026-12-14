@@ -12,7 +12,7 @@ var _duree: float = 1.0
 var _taches: Array[Dictionary] = []
 
 
-## « mode » : "voiture" ou "balle" ; « duree » en secondes.
+## « mode » : "voiture", "balle" ou "chute" ; « duree » en secondes.
 func montrer(par: String, mode: String, duree: float) -> void:
 	layer = 80
 	_duree = maxf(duree, 0.1)
@@ -43,7 +43,7 @@ func montrer(par: String, mode: String, duree: float) -> void:
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(centre)
 	for ligne: Array in [[Textes.t("pvp.titre"), 72, Color.WHITE],
-			[Textes.t("pvp.voiture" if mode == "voiture" else "pvp.balle", {"nom": par}), 40, Color(1.0, 0.86, 0.82)]]:
+			[Textes.t("pvp." + mode, {"nom": par}), 40, Color(1.0, 0.86, 0.82)]]:
 		var l := StyleJeu.label(str(ligne[0]), int(ligne[1]), ligne[2] as Color, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_color_override("font_outline_color", Color(0.25, 0.0, 0.02, 0.95))

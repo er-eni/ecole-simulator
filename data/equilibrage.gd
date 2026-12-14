@@ -110,6 +110,36 @@ const MOBILITES: Dictionary = {
 }
 const MOBILITES_ORDRE: Array[String] = ["trottinette", "chariot"]
 
+# --- Aéroport (v0.29) ---
+## Les neuf aéronefs : prix, vitesse max (m/s), vitesse de décollage (m/s, 0 = décollage vertical), accélération (en fractions de la
+## vitesse max par seconde), agilité (1 = normale), hélicoptère ou non, et leur ordre dans l'aéroport (du moins cher au plus cher).
+const AERONEFS: Dictionary = {
+	"ulm": {"prix": 180000.0, "vitesse": 22.0, "decollage": 11.0, "accel": 0.14, "agilite": 0.9, "helico": false},
+	"avion": {"prix": 650000.0, "vitesse": 38.0, "decollage": 17.0, "accel": 0.13, "agilite": 1.0, "helico": false},
+	"helico": {"prix": 1500000.0, "vitesse": 30.0, "decollage": 0.0, "accel": 0.3, "agilite": 1.0, "helico": true},
+	"avion_gros": {"prix": 4500000.0, "vitesse": 48.0, "decollage": 22.0, "accel": 0.11, "agilite": 0.85, "helico": false},
+	"jet_petit": {"prix": 14000000.0, "vitesse": 70.0, "decollage": 28.0, "accel": 0.12, "agilite": 1.0, "helico": false},
+	"jet_moyen": {"prix": 45000000.0, "vitesse": 85.0, "decollage": 32.0, "accel": 0.11, "agilite": 0.95, "helico": false},
+	"jet_gros": {"prix": 140000000.0, "vitesse": 100.0, "decollage": 36.0, "accel": 0.1, "agilite": 0.9, "helico": false},
+	"chasseur": {"prix": 600000000.0, "vitesse": 140.0, "decollage": 40.0, "accel": 0.16, "agilite": 1.7, "helico": false},
+	"gros_porteur": {"prix": 1500000000.0, "vitesse": 90.0, "decollage": 38.0, "accel": 0.08, "agilite": 0.7, "helico": false},
+}
+## Ordre des stands (du sud au nord) et de la boutique.
+const AERONEFS_ORDRE: Array[String] = ["ulm", "avion", "helico", "chasseur", "jet_petit", "avion_gros", "jet_moyen", "jet_gros", "gros_porteur"]
+const PARACHUTE_PRIX: float = 25000.0
+## Vol : plafond (m) et marge avec le mur d'enceinte (m).
+const VOL_PLAFOND: float = 320.0
+const VOL_MARGE_BORD: float = 25.0
+## Un aéronef qui touche le sol plus vite que ça (m/s, vers le bas) s'écrase : le pilote est assommé.
+const VOL_ECRASEMENT_VITESSE: float = 16.0
+## Chute : au-delà de cette vitesse verticale (m/s) l'atterrissage sans parachute assomme (comme une voiture : voir DonneesReseau.PVP_ASSOMME_S).
+## 22 m/s = environ 15 m de chute libre : les toits des maisons restent sans danger.
+const CHUTE_DEGATS_VITESSE: float = 22.0
+const CHUTE_VITESSE_MAX: float = 60.0
+## Parachute ouvert : vitesse de descente (m/s) et hauteur minimale au-dessus du sol pour l'ouvrir (m).
+const PARACHUTE_DESCENTE: float = 5.5
+const PARACHUTE_HAUTEUR_MIN: float = 5.0
+
 # --- Événements d'école ---
 ## Portes ouvertes : des élèves guides présentent l'école (leur formation est suspendue), puis les visiteurs deviennent des prospects.
 const PO_GUIDES_MAX: int = 3

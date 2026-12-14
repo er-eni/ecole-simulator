@@ -216,6 +216,11 @@ func _sur_assomme(par: String, mode: String, duree_s: float) -> void:
 	_ecran_assomme.montrer(par, mode, duree_s)
 
 
+## Je me suis écrasé au sol (chute sans parachute, aéronef écrasé) : même écran et même durée qu'une voiture, mais personne à nommer.
+func chute_violente() -> void:
+	_sur_assomme("", "chute", DonneesReseau.PVP_ASSOMME_S)
+
+
 func _avancer_assommage(delta: float) -> void:
 	var reste := Compte.protege_reste()
 	_protection.visible = reste > 0.0
@@ -278,11 +283,12 @@ func _envoyer_position() -> void:
 	if joueur == null or Reseau.etat != Reseau.Etat.CONNECTE or Compte.etat != Compte.Etat.CONNECTE:
 		return
 	var voiture := _voiture()
-	var position_locale: Vector3 = voiture.global_position if voiture != null else joueur.global_position
-	var cap: float = voiture.rotation.y if voiture != null else joueur.rotation.y
-	var id_voiture: String = voiture.id if voiture != null else ""
+	var avion := Aeronef.actif
+	var position_locale: Vector3 = avion.global_position if avion != null else (voiture.global_position if voiture != null else joueur.global_position)
+	var cap: float = avion.rotation.y if avion != null else (voiture.rotation.y if voiture != null else joueur.rotation.y)
+	var id_voiture: String = ("air_" + avion.id) if avion != null else (voiture.id if voiture != null else "")
 	var objets := get_tree().get_first_node_in_group("objets_en_main") as ObjetsEnMain
-	var objet: String = objets.en_main() if objets != null and voiture == null else ""
+	var objet: String = objets.en_main() if objets != null and voiture == null and avion == null else ""
 	if position_locale.distance_to(_derniere_position) < 0.02 and absf(angle_difference(cap, _dernier_cap)) < 0.01 \
 			and id_voiture == _derniere_voiture and objet == _dernier_objet:
 		return
@@ -343,7 +349,8 @@ func _creer_distant(nom: String, position_depart: Vector3) -> Dictionary:
 
 ## À pied : le personnage ; en voiture : sa voiture, avec le nom au-dessus.
 func _regler_voiture(d: Dictionary, id_voiture: String) -> void:
-	if not Equilibrage.VOITURES.has(id_voiture):
+	var aerien := id_voiture.begins_with("air_") and Equilibrage.AERONEFS.has(id_voiture.substr(4))
+	if not aerien and not Equilibrage.VOITURES.has(id_voiture):
 		id_voiture = ""
 	if d["id_voiture"] == id_voiture:
 		return
@@ -356,9 +363,12 @@ func _regler_voiture(d: Dictionary, id_voiture: String) -> void:
 	if id_voiture != "":
 		var visuel := Node3D.new()
 		(d["racine"] as Node3D).add_child(visuel)
-		Voiture.apparence(visuel, id_voiture)
+		if aerien:
+			ModelesAeronefs.construire(visuel, id_voiture.substr(4))
+		else:
+			Voiture.apparence(visuel, id_voiture)
 		d["voiture"] = visuel
-		(d["etiquette"] as Label3D).position.y = 2.4
+		(d["etiquette"] as Label3D).position.y = 2.4 if not aerien else 6.0 + float(DonneesAeroport.ENVERGURES[id_voiture.substr(4)]) * 0.15
 	else:
 		(d["etiquette"] as Label3D).position.y = Personnage.HAUTEUR + 0.45
 

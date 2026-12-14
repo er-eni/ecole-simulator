@@ -10,6 +10,7 @@ import { demarrerServeur } from "../src/serveur.js";
 import { PnjMonde } from "../src/pnj.js";
 import { Pvp, ASSOMME_MS, PROTECTION_MS, REPRISE_MS, RAYON_LIBRE_M } from "../src/pvp.js";
 import { CIRCUITS, tempsCredible, circuitValide } from "../src/circuits.js";
+import { Presence } from "../src/presence.js";
 import { Maisons, MAISONS, DUREES_S, NB_PARCELLES_MAISON, etatEntree } from "../src/maisons.js";
 
 test("passants : un passant renversé reste à terre le temps voulu, un seul joueur l'a", () => {
@@ -348,4 +349,15 @@ test("maisons : messages du serveur, achat de la parcelle, chantier, diffusion �
   } finally {
     await serveur.arreter();
   }
+});
+test("présence : l'aéroport (à l'est, jusqu'à 320 m d'altitude) est dans la carte, pas au-delà ; un aéronef est un « véhicule »", () => {
+  const p = new Presence();
+  const compte = { id: 1, nom: "alice", parcelle: 2 };
+  assert.equal(p.placer(compte, { x: 507, y: 0, z: -200, r: 0, v: "" }), true, "bout de la piste");
+  assert.equal(p.placer(compte, { x: 300, y: 320, z: 0, r: 1, v: "air_jet_moyen" }), true, "en vol");
+  assert.equal(p.joueurs.get(1).v, "air_jet_moyen", "l'identifiant de l'aéronef est gardé");
+  assert.equal(p.placer(compte, { x: 300, y: 500, z: 0, r: 1, v: "" }), false, "trop haut");
+  assert.equal(p.placer(compte, { x: 800, y: 0, z: 0, r: 1, v: "" }), false, "hors de la carte");
+  assert.equal(p.placer(compte, { x: 0, y: 0, z: 0, r: 0, v: "air_Jet!" }), true);
+  assert.equal(p.joueurs.get(1).v, "", "identifiant invalide : à pied");
 });

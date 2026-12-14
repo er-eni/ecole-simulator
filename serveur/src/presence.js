@@ -7,12 +7,13 @@
 //   voiture conduite ("" à pied), o ce qu'il tient ou chevauche (arme, canne, trottinette, chariot ou "").
 
 // Limites du monde (mètres) : au-delà, la position est refusée (client truqué ou erreur).
-const X_MIN = -300;
-const X_MAX = 300;
+// La carte fait 640 m de rayon (l'aéroport est à l'est) et les aéronefs volent jusqu'à 320 m d'altitude.
+const X_MIN = -700;
+const X_MAX = 700;
 const Y_MIN = -10;
-const Y_MAX = 60;
-const Z_MIN = -300;
-const Z_MAX = 300;
+const Y_MAX = 340;
+const Z_MIN = -700;
+const Z_MAX = 700;
 
 function nombre(v) {
   return typeof v === "number" && Number.isFinite(v);
