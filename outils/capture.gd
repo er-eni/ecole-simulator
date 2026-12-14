@@ -9,6 +9,8 @@ extends Node
 ##   [--boutique=constructeur] : la fenêtre du constructeur de maisons ([--survol=palace] : maison du catalogue,
 ##     [--confirmer=petite:palace] : fenêtre « Es-tu sûr ? »)
 ##   [--chargement] : l'écran de chargement plein écran
+##   [--voisins=paris] : avec --monde, les neuf autres parcelles occupées par des écoles de cette ville
+##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
 ## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
@@ -88,6 +90,12 @@ func _ready() -> void:
 	if args.has("monde") and chemin_scene == "res://jeu/jeu.tscn":
 		_simuler_monde(int(args["monde"]))
 		Compte.est_admin = args.has("admin")
+		if args.has("voisins"):
+			var liste: Array[Dictionary] = []
+			for p in DonneesReseau.NB_PARCELLES:
+				var moi := p == int(args["monde"])
+				liste.append({"p": p, "nom": "Moi" if moi else "Joueur%d" % p, "ecole": EtatJeu.ecole_actuelle if moi else str(args["voisins"]), "en_ligne": false})
+			Compte.parcelles = liste
 		if args.has("maisons"):
 			_simuler_maisons(str(args["maisons"]))
 
@@ -267,6 +275,15 @@ func _ready() -> void:
 		cam.make_current()
 	for i in attente:
 		await get_tree().process_frame
+	if args.has("mesure"):
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		for i in 30:
+			await get_tree().process_frame
+		var debut := Time.get_ticks_usec()
+		for i in 200:
+			await get_tree().process_frame
+		print("MESURE : %.0f images/s, %.0f appels de rendu, %.0f noeuds" % [200.0 / ((Time.get_ticks_usec() - debut) / 1e6),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 	var image := get_viewport().get_texture().get_image()
 	var chemin := sortie if sortie.is_absolute_path() else ProjectSettings.globalize_path("res://").path_join(sortie)
 	DirAccess.make_dir_recursive_absolute(chemin.get_base_dir())

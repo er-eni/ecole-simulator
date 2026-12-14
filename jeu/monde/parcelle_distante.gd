@@ -17,44 +17,48 @@ static func construire(parent: Node3D, parcelle: int, entree: Dictionary) -> Nod
 	_sol(racine)
 	if not entree.is_empty():
 		_ecole(racine, str(entree.get("ecole", "")))
+	# Tout ce décor est fixe : un maillage par couleur au lieu de centaines de pièces.
+	FusionDecor.fusionner(racine)
 	panneau(racine, entree)
 	return racine
 
 
 static func _sol(racine: Node3D) -> void:
 	# Le sol et la route sont ceux de la carte ronde (MondeRond) : ici, seulement le trottoir et les arbres.
-	Construction.boite(racine, Vector3(26.0, 0.02, 3.6), Vector3(0, 0.0, 9.8), Color(0.78, 0.76, 0.72))
-	for pos: Vector3 in [Vector3(-16, 0, 11), Vector3(16, 0, 10)]:
+	Construction.boite(racine, Vector3(PlanNantes.X_BORD * 2.0 + 2.0, 0.02, 3.6), Vector3(0, 0.0, 9.8), Color(0.78, 0.76, 0.72))
+	for pos: Vector3 in [Vector3(-19.5, 0, 11), Vector3(19.5, 0, 10)]:
 		BatimentNantes._arbre(racine, pos)
 
 
-## Façade de l'école du propriétaire : ses salles au nord, l'accueil au centre.
+## L'école du propriétaire vue de l'extérieur : même forme en U que la sienne, portes closes.
 static func _ecole(racine: Node3D, id: String) -> void:
 	var ville := id if DonneesEcoles.ECOLES.has(id) else "nantes"
 	var definition := DonneesEcoles.definition(ville)
+	var nb: int = (definition["salles"] as Array).size()
 	var mur := DonneesEcoles.couleur(ville, "mur")
 	var bas := DonneesEcoles.couleur(ville, "bas")
-	var toit := DonneesEcoles.couleur(ville, "toit")
-	var largeur := PlanNantes.LARGEUR_SALLE * int(definition["nb_salles"])
-	# Aile des salles (nord) et aile d'accueil (sud), avec leurs toits.
-	Construction.boite_solide(racine, Vector3(largeur, PlanNantes.HAUTEUR_MUR, 10.0), Vector3(0, PlanNantes.HAUTEUR_MUR * 0.5, -5.0), mur)
-	Construction.boite(racine, Vector3(largeur + 0.6, 0.3, 10.6), Vector3(0, PlanNantes.HAUTEUR_MUR + 0.15, -5.0), toit)
-	Construction.boite_solide(racine, Vector3(24.0, PlanNantes.HAUTEUR_MUR, 8.0), Vector3(0, PlanNantes.HAUTEUR_MUR * 0.5, 4.0), mur)
-	Construction.boite(racine, Vector3(24.1, 0.9, 8.1), Vector3(0, 0.45, 4.0), bas)
-	Construction.boite(racine, Vector3(24.6, 0.3, 8.6), Vector3(0, PlanNantes.HAUTEUR_MUR + 0.15, 4.0), toit)
-	# Étages au-dessus de l'accueil : un de plus à chaque niveau d'école (4 au maximum).
-	var etages := mini(DonneesEcoles.ORDRE.find(ville), 4)
-	for e in etages:
-		var y := PlanNantes.HAUTEUR_MUR + 0.5 + e * 2.4
-		Construction.boite(racine, Vector3(22.0 - e * 2.0, 2.2, 6.0), Vector3(0, y + 1.1, 4.0), mur)
-		Construction.boite(racine, Vector3(22.6 - e * 2.0, 0.2, 6.4), Vector3(0, y + 2.3, 4.0), toit)
-	# Porte et fenêtres côté route.
-	Construction.boite(racine, Vector3(2.2, PlanNantes.HAUTEUR_PORTE, 0.1), Vector3(0, PlanNantes.HAUTEUR_PORTE * 0.5, 8.03), Palette.FOND_SOMBRE)
-	for x: float in [-9.0, -6.0, -3.0, 3.0, 6.0, 9.0]:
-		Construction.boite(racine, Vector3(1.4, 1.1, 0.06), Vector3(x, 1.7, 8.02), Color(0.65, 0.85, 0.95), 0.25)
-	# Enseigne au-dessus de la porte.
-	Construction.boite(racine, Vector3(7.0, 0.6, 0.08), Vector3(0, 2.8, 8.07), DonneesEcoles.couleur(ville, "enseigne"))
-	_texte(racine, Textes.t("ecole.enseigne", {"ville": str(DonneesEcoles.ECOLES[ville]["nom"])}), Vector3(0, 2.8, 8.13), 44, Palette.FOND_SOMBRE, 0.0)
+	var haut := PlanNantes.HAUTEUR_MUR
+	var emprises := PlanNantes.emprises(nb, bool(definition["bureau"]))
+	for i in emprises.size():
+		var r := emprises[i]
+		var centre := Vector3(r.get_center().x, 0, r.get_center().y)
+		Construction.boite_solide(racine, Vector3(r.size.x, haut, r.size.y), centre + Vector3(0, haut * 0.5, 0), mur)
+		Construction.boite(racine, Vector3(r.size.x + 0.08, 0.9, r.size.y + 0.08), centre + Vector3(0, 0.45, 0), bas)
+		Construction.boite(racine, Vector3(r.size.x + 0.3, 0.45, r.size.y + 0.3), centre + Vector3(0, haut + 0.225 + i * 0.002, 0), FacadeEcole.CADRE)
+	# Porte d'entrée et vitrages côté cour
+	var facade := PlanNantes.recul(nb) + PlanNantes.PROFONDEUR_ACCUEIL
+	Construction.boite(racine, Vector3(2.4, PlanNantes.HAUTEUR_PORTE, 0.1), Vector3(0, PlanNantes.HAUTEUR_PORTE * 0.5, facade + 0.03), Palette.FOND_SOMBRE)
+	for x: float in [-8.0, 8.0]:
+		if x > 0.0 or bool(definition["bureau"]):
+			FacadeEcole.vitrage(racine, x, 5.0, facade + 0.06, 1.1, 2.5)
+	for cote: int in [-1, 1]:
+		var n := PlanNantes.salles_aile(nb, cote)
+		if n == 0:
+			continue
+		Construction.boite(racine, Vector3(PlanNantes.LARGEUR_PORTE_AILE, PlanNantes.HAUTEUR_PORTE, 0.1),
+			Vector3(cote * PlanNantes.X_COULOIR_AILE, PlanNantes.HAUTEUR_PORTE * 0.5, PlanNantes.recul(nb) + PlanNantes.LARGEUR_SALLE * n + 0.03),
+			Palette.FOND_SOMBRE)
+	FacadeEcole.construire(racine, ville)
 
 
 ## Panneau « Parcelle de … », lisible depuis la route et depuis le trottoir. Chez moi comme chez les autres.

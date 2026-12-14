@@ -108,6 +108,11 @@ Plan et état d'avancement : [docs/PLAN.md](docs/PLAN.md).
 - Modèles CC0 : `Modeles.meuble()` / `Modeles.vehicule()` recentrent l'origine au centre du bas.
   Personnages Kenney : regardent vers +Z, animation « sit » = hanches à l'origine (surélever).
 
+- Écoles en U : `PlanNantes` donne toutes les coordonnées. Salles 1 et 2 au fond, les suivantes dans deux ailes (ouest puis est),
+  chacune dans son repère (`dans_salle`, `angle_salle`) ; `HZ` est le recul de l'accueil, à ajouter à tout ce qui s'y trouve.
+  `FacadeEcole` dessine l'extérieur (mon école et les parcelles des autres). Rien ne doit dépasser `Equilibrage.TIR_Z_ECOLE`.
+  Les décors fixes faits de nombreuses pièces (façades, parcelles des autres) passent par `FusionDecor.fusionner` (un maillage par matériau).
+
 ## Pièges connus
 - Inférence `:=` interdite sur une valeur Variant (accès Dictionary, `pick_random()`) : typer explicitement.
 - `const X := UneClasse` (alias de classe) est refusé : écrire le nom de la classe en entier.

@@ -7,6 +7,9 @@ extends Node3D
 ## L'animation « sit » place les hanches à hauteur de l'origine : on surélève jusqu'à l'assise.
 const HAUTEUR_ASSIS := 0.48
 const DUREE_CAMION_S := 2.6
+## Allée de livraison : virage puis trajet entre la route et la palette.
+const DUREE_MANOEUVRE_S := 0.35
+const DUREE_ALLEE_S := 1.4
 
 ## Joueur (renseigné par la scène de jeu) : sert au port des cartons et aux mini-jeux.
 var joueur: Joueur
@@ -60,7 +63,7 @@ func _ready() -> void:
 	_lumieres_salles = BatimentNantes.construire(self, modele.id)
 	var apparition := Marker3D.new()
 	apparition.name = "PointApparition"
-	apparition.position = Vector3(2.8, 0.05, 6.8)
+	apparition.position = Vector3(2.8, 0.05, PlanNantes.HZ + 6.8)
 	apparition.rotation.y = deg_to_rad(15.0)
 	add_child(apparition)
 
@@ -195,6 +198,7 @@ func _construire_postes() -> void:
 		var racine := Node3D.new()
 		racine.name = "Poste%d" % p
 		racine.position = pos_bureau
+		racine.rotation.y = PlanNantes.angle_poste(p)
 		add_child(racine)
 		var visuel := Node3D.new()
 		racine.add_child(visuel)
@@ -218,6 +222,7 @@ func _construire_postes() -> void:
 		# Emplacement « fantôme » lumineux (visible quand le joueur porte un carton)
 		var fantome := Node3D.new()
 		fantome.position = pos_bureau
+		fantome.rotation.y = PlanNantes.angle_poste(p)
 		add_child(fantome)
 		var bloc := Construction.boite(fantome, Vector3(1.46, 0.76, 0.78), Vector3(0, 0.38, 0), Color.WHITE)
 		bloc.material_override = _mat_fantome
@@ -241,7 +246,8 @@ func _definir_poste_present(poste: int, present: bool) -> void:
 func _construire_tableaux() -> void:
 	for s in modele.nb_salles():
 		var tableau := Node3D.new()
-		tableau.position = Vector3(PlanNantes.CENTRES_SALLES_X[s], 1.65, PlanNantes.Z_MIN + PlanNantes.EPAISSEUR * 0.5 + 0.04)
+		tableau.position = PlanNantes.dans_salle(s, 0.0, -PlanNantes.PROFONDEUR_SALLE * 0.5 + PlanNantes.EPAISSEUR * 0.5 + 0.04, 1.65)
+		tableau.rotation.y = PlanNantes.angle_salle(s)
 		add_child(tableau)
 		var visuel := Node3D.new()
 		tableau.add_child(visuel)
@@ -430,7 +436,8 @@ func _construire_barrieres() -> void:
 		if modele.prix_salle(s) <= 0.0:
 			continue
 		var b := Node3D.new()
-		b.position = Vector3(PlanNantes.PORTES_SALLES_X[s], 0, -2.75)
+		b.position = PlanNantes.dans_salle(s, PlanNantes.PORTES[s], PlanNantes.PROFONDEUR_SALLE * 0.5 + 0.25)
+		b.rotation.y = PlanNantes.angle_salle(s)
 		add_child(b)
 		var visuel := Node3D.new()
 		b.add_child(visuel)
@@ -645,7 +652,7 @@ func _sur_eleve_inscrit(id_eleve: int, poste: int) -> void:
 
 func _asseoir(e: Personnage, poste: int) -> void:
 	e.global_position = PlanNantes.chaise(poste) + Vector3(0, HAUTEUR_ASSIS, 0)
-	e.rotation.y = PI   # face au tableau (nord)
+	e.rotation.y = PI + PlanNantes.angle_poste(poste)   # face au tableau
 	e.animation_repos = "sit"
 	e.jouer("sit")
 	e.afficher_barre(true, 1.5)
@@ -696,8 +703,9 @@ func _sur_cours_ameliore(_niveau: int) -> void:
 
 
 func _creer_prof(salle: int, animer: bool) -> void:
-	var position_prof := Vector3(PlanNantes.CENTRES_SALLES_X[salle] - 2.4, 0.0, -8.8)
+	var position_prof := PlanNantes.dans_salle(salle, -2.4, -2.3)
 	var prof := Personnage.creer(self, position_prof, "character-male-d" if salle % 2 == 0 else "character-female-d")
+	prof.rotation.y = PlanNantes.angle_salle(salle)
 	prof.visible = not modele.greve
 	_profs.append(prof)
 	if animer:
@@ -728,12 +736,21 @@ func _sur_greve_eleves(en_greve: bool) -> void:
 # Agent d'entretien
 # =====================================================================
 
+## Place de l'agent et canapé de la salle de pause, mesurés depuis le fond de l'accueil.
 const POSTE_AGENT := Vector3(6.4, 0.0, 2.2)
 const CANAPE_AGENT := Vector3(7.2, 0.0, 6.9)
 
 
+func _poste_agent() -> Vector3:
+	return POSTE_AGENT + Vector3(0, 0, PlanNantes.HZ)
+
+
+func _canape_agent() -> Vector3:
+	return CANAPE_AGENT + Vector3(0, 0, PlanNantes.HZ)
+
+
 func _creer_agent(animer: bool) -> void:
-	_agent = Personnage.creer(self, POSTE_AGENT, LookAgent.MODELE)
+	_agent = Personnage.creer(self, _poste_agent(), LookAgent.MODELE)
 	LookAgent.appliquer(_agent)
 	_zone_agent = Construction.zone_interaction(_agent, Vector3(1.1, 1.6, 1.1), Vector3(0, 0.6, 0),
 		Textes.t("action.reveiller"), 1.0, _agent.modele)
@@ -743,7 +760,7 @@ func _creer_agent(animer: bool) -> void:
 			_action_reussie())
 	if animer:
 		Effets.apparition(_agent)
-		Effets.eclats(self, POSTE_AGENT + Vector3(0, 1.5, 0), Palette.ACCENT, 30)
+		Effets.eclats(self, _poste_agent() + Vector3(0, 1.5, 0), Palette.ACCENT, 30)
 
 
 func _sur_agent_change() -> void:
@@ -759,13 +776,12 @@ func _sur_agent_tache(cible: String) -> void:
 	if parties[0] == "carton":
 		_agent_va_installer(int(parties[1]))
 		return
-	var destination := POSTE_AGENT
+	var destination := _poste_agent()
 	if parties[0] == "dechet" and _dechets.has(int(parties[1])):
 		destination = (_dechets[int(parties[1])] as Node3D).global_position + Vector3(0.45, 0, 0.1)
 	elif parties[1].begins_with("poste_"):
 		var poste := int(parties[1].trim_prefix("poste_"))
-		var bureau := PlanNantes.bureau(poste)
-		destination = Vector3(PlanNantes.allee_x(bureau.x), 0, bureau.z + 0.3)
+		destination = PlanNantes.pres_du_poste(poste)
 	elif parties[1] == "cafe":
 		destination = PlanNantes.MACHINE_CAFE + Vector3(-1.0, 0, 0)
 	elif parties[1] == "imprimante":
@@ -776,11 +792,10 @@ func _sur_agent_tache(cible: String) -> void:
 
 ## Il sort chercher un carton à la palette, puis le rapporte à l'emplacement.
 func _agent_va_installer(poste: int) -> void:
-	var seuil := Vector3(0.0, 0.0, 7.2)
-	var bureau := PlanNantes.bureau(poste)
+	var seuil := Vector3(0.0, 0.0, PlanNantes.Z_FACADE - 0.8)
 	var chemin := PlanNantes.chemin(_agent.global_position, seuil)
 	chemin.append_array([PlanNantes.ENTREE, PlanNantes.PALETTE + Vector3(-0.8, 0, 0), PlanNantes.ENTREE, seuil])
-	chemin.append_array(PlanNantes.chemin(seuil, Vector3(PlanNantes.allee_x(bureau.x), 0, bureau.z + 0.3)))
+	chemin.append_array(PlanNantes.chemin(seuil, PlanNantes.pres_du_poste(poste)))
 	_suivre_agent(chemin, Equilibrage.AGENT_INSTALLATION_S * 0.9)
 	_agent.arrive.connect(_agent.geste.bind("interact-right"), CONNECT_ONE_SHOT)
 
@@ -818,17 +833,17 @@ func _sur_agent_sommeil(endormi: bool) -> void:
 func _endormir_agent(immediat: bool) -> void:
 	_agent.animation_repos = "idle"
 	if immediat:
-		_agent.global_position = CANAPE_AGENT
+		_agent.global_position = _canape_agent()
 		_asseoir_agent()
 		return
-	_aller_agent(CANAPE_AGENT, 6.0)
+	_aller_agent(_canape_agent(), 6.0)
 	_agent.arrive.connect(_asseoir_agent, CONNECT_ONE_SHOT)
 
 
 func _asseoir_agent() -> void:
 	if not modele.agent_endormi:
 		return
-	_agent.global_position = CANAPE_AGENT + Vector3(0, HAUTEUR_ASSIS, 0)
+	_agent.global_position = _canape_agent() + Vector3(0, HAUTEUR_ASSIS, 0)
 	_agent.rotation.y = PI
 	_agent.animation_repos = "sit"
 	_agent.jouer("sit")
@@ -855,17 +870,31 @@ func _jouer_livraison() -> void:
 	_livraisons_a_jouer -= 1
 	_camion.visible = true
 	_camion.position = Vector3(_x_camion(), 0, PlanNantes.ROUTE_Z)
+	_camion.rotation_degrees.y = 90.0
 	var tw := _camion.create_tween()
-	tw.tween_property(_camion, "position:x", PlanNantes.CAMION_ARRET_X, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func() -> void:
-		Effets.rebond(_camion, 0.08)
-		if _cartons_a_ignorer > 0:
-			_cartons_a_ignorer -= 1
-		else:
-			_creer_carton_sol(true))
-	tw.tween_interval(0.7)
+	if PlanNantes.AVEC_ALLEE:
+		# Il quitte la route et remonte l'allée jusqu'à la palette, puis ressort en marche arrière.
+		tw.tween_property(_camion, "position:x", PlanNantes.X_ALLEE, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_camion, "rotation_degrees:y", 180.0, DUREE_MANOEUVRE_S)
+		tw.tween_property(_camion, "position:z", PlanNantes.PALETTE.z + 1.0, DUREE_ALLEE_S).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(_deposer_carton)
+		tw.tween_interval(0.7)
+		tw.tween_property(_camion, "position:z", PlanNantes.ROUTE_Z, DUREE_ALLEE_S).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(_camion, "rotation_degrees:y", 90.0, DUREE_MANOEUVRE_S)
+	else:
+		tw.tween_property(_camion, "position:x", PlanNantes.CAMION_ARRET_X, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(_deposer_carton)
+		tw.tween_interval(0.7)
 	tw.tween_property(_camion, "position:x", 45.0, DUREE_CAMION_S).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_jouer_livraison)
+
+
+func _deposer_carton() -> void:
+	Effets.rebond(_camion, 0.08)
+	if _cartons_a_ignorer > 0:
+		_cartons_a_ignorer -= 1
+	else:
+		_creer_carton_sol(true)
 
 
 func _position_palette(index: int) -> Vector3:

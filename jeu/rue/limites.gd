@@ -5,7 +5,8 @@ extends Node3D
 ## extrémités (la voiture change de ville avant d'atteindre le mur). Les bords est et ouest viennent de
 ## MondeJeu : une seule parcelle en solo, toute la rangée de parcelles en ligne.
 
-const Z_MIN := -32.0
+## Derrière les écoles en U, dont les salles d'angle vont jusqu'à z = -38.
+const Z_MIN := -48.0
 const Z_MAX := 58.0
 const HAUTEUR_MUR := 8.0
 const CHUTE_Y := -6.0
