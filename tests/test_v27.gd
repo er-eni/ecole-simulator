@@ -32,11 +32,10 @@ func test_la_decouverte_repart_de_zero() -> void:
 	EtatJeu.portefeuille.total_gagne = Equilibrage.RENAISSANCE_SEUIL
 	verifier(EtatJeu.renaitre() > 0)
 	var s := EtatJeu.statistiques
-	verifier(not Deblocages.ameliorations(s) and not Deblocages.personnel(s), "onglets à redécouvrir")
-	verifier(not Deblocages.agent(s) and not Deblocages.profs(s) and not Deblocages.voiture(s))
+	verifier(Deblocages.ameliorations(s) and Deblocages.personnel(s), "les onglets restent ouverts")
+	verifier(Deblocages.agent(s) and Deblocages.profs(s), "on peut embaucher tout de suite")
+	verifier(not Deblocages.voiture(s), "le permis se redécouvre")
 	verifier_egal(float(s["eleves_diplomes"]), 50.0, "les totaux ne sont pas effacés")
-	s["eleves_diplomes"] = 51.0
-	verifier(Deblocages.personnel(s), "un diplômé de cette vie rouvre le personnel")
 
 
 func test_boosts_dans_l_ecole_et_postes_offerts() -> void:

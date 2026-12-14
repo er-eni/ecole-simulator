@@ -145,3 +145,5 @@ ecords, TableauRecords). Les ids et temps minimaux de serveur/src/circuits.js do
 - Lac (v0.28) : `LacEcole` (jeu/monde) est construit derrière l'école (`centre_local` selon le nombre de salles), chez
   moi (cabane et zones, groupe `mon_lac`) et sur les parcelles des voisins qui ont `lac` (décor). Règles : `Peche` (core/),
   poissons dans `data/poissons.gd`. Rien d'autre ne doit être placé derrière les écoles.
+- Tablette (v0.30) : accueil à tuiles (`Tablette.PAGES`, pictogrammes dessinés par `IconeTuile`). Une nouvelle rubrique va dans une
+  page existante ; toute ligne créée par `_ligne` compte dans « n achats possibles », sauf si son bouton porte la méta `hors_compte`.

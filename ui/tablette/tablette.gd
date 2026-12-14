@@ -1,7 +1,12 @@
 class_name Tablette
 extends CanvasLayer
-## Tablette de gestion [Tab] : achats (postes, salles), personnel, statistiques de l'école.
-## Le jeu continue pendant que la tablette est ouverte ; seuls les déplacements sont suspendus.
+## Tablette de gestion [Tab] : un écran d'accueil à six tuiles (comme un téléphone), chacune ouvrant sa page
+## avec un bouton « Retour ». Le jeu continue pendant que la tablette est ouverte ; seuls les déplacements sont suspendus.
+
+## Les tuiles de l'accueil, dans l'ordre (l'indice sert de numéro de page).
+const PAGES: Array[String] = ["acheter", "equipe", "ameliorer", "decor", "renaissance", "infos"]
+const ACCUEIL := -1
+const TAILLE_TUILE := Vector2(352, 236)
 
 static var ouverte: bool = false
 
@@ -9,8 +14,14 @@ var joueur: Joueur
 
 var _racine: Control
 var _panneau: PanelContainer
-var _onglets: Array[Button] = []
+var _tuiles: Array[Button] = []
+var _sous_titres: Array[Label] = []
 var _pages: Array[Control] = []
+var _lignes: Array = []          # par page : boutons d'achat (pour « 2 achats possibles »)
+var _accueil: Control
+var _page: int = ACCUEIL
+var _titre: Label
+var _retour: Button
 var _maj: Array[Callable] = []     # fonctions de rafraîchissement des lignes
 var _lbl_info: Label
 var _minuteur: float = 0.0
@@ -39,28 +50,24 @@ func _ready() -> void:
 	_panneau.add_child(vb)
 
 	var entete := HBoxContainer.new()
+	entete.add_theme_constant_override("separation", 20)
 	vb.add_child(entete)
-	var titre := StyleJeu.label(Textes.t("tablette.titre"), 42, Palette.ACCENT, true)
-	titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	entete.add_child(titre)
+	_retour = Button.new()
+	_retour.text = Textes.t("tablette.retour")
+	_retour.focus_mode = Control.FOCUS_NONE
+	_retour.custom_minimum_size = Vector2(170, 56)
+	_retour.pressed.connect(func() -> void: _afficher_page(ACCUEIL))
+	entete.add_child(_retour)
+	_titre = StyleJeu.label("", 42, Palette.ACCENT, true)
+	_titre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entete.add_child(_titre)
 	entete.add_child(StyleJeu.label(Textes.t("tablette.fermer", {"touche": Parametres.nom_touche("tablette")}), 24, Palette.TEXTE_DOUX))
 
-	var barre_onglets := HBoxContainer.new()
-	barre_onglets.add_theme_constant_override("separation", 12)
-	vb.add_child(barre_onglets)
 	var zone_pages := MarginContainer.new()
 	zone_pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(zone_pages)
-	for cle: String in ["tablette.onglet_achats", "tablette.onglet_ameliorations", "tablette.onglet_personnel", "tablette.onglet_ecole", "tablette.onglet_boosts", "tablette.onglet_aide"]:
-		var b := Button.new()
-		b.text = Textes.t(cle)
-		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(175, 58)
-		var index := _onglets.size()
-		b.pressed.connect(func() -> void: _afficher_onglet(index))
-		barre_onglets.add_child(b)
-		_onglets.append(b)
+	_construire_accueil(zone_pages)
+	for i in PAGES.size():
 		# Chaque page défile (molette) quand ses lignes dépassent la hauteur de la tablette.
 		var defilement := ScrollContainer.new()
 		defilement.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -70,22 +77,62 @@ func _ready() -> void:
 		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		defilement.add_child(page)
 		_pages.append(page)
+		_lignes.append([])
 	_lbl_info = StyleJeu.label(" ", 26, Palette.ACCENT_2, true)
 	_lbl_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_lbl_info)
 
 	_construire_achats(_pages[0])
-	_construire_ameliorations(_pages[1])
-	_construire_personnel(_pages[2])
-	_construire_stats(_pages[3])
-	_construire_portes_ouvertes(_pages[3])
+	_construire_portes_ouvertes(_pages[0])
+	_construire_personnel(_pages[1])
+	_construire_ameliorations(_pages[2])
 	_construire_decor(_pages[3])
-	_construire_renaissance(_pages[3])
+	_construire_renaissance(_pages[4])
+	_section(_pages[4], Textes.t("tablette.boosts"))
 	_construire_boosts(_pages[4])
+	_construire_stats(_pages[5])
 	_construire_aide(_pages[5])
-	_afficher_onglet(0)
+	_afficher_page(ACCUEIL)
 	visible = false
 
+
+## L'accueil : six grandes tuiles, sur deux rangées.
+func _construire_accueil(zone: Control) -> void:
+	var centre := CenterContainer.new()
+	zone.add_child(centre)
+	_accueil = centre
+	var grille := GridContainer.new()
+	grille.columns = 3
+	grille.add_theme_constant_override("h_separation", 18)
+	grille.add_theme_constant_override("v_separation", 18)
+	centre.add_child(grille)
+	for i in PAGES.size():
+		var tuile := Button.new()
+		tuile.name = "Tuile_" + PAGES[i]
+		tuile.focus_mode = Control.FOCUS_NONE
+		tuile.custom_minimum_size = TAILLE_TUILE
+		tuile.add_theme_stylebox_override("normal", StyleJeu.boite(Palette.PANNEAU_CLAIR, 24, 16))
+		tuile.add_theme_stylebox_override("hover", StyleJeu.boite(Palette.PANNEAU_SURVOL, 24, 16))
+		tuile.add_theme_stylebox_override("pressed", StyleJeu.boite(Palette.PANNEAU_SURVOL, 24, 16))
+		tuile.add_theme_stylebox_override("disabled", StyleJeu.boite(Color(Palette.PANNEAU_CLAIR, 0.35), 24, 16))
+		var index := i
+		tuile.pressed.connect(func() -> void: _afficher_page(index))
+		grille.add_child(tuile)
+		var contenu := VBoxContainer.new()
+		contenu.set_anchors_preset(Control.PRESET_FULL_RECT)
+		contenu.alignment = BoxContainer.ALIGNMENT_CENTER
+		contenu.add_theme_constant_override("separation", 10)
+		contenu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tuile.add_child(contenu)
+		contenu.add_child(IconeTuile.new(PAGES[i]))
+		var nom := StyleJeu.label(Textes.t("tuile." + PAGES[i]), 36, Palette.TEXTE, true)
+		nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		contenu.add_child(nom)
+		var sous_titre := StyleJeu.label("", 24, Palette.TEXTE_DOUX)
+		sous_titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		contenu.add_child(sous_titre)
+		_tuiles.append(tuile)
+		_sous_titres.append(sous_titre)
 
 func _exit_tree() -> void:
 	ouverte = false
@@ -102,13 +149,17 @@ func _input(event: InputEvent) -> void:
 			ouvrir()
 	elif visible and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		fermer()
+		# Échap revient d'abord à l'accueil, puis ferme.
+		if _page == ACCUEIL:
+			fermer()
+		else:
+			_afficher_page(ACCUEIL)
 
 
 func ouvrir() -> void:
 	visible = true
 	ouverte = true
-	_lbl_info.text = " "
+	_afficher_page(ACCUEIL)
 	if joueur != null:
 		joueur.controles_actifs = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -139,16 +190,66 @@ func _process(delta: float) -> void:
 func _rafraichir() -> void:
 	for f in _maj:
 		f.call()
-	# Les onglets apparaissent au fil de la progression.
-	_onglets[1].visible = Deblocages.ameliorations(EtatJeu.statistiques)
-	_onglets[2].visible = Deblocages.personnel(EtatJeu.statistiques)
+	# Les rubriques s'ouvrent au fil de la progression : une tuile fermée dit comment l'ouvrir.
+	_regler_tuile(0, "", _texte_possibles(0))
+	_regler_tuile(1, "" if Deblocages.personnel(EtatJeu.statistiques) else Textes.t("tuile.apres_diplome"), _texte_possibles(1))
+	_regler_tuile(2, "" if Deblocages.ameliorations(EtatJeu.statistiques) else Textes.t("tuile.apres_eleve"), _texte_possibles(2))
+	_regler_tuile(3, "", Textes.t("decor.%s.nom" % EtatJeu.perso.theme))
+	_regler_tuile(4, "", _texte_renaissance())
+	_regler_tuile(5, "", Textes.t("tuile.satisfaction", {"valeur": roundi(EtatJeu.ecole().satisfaction)}))
 
 
-func _afficher_onglet(index: int) -> void:
+func _regler_tuile(index: int, verrou: String, texte: String) -> void:
+	var tuile := _tuiles[index]
+	tuile.disabled = verrou != ""
+	tuile.modulate = Color(1, 1, 1, 0.6) if tuile.disabled else Color.WHITE
+	_sous_titres[index].text = verrou if tuile.disabled else texte
+	var achats := not tuile.disabled and index <= 2 and _nb_possibles(index) > 0
+	_sous_titres[index].add_theme_color_override("font_color", Palette.ACCENT_2 if achats else Palette.TEXTE_DOUX)
+
+
+## Nombre d'achats que le joueur peut faire tout de suite sur cette page.
+func _nb_possibles(index: int) -> int:
+	var n := 0
+	for l: Dictionary in _lignes[index]:
+		var b: Button = l["bouton"]
+		if (l["cadre"] as Control).visible and not b.disabled and not b.has_meta("hors_compte"):
+			n += 1
+	return n
+
+
+func _texte_possibles(index: int) -> String:
+	var n := _nb_possibles(index)
+	if n == 0:
+		return Textes.t("tuile.rien")
+	return Textes.t("tuile.possible") if n == 1 else Textes.t("tuile.possibles", {"n": n})
+
+
+func _texte_renaissance() -> String:
+	var gain := EtatJeu.points_renaissance()
+	if gain >= 1:
+		return Textes.t("tuile.points_gagner", {"points": gain})
+	if EtatJeu.renaissance.points >= 1:
+		return Textes.t("tuile.points_depenser", {"points": EtatJeu.renaissance.points})
+	return Textes.t("tuile.seuil", {"seuil": FormatNombres.argent(Renaissance.seuil(EtatJeu.renaissance.nombre))})
+
+
+## Montre une page (ACCUEIL pour les tuiles).
+func _afficher_page(index: int) -> void:
+	_page = index
+	_accueil.visible = index == ACCUEIL
 	for i in _pages.size():
-		(_pages[i].get_parent() as Control).visible = i == index
-		_onglets[i].button_pressed = i == index
+		(_pages[i].get_parent() as ScrollContainer).visible = i == index
+	if index != ACCUEIL:
+		(_pages[index].get_parent() as ScrollContainer).scroll_vertical = 0
+	_retour.visible = index != ACCUEIL
+	_titre.text = Textes.t("tablette.titre") if index == ACCUEIL else Textes.t("tuile." + PAGES[index])
+	_lbl_info.text = " "
 
+
+## Un intertitre dans une page.
+func _section(page: VBoxContainer, titre: String) -> void:
+	page.add_child(StyleJeu.label(titre, 32, Palette.ACCENT, true))
 
 # ------------------------------------------------------------------
 # Pages
@@ -218,7 +319,9 @@ func _construire_personnage(page: VBoxContainer) -> void:
 
 
 func _construire_ameliorations(page: VBoxContainer) -> void:
+	_section(page, Textes.t("tuile.toi"))
 	_construire_personnage(page)
+	_section(page, Textes.t("tuile.ton_ecole"))
 	var l_cours := _ligne(page, Textes.t("amelioration.cours"), Textes.t("amelioration.cours_desc"))
 	l_cours["bouton"].pressed.connect(func() -> void:
 		if EtatJeu.ecole().ameliorer_cours():
@@ -380,6 +483,7 @@ func _construire_stats(page: VBoxContainer) -> void:
 func _construire_portes_ouvertes(page: VBoxContainer) -> void:
 	var l := _ligne(page, Textes.t("evenement.po_titre"), Textes.t("evenement.po_desc",
 		{"guides": Equilibrage.PO_GUIDES_MAX, "secondes": int(Equilibrage.PO_DUREE_S)}))
+	(l["bouton"] as Button).set_meta("hors_compte", true)
 	l["bouton"].pressed.connect(func() -> void:
 		var r := EtatJeu.ecole().evenements.lancer_portes_ouvertes()
 		if r == "ok":
@@ -550,6 +654,7 @@ func _ligne(page: VBoxContainer, titre: String, description: String) -> Dictiona
 	var cadre := PanelContainer.new()
 	cadre.add_theme_stylebox_override("panel", StyleJeu.boite(Palette.PANNEAU_CLAIR, 18, 16))
 	page.add_child(cadre)
+	var rang := _pages.find(page)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 24)
 	cadre.add_child(hb)
@@ -570,7 +675,10 @@ func _ligne(page: VBoxContainer, titre: String, description: String) -> Dictiona
 	b.add_theme_stylebox_override("disabled", StyleJeu.boite(Color(Palette.FOND_SOMBRE, 0.6), 14, 12))
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(b)
-	return {"bouton": b, "etat": etat, "cadre": cadre}
+	var ligne := {"bouton": b, "etat": etat, "cadre": cadre}
+	if rang >= 0:
+		_lignes[rang].append(ligne)
+	return ligne
 
 
 func _succes(b: Button, message: String) -> void:

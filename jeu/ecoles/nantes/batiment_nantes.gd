@@ -196,7 +196,6 @@ static func _sols_et_plafond(racine: Node3D) -> void:
 			Construction.boite(racine, Vector3(3.0, 0.02, longueur), Vector3(cote * PlanNantes.X_COULOIR_AILE, 0.02, h + longueur * 0.5), couloir)
 	Construction.boite(racine, Vector3(10, 0.02, 8.0), Vector3(0, 0.02, h + 4.0), Color(0.9, 0.87, 0.8))     # hall
 	Construction.boite(racine, Vector3(7, 0.02, 8.0), Vector3(8.5, 0.02, h + 4.0), Color(0.62, 0.8, 0.78))  # pause
-	Construction.boite(racine, Vector3(3.0, 0.025, 2.0), Vector3(0, 0.03, h + 6.6), Palette.MUR_BAS)          # tapis d'accueil
 
 
 static func _murs(racine: Node3D) -> void:

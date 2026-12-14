@@ -3,6 +3,7 @@ extends RefCounted
 ## Salle de pause : la cigarette qui fume dans son cendrier (table basse) et la tasse de café
 ## fumante (sur le bar, près de la machine). Renvoie pour chacun {"racine", "zone"}.
 
+## Positions pour un recul nul : on ajoute PlanNantes.HZ (l'accueil recule à partir de la 2e ville).
 const POSITION_CENDRIER := Vector3(7.2, 0.0, 5.8)
 const POSITION_TASSE := Vector3(11.15, 0.0, 5.3)
 
@@ -13,7 +14,7 @@ static func construire(parent: Node3D) -> Dictionary:
 
 static func _cendrier(parent: Node3D) -> Dictionary:
 	var racine := Node3D.new()
-	racine.position = POSITION_CENDRIER + Vector3(0, Modeles.taille_meuble("tableCoffee").y, 0)
+	racine.position = POSITION_CENDRIER + Vector3(0, Modeles.taille_meuble("tableCoffee").y, PlanNantes.HZ)
 	parent.add_child(racine)
 	var visuel := Node3D.new()
 	racine.add_child(visuel)
@@ -34,7 +35,7 @@ static func _cendrier(parent: Node3D) -> Dictionary:
 
 static func _tasse(parent: Node3D) -> Dictionary:
 	var racine := Node3D.new()
-	racine.position = POSITION_TASSE + Vector3(0, Modeles.taille_meuble("kitchenBar").y, 0)
+	racine.position = POSITION_TASSE + Vector3(0, Modeles.taille_meuble("kitchenBar").y, PlanNantes.HZ)
 	parent.add_child(racine)
 	var visuel := Node3D.new()
 	racine.add_child(visuel)

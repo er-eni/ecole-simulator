@@ -130,6 +130,11 @@ func _ready() -> void:
 	tablette.ouvrir()
 	await _attendre(0.5)
 	_verifier(Tablette.ouverte, "tablette ouverte")
+	_verifier(tablette._accueil.visible and tablette._tuiles.size() == Tablette.PAGES.size(), "accueil à tuiles")
+	tablette._tuiles[0].pressed.emit()
+	_verifier(not tablette._accueil.visible and tablette._retour.visible, "une tuile ouvre sa page")
+	tablette._retour.pressed.emit()
+	_verifier(tablette._accueil.visible, "Retour revient à l'accueil")
 	tablette.fermer()
 
 	# --- Rechargement de la scène avec un état chargé (cartons, pannes, déchets, file) ---

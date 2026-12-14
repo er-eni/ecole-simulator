@@ -10,7 +10,7 @@ extends Node
 ##     [--confirmer=petite:palace] : fenêtre « Es-tu sûr ? »)
 ##   [--chargement] : l'écran de chargement plein écran
 ##   [--voisins=paris] : avec --monde, les neuf autres parcelles occupées par des écoles de cette ville
-##   [--tablette --onglet=3 --defiler --prestige=4] : tablette ouverte, page défilée en bas, renaissance possible
+##   [--tablette --onglet=3 --defiler --prestige=4] : tablette ouverte (accueil sans --onglet), page défilée en bas
 ##   [--visite=paris:12:7] : avec --monde, école voisine construite en entier (ville, places, élèves) ; la caméra
 ##     --vue-visite=x,y,z,tx,ty,tz est dans son repère (--a-pied met le joueur à la place de la caméra)
 ##   [--devant=0:6] : se place à 6 m devant la maison de la parcelle 0 (avec --monde et --maisons), face à elle
@@ -24,7 +24,8 @@ extends Node
 ##   [--explication=1] : explication du salon étudiant, à cette étape ; [--boosts] : cartes et boosts fictifs
 ##   [--lac] : lac débloqué ; [--vue-lac=x,y,z,tx,ty,tz] : caméra dans le repère du lac ; [--carnet] : carnet de pêche
 ##   [--prise=carpe_doree] : affichage d'une prise ; [--montures] : trottinette et chariot achetés ; [--objet=canne]
-##   [--tenus=pistolet,sniper,canne,trottinette] : des joueurs fictifs tiennent ces objets## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
+##   [--tenus=pistolet,sniper,canne,trottinette] : des joueurs fictifs tiennent ces objets
+## Pour la scène de jeu, une partie temporaire (non sauvegardée) est créée.
 
 
 func _ready() -> void:
@@ -67,6 +68,9 @@ func _ready() -> void:
 			EtatJeu.peche.enregistrer("gardon", 0.4)
 			EtatJeu.peche.enregistrer("carpe", 6.2)
 			EtatJeu.peche.enregistrer("carpe_doree", 12.0)
+		if args.has("theme"):   # --theme=retro : thème de décoration choisi
+			EtatJeu.perso.possedes.assign(DonneesDecor.ORDRE)
+			EtatJeu.perso.theme = str(args["theme"])
 		if args.has("montures"):
 			EtatJeu.mobilite.possedes.assign(Equilibrage.MOBILITES_ORDRE)
 		var m := EtatJeu.ecole()
@@ -334,7 +338,7 @@ func _ready() -> void:
 		for n: Node in scene.get_children():
 			if n is Tablette:
 				(n as Tablette).ouvrir()
-				(n as Tablette)._afficher_onglet(int(args.get("onglet", "0")))
+				(n as Tablette)._afficher_page(int(args.get("onglet", "-1")))
 				if args.has("defiler"):
 					await get_tree().create_timer(0.4).timeout
 					for d: Node in (n as Tablette).find_children("*", "ScrollContainer", true, false):
