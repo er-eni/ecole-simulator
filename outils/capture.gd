@@ -17,10 +17,10 @@ extends Node
 ##   [--vue=x,y,z,tx,ty,tz] : caméra libre en coordonnées du monde (centre de la carte en 0,0) ; [--fov=70] ; [--sanshud] : sans interface
 ##   [--aeronef=jet_moyen:x,y,z,cap,tangage,roulis] : pose cet aéronef de l'aéroport (monde, degrés) ; plusieurs séparés par « ; »
 ##   [--parachute=40] : le joueur tombe de 40 m (--position pour l'endroit) avec un parachute ouvert
-##   [--heure=22] : heure du jour (cycle jour/nuit)
+##   [--heure=22] : heure du jour (cycle jour/nuit) ; [--meteo=pluie] : ciel imposé (clair par défaut)
 ##   [--contrat=blocus,tueur,pizza,controleur,paparazzi,depanneur] : lance ces contrats du téléphone chez moi ; [--brigade=8] : appelle la brigade après 8 s ; [--temps=6] : temps accéléré ; [--telephone=accueil|messages|appels|conversation:Alice|cible::tueur] : ouvre le téléphone
 ##   [--vue-maison=0,12,4] : caméra devant la parcelle de maison 0, à 12 m et 4 m de haut
-##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer
+##   [--mesure] : affiche les images/s et les appels de rendu avant de capturer ; [--mesure-visite] : durée de construction d'une école visitée
 ##   [--lieu=salon_etudiant --vue-lieu=0,4,-12,0,3,10] : avec --monde, caméra dans le repère d'un lieu du quartier
 ##   [--explication=1] : explication du salon étudiant, à cette étape ; [--boosts] : cartes et boosts fictifs
 ##   [--lac] : lac débloqué ; [--vue-lac=x,y,z,tx,ty,tz] : caméra dans le repère du lac ; [--carnet] : carnet de pêche
@@ -36,6 +36,8 @@ func _ready() -> void:
 	var attente := int(args.get("attente", "90"))
 	if args.has("heure"):
 		Ambiance.heure_forcee = float(args["heure"])
+	# Météo fixée pour les captures (sinon elle suit l'heure UTC) : clair par défaut, ou --meteo=clair|nuageux|pluie|brouillard|orage.
+	MeteoCiel.forcee = Meteo.bloc_ciel(maxi(Meteo.CIELS.find(str(args.get("meteo", "clair"))), 0), 0)
 	# La position du curseur ne doit pas faire tourner la vue pendant la capture (non enregistré).
 	Parametres.souris_distance = false
 
@@ -274,9 +276,21 @@ func _ready() -> void:
 		var voisine := int(args["monde"]) + 1
 		var visites: VisitesEcoles = monde_partage._visites
 		visites.set_process(false)
-		visites.construire(voisine, {"p": voisine, "nom": "Chloe", "ecole": vv[0], "theme": "classique", "etat": {
+		var ecole_voisine := visites.construire(voisine, {"p": voisine, "nom": "Chloe", "ecole": vv[0], "theme": "classique", "etat": {
 			"postes_installes": postes, "salles_debloquees": ouvertes, "eleves": eleves, "profs": 2, "agent_niveau": 1,
 			"confort": Equilibrage.CONFORT.keys(), "employes": {"secretaire": {"niveau": 1}}, "sessions": [20.0]}})
+		if args.has("mesure-visite"):   # --mesure-visite : durée de la construction image par image (sans --attente longue)
+			var t0 := Time.get_ticks_usec()
+			var images := 0
+			var pire := 0.0
+			while not ecole_voisine.pret and images < 600:
+				var avant := Time.get_ticks_usec()
+				await get_tree().process_frame
+				pire = maxf(pire, float(Time.get_ticks_usec() - avant) / 1000.0)
+				images += 1
+			print("VISITE : prête en %d images, étape la plus longue %.0f ms (image la plus longue, rendu compris : %.0f ms)" % [images, ecole_voisine.pire_etape_ms, pire])
+		else:
+			ecole_voisine.tout_construire()
 		if args.has("vue-visite"):
 			var w := str(args["vue-visite"]).split_floats(",")
 			var racine_voisine := monde_partage.noeud_parcelle(voisine)
@@ -580,6 +594,10 @@ func _ready() -> void:
 			await get_tree().process_frame
 		print("MESURE : %.0f images/s, %.0f appels de rendu, %.0f noeuds" % [200.0 / ((Time.get_ticks_usec() - debut) / 1e6),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+		print("MESURE+ : %.0f objets en vue, %.0f milliers de sommets, %.1f ms de jeu, %.1f ms de physique, %.0f corps actifs, %.1f Mo de textures" % [
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0,
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS), Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0])
 	if args.has("compte"):
 		_compter(get_tree().current_scene, "", 0, int(args["compte"]))
 	var image := get_viewport().get_texture().get_image()

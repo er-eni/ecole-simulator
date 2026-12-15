@@ -125,7 +125,7 @@ func _regler_detail() -> void:
 	if camera != null:
 		_en_vue = camera.is_position_in_frustum(global_position + Vector3(0.0, HAUTEUR * 0.5, 0.0)) \
 			or camera.global_position.distance_to(global_position) < 2.5
-		var d := camera.global_position.distance_to(global_position)
+		var d := camera.global_position.distance_to(global_position) / Qualite.facteur_lod
 		if d > Equilibrage.PNJ_LOD_MASQUE_M:
 			niveau = 3
 		elif d > Equilibrage.PNJ_LOD_ANIMATION_M:

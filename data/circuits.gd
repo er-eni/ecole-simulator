@@ -4,6 +4,8 @@ extends RefCounted
 ## doivent rester ceux de serveur/src/circuits.js (un test le vérifie).
 
 const IDS: Array[String] = ["piste", "grand"]
+## Les classements qui ne sont pas des circuits de voiture : la course aérienne de l'aéroport (voir CourseAerienne).
+const CLASSEMENTS_AERIENS: Array[String] = ["ciel"]
 
 const CIRCUITS: Dictionary = {
 	# La piste d'essai. Points de passage (x, z) dans le sens de la course ; garder |x| < 55 en solo :
@@ -30,6 +32,11 @@ const CIRCUITS: Dictionary = {
 
 static func existe(id: String) -> bool:
 	return CIRCUITS.has(id)
+
+
+## Un classement de meilleurs temps existe pour cet identifiant (circuit de voiture, ou course aérienne).
+static func classement_existe(id: String) -> bool:
+	return CIRCUITS.has(id) or CLASSEMENTS_AERIENS.has(id)
 
 
 ## Les circuits proposés : en solo, seulement la piste d'essai.

@@ -221,6 +221,8 @@ static func chateau(h: Node3D, w: float, d: float, z0: float, haut: float, mur: 
 		_boule(h, Vector3(s * 2.0, 2.3, 0.9), 0.33, PIERRE)
 		ModelesMaisons._arbre(h, s * 12.4, 2.8, 0.8)
 		ModelesMaisons._arbre(h, s * 11.0, z0 + d + 4.0, 1.3)
+	# Aire d'atterrissage dans le jardin du fond, pour l'hélicoptère (gratuite, comme celle du palace sur son toit).
+	_heliport(h, Vector3(0, SOL + 0.02, z0 + d + 4.0))
 
 
 # ----- Le palace -----
@@ -402,6 +404,12 @@ static func _terrasse(h: Node3D, w: float, d: float, milieu_z: float, sommet: fl
 
 ## Aire d'atterrissage : disque sombre, anneau blanc, « H », feux de bord et manche à air.
 static func _heliport(h: Node3D, c: Vector3) -> void:
+	# Une cible pour les parachutistes : atterrir sur le H rapporte une prime (voir PrecisionParachute).
+	var cible := Node3D.new()
+	cible.name = "CibleHeliport"
+	cible.position = c
+	h.add_child(cible)
+	cible.add_to_group("cible_largage")
 	Construction.cylindre(h, HELIPORT_R, 0.03, c + Vector3(0, 0.03, 0), Color(0.16, 0.17, 0.2))
 	Construction.cylindre(h, HELIPORT_R - 0.35, 0.034, c + Vector3(0, 0.032, 0), BLANC)
 	Construction.cylindre(h, HELIPORT_R - 0.6, 0.038, c + Vector3(0, 0.034, 0), Color(0.16, 0.17, 0.2))

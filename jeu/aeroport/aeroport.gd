@@ -13,6 +13,8 @@ const TOIT := Color(0.18, 0.3, 0.5)
 
 var quartier: Quartier
 var expositions: Dictionary = {}   # id -> {noeud, zone, etiquette}
+var fret: FretAerien
+var course: CourseCiel
 
 
 ## Pose l'aéroport dans le quartier (en ligne seulement).
@@ -35,6 +37,10 @@ func _ready() -> void:
 	# Le décor ne bouge pas : des centaines de pièces deviennent quelques dizaines de maillages.
 	FusionDecor.fusionner(self)
 	_stands()
+	var xm := (DonneesAeroport.TERMINAL_X1 + DonneesAeroport.TERMINAL_X2) * 0.5
+	fret = FretAerien.construire(self, Vector3(xm - 5.0, 0.0, -6.0))
+	course = CourseCiel.construire(self)
+	CibleLargage.construire(self, Vector3(DonneesAeroport.PISTE_X + 70.0, 0.0, -90.0))
 
 
 # ----- Sol -----

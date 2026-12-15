@@ -52,8 +52,8 @@ func verifier() -> void:
 	var ici := monde.joueur.global_position
 	if parcelle_chargee() >= 0 and ici.distance_to(monde.noeud_parcelle(_parcelle).global_position) > LIBERATION_M:
 		liberer()
-	# En voiture, on ne construit rien (construire une école fait un à-coup).
-	if Voiture.en_cours() != null:
+	# En voiture ou en avion, on ne construit rien : on ne ferait que passer, et un à-coup gâcherait le vol.
+	if Voiture.en_cours() != null or Aeronef.actif != null or monde.joueur.velocity.length() > Equilibrage.VISITE_VITESSE_MAX:
 		return
 	var proche := monde.parcelle_occupee_proche(ici, DEMANDE_M)
 	if proche < 0:
@@ -73,7 +73,8 @@ func construire(parcelle: int, visite: Dictionary) -> EcoleVisitee:
 	_parcelle = parcelle
 	_ecole = EcoleVisitee.new()
 	_ecole.preparer(visite)
-	ParcelleDistante.montrer_silhouette(racine, false)
+	# La façade fermée reste affichée jusqu'à ce que l'école soit entièrement construite (voir EcoleVisitee).
+	_ecole.prete.connect(func() -> void: ParcelleDistante.montrer_silhouette(racine, false))
 	racine.add_child(_ecole)
 	var definition := DonneesEcoles.definition(_ecole.modele.id)
 	var facade := PlanNantes.recul((definition["salles"] as Array).size()) + PlanNantes.PROFONDEUR_ACCUEIL

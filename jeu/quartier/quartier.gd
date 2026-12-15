@@ -92,6 +92,8 @@ func _ready() -> void:
 	# Les monuments restent là où se trouve Kévin.
 	if DonneesQuartier.present("kevin", ville):
 		actualiser_monuments(false)
+	# Les petits décors lointains ne sont plus dessinés (un appel de rendu chacun).
+	DistanceDecor.limiter(self)
 
 
 func _trottoir() -> void:
@@ -103,6 +105,7 @@ func _trottoir() -> void:
 ## Un lieu : un nœud posé à sa place et tourné de son lacet ; tout ce qu'on y met est en coordonnées du lieu.
 func _poser_lieu(id: String, pos: Vector3, lacet: float) -> Node3D:
 	var n := Node3D.new()
+	n.name = id
 	n.position = pos
 	n.rotation.y = lacet
 	add_child(n)

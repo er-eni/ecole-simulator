@@ -5,6 +5,8 @@
 export const CIRCUITS = {
   piste: { tempsMinTourMs: 3_000 },
   grand: { tempsMinTourMs: 6_000 },
+  // La course aérienne (portes autour de l'aéroport) : pas un tracé de voiture, seulement un classement des meilleurs temps.
+  ciel: { tempsMinTourMs: 9_000, aerien: true },
 };
 export const RECORDS_AFFICHES = 4;
 export const TEMPS_MAX_S = 600;

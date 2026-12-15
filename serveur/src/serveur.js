@@ -106,6 +106,7 @@ export function demarrerServeur({ config, service, journal = console }) {
   // Une salle de course par circuit : { salle, positions (id du pilote -> [nom, x, z, cap, voiture]), sale }.
   const salles = new Map();
   for (const [id, def] of Object.entries(CIRCUITS)) {
+    if (def.aerien) continue; // la course aérienne n'a qu'un classement, pas de salle de départ commun
     salles.set(id, { id, salle: new Salle(undefined, { tempsMinTourMs: def.tempsMinTourMs, ...config.course }), positions: new Map(), sale: false });
   }
   const circuitDe = new Map(); // id du compte -> circuit de la salle où il est inscrit
@@ -533,7 +534,7 @@ export function demarrerServeur({ config, service, journal = console }) {
       case "course_rejoindre": {
         if (!ws.compte) throw new ErreurJeu("non_connecte");
         const circuit = message.circuit === undefined ? "piste" : message.circuit;
-        if (!circuitValide(circuit)) throw new ErreurJeu("format");
+        if (!circuitValide(circuit) || CIRCUITS[circuit].aerien) throw new ErreurJeu("format");
         if (circuitDe.has(ws.compte.id) && circuitDe.get(ws.compte.id) !== circuit) quitterCourse(ws.compte);
         const s = salles.get(circuit);
         if (s.salle.rejoindre(ws.compte)) {

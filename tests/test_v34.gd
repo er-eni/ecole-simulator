@@ -1,248 +1,350 @@
 extends "res://tests/cas_de_test.gd"
-## v0.34 : hélicoptère de voltige, véhicules des autres solides, chocs qui explosent, soute d'un autre joueur.
-
-const ACTIONS := ["avancer", "reculer", "gauche", "droite", "vol_monter", "vol_descendre", "palonnier_gauche", "palonnier_droit"]
-const PAS := 1.0 / 60.0
+## v0.34 : qualité automatique, construction par étapes des écoles visitées, collisions des aéronefs, précision au parachute,
+## fret, météo, course aérienne.
 
 
 func avant_chaque() -> void:
 	EtatJeu.demarrer_partie_temporaire()
 	MondeJeu.regler_solo()
-	Compte.vehicules = {}
-	Compte.protege_fin_s = 0.0
 
 
-func apres_chaque() -> void:
-	for action: String in ACTIONS:
-		Input.action_release(action)
-	Compte.vehicules = {}
+func _hote() -> Node3D:
+	var n := Node3D.new()
+	(Engine.get_main_loop() as SceneTree).root.get_child(-1).add_child(n)
+	return n
 
 
-func _racine() -> Node3D:
-	var racine := Node3D.new()
-	(Engine.get_main_loop() as SceneTree).current_scene.add_child(racine)
-	return racine
+# ----- Qualité automatique -----
+
+func _images(q: QualiteAuto, ips: float, secondes: float) -> void:
+	for i in int(secondes * ips):
+		q.echantillon(1.0 / ips)
 
 
-## La carte partagée avec mon joueur et ma flotte, comme en ligne.
-func _carte(racine: Node3D) -> Dictionary:
-	var joueur: Joueur = (load("res://jeu/joueur/joueur.tscn") as PackedScene).instantiate()
-	racine.add_child(joueur)
-	joueur.global_position = Vector3(300, 0, 300)
-	var flotte := Flotte.new()
-	flotte.joueur = joueur
-	racine.add_child(flotte)
-	var ecole := Node3D.new()
-	racine.add_child(ecole)
-	var monde := MondePartage.new()
-	monde.joueur = joueur
-	monde.ecole = ecole
-	racine.add_child(monde)
-	return {"joueur": joueur, "flotte": flotte, "monde": monde}
+## Temps (s) à 70 images/s avant que le niveau remonte.
+func _jusqu_a_la_remontee(q: QualiteAuto) -> float:
+	var niveau := q.niveau
+	var t := 0.0
+	while q.niveau == niveau and t < 400.0:
+		q.echantillon(1.0 / 70.0)
+		t += 1.0 / 70.0
+	return t
 
 
-## Un véhicule laissé par Camille à cet endroit (dans la scène).
-func _garer_chez_camille(monde: MondePartage, v: String, point: Vector3) -> Node3D:
-	Compte.vehicules = {"Camille": [{"v": v, "pos": MondeJeu.vers_monde(point), "cap": MondeJeu.cap_vers_monde(0.0)}]}
-	monde._sur_vehicules()
-	return monde._garees["Camille"]["vehicules"][0]["noeud"]
+func test_qualite_baisse_quand_ca_rame_et_remonte_lentement() -> void:
+	var q := QualiteAuto.new()
+	_images(q, 20.0, Equilibrage.QUALITE_ECHANTILLON_S + 0.2)
+	verifier_egal(q.niveau, 1, "20 images/s : un niveau de moins")
+	var attente := _jusqu_a_la_remontee(q)
+	verifier(attente >= Equilibrage.QUALITE_ATTENTE_REMONTEE_S and attente < Equilibrage.QUALITE_ATTENTE_REMONTEE_S + 4.0,
+		"remontée après l'attente (%.1f s)" % attente)
+	verifier_egal(q.niveau, 0)
+	_images(q, 20.0, Equilibrage.QUALITE_ECHANTILLON_S + 0.2)
+	verifier_egal(q.niveau, 1, "le niveau d'avant ne tenait pas")
+	attente = _jusqu_a_la_remontee(q)
+	verifier(attente >= Equilibrage.QUALITE_ATTENTE_REMONTEE_S * 2.0, "l'attente avant de réessayer a doublé (%.1f s)" % attente)
+	verifier_egal(q.niveau, 0, "mais il finit par remonter")
 
 
-func _image(c: Dictionary) -> void:
-	((c["monde"] as MondePartage)._collisions)._physics_process(PAS)
+func test_qualite_ne_depasse_pas_le_dernier_niveau_et_ignore_les_a_coups() -> void:
+	var q := QualiteAuto.new()
+	_images(q, 10.0, 60.0)
+	verifier_egal(q.niveau, QualiteAuto.NIVEAU_MAX, "au plus le dernier niveau")
+	var r := QualiteAuto.new()
+	r.echantillon(2.0)   # un chargement : une seule image très longue
+	_images(r, 60.0, Equilibrage.QUALITE_ECHANTILLON_S * 2.0)
+	verifier_egal(r.niveau, 0, "un à-coup isolé ne fait pas baisser la qualité")
 
 
-func test_boites_qui_se_touchent() -> void:
-	var ici := Transform3D.IDENTITY
-	var a := ChocsVehicules.boites("tacot", ici)
-	verifier(ChocsVehicules.touche(a, ChocsVehicules.boites("tacot", ici.translated(Vector3(1.5, 0, 0)))), "côte à côte, ça se touche")
-	verifier(not ChocsVehicules.touche(a, ChocsVehicules.boites("tacot", ici.translated(Vector3(2.5, 0, 0)))), "à 2,5 m, non")
-	var travers := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(2.5, 0, 0))
-	verifier(ChocsVehicules.touche(a, ChocsVehicules.boites("tacot", travers)), "de travers, il est plus long")
-	var avion := ChocsVehicules.boites("air_avion", ici)
-	verifier(ChocsVehicules.touche(avion, ChocsVehicules.boites("air_avion", ici.translated(Vector3(9.5, 0, 0)))), "bout d'aile contre bout d'aile")
-	verifier(not ChocsVehicules.touche(avion, ChocsVehicules.boites("air_avion", ici.translated(Vector3(12.0, 0, 0)))))
-	verifier(not ChocsVehicules.touche(avion, ChocsVehicules.boites("air_avion", ici.translated(Vector3(0, 6.0, 0)))), "l'un au-dessus de l'autre")
-	verifier(ChocsVehicules.explose(Vector3(20, 0, 0), Vector3.ZERO))
-	verifier(not ChocsVehicules.explose(Vector3(20, 0, 0), Vector3(18, 0, 0)), "en formation, pas de choc violent")
+func test_qualite_a_un_effet_pour_chaque_niveau() -> void:
+	for tableau: Array in [Equilibrage.QUALITE_ECHELLE_3D, Equilibrage.QUALITE_PORTEE_OMBRES, Equilibrage.QUALITE_FACTEUR_LOD]:
+		verifier_egal(tableau.size(), QualiteAuto.NIVEAU_MAX + 1, "une valeur par niveau")
+		verifier_egal(float(tableau[0]), 1.0, "le niveau 0 est la pleine qualité")
+		for i in range(1, tableau.size()):
+			verifier(float(tableau[i]) <= float(tableau[i - 1]), "de moins en moins de détail")
 
 
-func test_le_vehicule_d_un_autre_est_solide() -> void:
-	var racine := _racine()
-	var c := _carte(racine)
-	_garer_chez_camille(c["monde"], "tacot", Vector3(100, 0, 100))
-	var corps: StaticBody3D = c["monde"]._garees["Camille"]["vehicules"][0]["corps"][0]
-	_image(c)
-	verifier_egal(corps.collision_layer, Construction.COUCHE_MONDE, "on bute dessus")
-	corps.collision_layer = 0
-	(c["joueur"] as Joueur).global_position = Vector3(100, 0, 100)
-	_image(c)
-	verifier_egal(corps.collision_layer, 0, "apparu sur moi : il ne m'enferme pas")
-	(c["joueur"] as Joueur).global_position = Vector3(110, 0, 100)
-	_image(c)
-	verifier_egal(corps.collision_layer, Construction.COUCHE_MONDE)
+# ----- Distance des petits décors, fusion par morceaux -----
+
+func test_distance_decor_ne_limite_que_les_petites_pieces() -> void:
+	var racine := _hote()
+	var petit := MeshInstance3D.new()
+	petit.mesh = BoxMesh.new()
+	racine.add_child(petit)
+	var grand := MeshInstance3D.new()
+	var boite := BoxMesh.new()
+	boite.size = Vector3(10, 10, 10)
+	grand.mesh = boite
+	racine.add_child(grand)
+	var agrandi := MeshInstance3D.new()
+	agrandi.mesh = BoxMesh.new()
+	agrandi.scale = Vector3.ONE * 6.0
+	racine.add_child(agrandi)
+	var n := DistanceDecor.limiter(racine, 150.0, 3.5)
+	verifier_egal(n, 1, "une seule pièce est assez petite")
+	verifier_egal(petit.visibility_range_end, 150.0, "la petite pièce a une portée")
+	verifier_egal(grand.visibility_range_end, 0.0, "la grande est toujours dessinée")
+	verifier_egal(agrandi.visibility_range_end, 0.0, "l'échelle compte")
 	racine.free()
 
 
-func test_choc_violent_les_deux_explosent() -> void:
-	var racine := _racine()
-	var c := _carte(racine)
-	var flotte: Flotte = c["flotte"]
-	EtatJeu.aviation.possedes.append("helico")
-	_garer_chez_camille(c["monde"], "air_avion", Vector3(100, 0, 100))
-	var helico := flotte.sortir_aeronef("helico", Vector3(120, 0, 100), 0.0)
-	helico.monter()
-	_image(c)
-	for i in 120:   # 30 m/s droit sur l'avion
-		if not helico.pilote:
-			break
-		helico.global_position.x -= 0.5
-		_image(c)
-	verifier(not flotte.aeronefs.has("helico"), "mon appareil est détruit")
-	verifier(Aeronef.actif == null)
-	verifier((c["monde"] as MondePartage).est_assomme(), "et me voilà sonné")
+func test_fusion_par_morceaux_donne_le_meme_decor() -> void:
+	var a := _hote()
+	var b := _hote()
+	for racine: Node3D in [a, b]:
+		for i in 12:
+			Construction.boite(racine, Vector3(1, 1, 1), Vector3(i * 2.0, 0, 0), Color(0.8, 0.2, 0.2) if i % 3 == 0 else Color(0.2, 0.2, 0.8))
+	FusionDecor.fusionner(a)
+	var chantier := FusionDecor.Chantier.new(b)
+	var pas := 0
+	while not chantier.avancer(5):
+		pas += 1
+		verifier_egal(b.get_child_count(), 12, "rien ne change tant que ce n'est pas fini")
+	verifier(pas >= 1, "il a fallu plusieurs pas (%d)" % pas)
+	verifier_egal(b.get_child_count(), a.get_child_count(), "autant de blocs fusionnés")
+	verifier_egal(a.get_child_count(), 2, "un bloc par couleur")
+	a.free()
+	b.free()
+
+
+# ----- École visitée construite par étapes -----
+
+func test_ecole_visitee_se_construit_en_plusieurs_images_sans_toucher_mon_plan() -> void:
+	MondeJeu.regler_en_ligne(0)
+	PlanNantes.configurer(DonneesEcoles.definition("nantes")["salles"], bool(DonneesEcoles.definition("nantes")["bureau"]))
+	var salles_chez_moi := PlanNantes.SALLES.size()
+	var hote := _hote()
+	var e := EcoleVisitee.new()
+	e.preparer({"ecole": "lyon", "theme": "classique", "etat": {"postes_installes": [true, true, true], "profs": 1,
+		"salles_debloquees": [true], "eleves": [{"id": 1, "poste": 0, "xp": 10.0}, {"id": 2, "poste": 1, "xp": 1.0}, {"id": 3, "poste": 2, "xp": 5.0}]}})
+	hote.add_child(e)
+	var prete := [false]
+	e.prete.connect(func() -> void: prete[0] = true)
+	verifier(not e.pret and not e.visible, "pas montrée avant la fin")
+	var images := 0
+	while not e.pret and images < 5000:
+		e._process(0.016)
+		images += 1
+		verifier_egal(PlanNantes.SALLES.size(), salles_chez_moi, "mon plan est rétabli entre deux images")
+	verifier(e.pret and e.visible and prete[0], "construite, visible, signal émis")
+	verifier(images > 3, "construite sur plusieurs images (%d)" % images)
+	verifier(e.pire_etape_ms < 1500.0, "aucune étape ne dépasse une seconde (%.0f ms)" % e.pire_etape_ms)
+	var actives := 0
+	for z: Node in e.find_children("*", "Area3D", true, false):
+		if z is Interactif and (z as Interactif).actif:
+			actives += 1
+	verifier_egal(actives, 0, "rien à actionner chez les autres")
+	hote.free()
+	MondeJeu.regler_solo()
+
+
+# ----- Collisions -----
+
+func test_choc_sol_arret_ou_ecrasement() -> void:
+	verifier_egal(Aviation.choc(Vector3.UP, 30.0), "", "un sol n'est pas un obstacle")
+	verifier_egal(Aviation.choc(Vector3(0, 0.5, 0.86), 20.0), "ecrasement", "un mur, vite")
+	verifier_egal(Aviation.choc(Vector3(0, 0, 1), 4.0), "arret", "un mur, doucement")
+	verifier_egal(Aviation.choc(Vector3(0, 0, 1), -3.0), "", "on s'en éloigne")
+	verifier_egal(Aviation.choc(Vector3(0, 0, 1), Equilibrage.VOL_COLLISION_VITESSE + 0.1), "ecrasement", "juste au-dessus du seuil")
+
+
+func test_aeronef_a_des_points_de_choc_et_ignore_ses_propres_corps() -> void:
+	var racine := _hote()
+	for id: String in ["avion", "avion_gros", "helico"]:
+		var a := Aeronef.creer(racine, id, null)
+		verifier_egal(a._points_choc.size(), 4, "nez, queue et deux bouts d'ailes (%s)" % id)
+		verifier(not a._corps_propres.is_empty(), "ses corps sont ignorés (%s)" % id)
 	racine.free()
 
 
-func test_contact_doux_on_bute_sans_casse() -> void:
-	var racine := _racine()
-	var c := _carte(racine)
-	var flotte: Flotte = c["flotte"]
-	var lui := _garer_chez_camille(c["monde"], "air_avion", Vector3(100, 0, 100))
-	var helico := flotte.sortir_aeronef("helico", Vector3(112, 0, 100), 0.0)
-	helico.monter()
-	_image(c)
-	for i in 600:   # 3 m/s : on roule contre lui
-		helico.global_position.x -= 0.05
-		_image(c)
-	verifier(flotte.aeronefs.has("helico") and helico.pilote, "rien de cassé")
-	verifier(helico.global_position.x - lui.global_position.x > 4.0, "on n'est pas passé à travers (%.1f m)" % (helico.global_position.x - lui.global_position.x))
-	helico.descendre()
+# ----- Précision au parachute -----
+
+func test_precision_anneaux_et_prime() -> void:
+	verifier_egal(PrecisionParachute.anneau(0.0), 0)
+	verifier_egal(PrecisionParachute.anneau(2.5), 0)
+	verifier_egal(PrecisionParachute.anneau(2.6), 1)
+	verifier_egal(PrecisionParachute.anneau(39.0), 3)
+	verifier_egal(PrecisionParachute.anneau(41.0), -1)
+	verifier_egal(PrecisionParachute.prime(1.0), Equilibrage.PRECISION_PRIME_MAX)
+	verifier(PrecisionParachute.prime(10.0) < PrecisionParachute.prime(5.0) + 1.0 and PrecisionParachute.prime(10.0) > 0.0, "de moins en moins")
+	verifier_egal(PrecisionParachute.prime(100.0), 0.0, "hors cible : rien")
+
+
+func test_precision_la_cible_doit_etre_a_la_meme_hauteur() -> void:
+	var centres: Array[Vector3] = [Vector3(0, 0, 0), Vector3(100, 10, 0)]
+	verifier_proche(PrecisionParachute.distance_a_la_cible(Vector3(3, 0.5, 4), centres), 5.0, 0.01)
+	verifier_proche(PrecisionParachute.distance_a_la_cible(Vector3(100, 10.2, 3), centres), 3.0, 0.01, "sur le toit : la cible du toit")
+	verifier_proche(PrecisionParachute.distance_a_la_cible(Vector3(100, 0, 3), centres), Vector2(100, 3).length(), 0.01, "au sol sous le toit : pas la cible du toit")
+	verifier_egal(PrecisionParachute.distance_a_la_cible(Vector3.ZERO, [] as Array[Vector3]), -1.0, "sans cible")
+
+
+func test_cible_largage_et_heliport_du_palace() -> void:
+	var racine := _hote()
+	CibleLargage.construire(racine, Vector3(10, 0, 20))
+	ModelesMaisons.construire(racine, "palace", true)
+	var dans := 0
+	for n: Node in racine.get_tree().get_nodes_in_group("cible_largage"):
+		if racine.is_ancestor_of(n):
+			dans += 1
+	verifier_egal(dans, 2, "la cible au sol et l'héliport du palace sont des cibles")
 	racine.free()
 
 
-func test_message_d_explosion_detruit_mon_vehicule_gare() -> void:
-	var racine := _racine()
-	var c := _carte(racine)
-	var flotte: Flotte = c["flotte"]
-	flotte.sortir_aeronef("helico", Vector3(120, 0, 100), 0.0)
-	flotte.sortir_voiture("tacot", Vector3(90, 0, 90), 0.0)
-	Compte.explosion_recue.emit({"x": 0.0, "y": 0.0, "z": 0.0, "de": "Camille", "a": "Dominique", "v": "air_helico"})
-	verifier(flotte.aeronefs.has("helico"), "l'explosion des autres ne touche pas les miens")
-	Compte.explosion_recue.emit({"x": 0.0, "y": 0.0, "z": 0.0, "de": "Camille", "a": Compte.nom, "v": "air_helico"})
-	Compte.explosion_recue.emit({"x": 0.0, "y": 0.0, "z": 0.0, "de": "Camille", "a": Compte.nom, "v": "tacot"})
-	verifier(not flotte.aeronefs.has("helico"))
-	verifier(not flotte.voitures.has("tacot"))
-	racine.free()
+# ----- Fret -----
+
+func test_fret_prime_et_balises() -> void:
+	verifier_egal(Fret.prime("avion_gros", 500.0), 500.0 * 8.0 * 90.0)
+	verifier_egal(Fret.prime("chasseur", 500.0), 0.0, "pas de soute")
+	verifier(Fret.prime("gros_porteur", 500.0) > Fret.prime("avion_gros", 500.0) * 10.0, "le gros porteur paie bien plus")
+	for id: String in Equilibrage.AERONEFS:
+		verifier(Equilibrage.FRET_CAISSES.has(id) and Equilibrage.FRET_TARIF_M.has(id), "fret défini pour " + id)
+	for precedente in range(-1, Fret.BALISES.size()):
+		var vues: Dictionary = {}
+		for k in 40:
+			var i := Fret.tirer(precedente, float(k) / 40.0)
+			verifier(i >= 0 and i < Fret.BALISES.size() and i != precedente, "balise valide et différente")
+			vues[i] = true
+		verifier(vues.size() >= Fret.BALISES.size() - (1 if precedente >= 0 else 0), "toutes les autres balises sortent")
 
 
-func test_on_monte_dans_la_soute_d_un_autre_et_il_nous_emporte() -> void:
-	var racine := _racine()
-	var c := _carte(racine)
-	var monde: MondePartage = c["monde"]
-	var joueur: Joueur = c["joueur"]
-	var cargo := _garer_chez_camille(monde, "air_avion_gros", Vector3(100, 0, 100))
-	joueur.global_position = cargo.global_transform * Vector3(0, Soute.PLANCHER_Y + 0.02, 1.0)
-	monde._collisions._emporter()
-	verifier_egal(monde._collisions.porteur, "Camille")
-	cargo.global_position += Vector3(2, 3, -4)
-	monde._collisions._emporter()
-	var rel := cargo.global_transform.affine_inverse() * joueur.global_position
-	verifier_proche(rel.z, 1.0, 0.01, "il m'emporte")
-	verifier(Soute.dedans(rel))
-	var place := monde._collisions.place_a_bord()
-	verifier_egal(place[0], "Camille")
-	verifier_proche(float(place[3]), 1.0, 0.01)
-	joueur.global_position += Vector3(20, 0, 0)
-	monde._collisions._emporter()
-	verifier_egal(monde._collisions.porteur, "", "sorti de la soute")
-	verifier(monde._collisions.place_a_bord().is_empty())
-	racine.free()
+func test_fret_livraison_il_faut_etre_pose_dans_le_cercle() -> void:
+	var b := Fret.BALISES[1]
+	verifier(Fret.livre(b + Vector2(3, 3), 1, true, 2.0), "posé dans le cercle")
+	verifier(not Fret.livre(b + Vector2(3, 3), 1, true, 9.0), "trop vite")
+	verifier(not Fret.livre(b + Vector2(3, 3), 1, false, 0.0), "pas au sol")
+	verifier(not Fret.livre(b + Vector2(40, 0), 1, true, 0.0), "hors du cercle")
+	verifier(not Fret.livre(b, -1, true, 0.0), "pas de livraison en cours")
 
 
-func test_messages_des_chocs_et_de_la_soute() -> void:
-	var m := Protocole.message_position(1, 2, 3, 0, "", "", ["Camille", 0.5, 1.5, 2.0])
-	verifier_egal(m["a"], ["Camille", 0.5, 1.5, 2.0])
-	verifier(not Protocole.message_position(1, 2, 3, 0, "").has("a"))
-	var j := Protocole.lire_joueurs({"j": [["A", 0, 1, 2, 3, 0, "", 0, "", ["B", 1, 2, 3]], ["C", 1, 1, 2, 3, 0, "", 0, "", "n'importe quoi"]]})
-	verifier_egal(j[0]["a"], ["B", 1.0, 2.0, 3.0])
-	verifier_egal(j[1]["a"], [])
-	verifier_egal(Protocole.message_choc("Camille", "tacot", Vector3(1, 2, 3))["t"], "choc")
-	verifier(Protocole.lire_explosion({"x": 1, "y": 2, "z": "3", "de": "a", "a": "b", "v": "c"}).is_empty())
-	verifier_egal(Protocole.lire_explosion({"x": 1, "y": 2, "z": 3, "de": "a", "a": "b", "v": "c"})["v"], "c")
+func test_balises_loin_des_ecoles_et_de_l_aeroport() -> void:
+	for b in Fret.BALISES:
+		verifier(b.length() > DonneesReseau.RAYON_PARCELLES + 60.0, "loin des écoles")
+		verifier(b.length() < DonneesReseau.RAYON_MONDE - 60.0, "dans la carte")
+		var aeroport := Vector2(DonneesAeroport.ORIGINE.x, DonneesAeroport.ORIGINE.y)
+		verifier(b.distance_to(aeroport) > 300.0, "loin de l'aéroport")
 
 
-# ----- L'hélicoptère de voltige -----
+# ----- Météo -----
 
-func _voltige(racine: Node3D, hauteur: float = 200.0) -> Aeronef:
-	var a := Aeronef.creer(racine, "helico_voltige", null)
-	a.poser(Vector3.ZERO, 0.0)
-	a.pilote = true
-	a.position.y = hauteur
-	a.au_sol = hauteur <= 0.0
-	return a
+func test_meteo_est_la_meme_pour_tous() -> void:
+	for t in [0.0, 1234.5, 1.7e9, 1.7e9 + 599.0]:
+		verifier_egal(Meteo.a(t), Meteo.a(t), "déterministe")
+	verifier_egal(Meteo.bloc(42), Meteo.bloc(42))
 
 
-func _voler(a: Aeronef, secondes: float) -> void:
-	for i in int(secondes * 60.0):
-		a._vol_helico(PAS)
+func test_meteo_repartition_et_continuite() -> void:
+	var vus: Dictionary = {}
+	var clairs := 0
+	var vent_max := 0.0
+	for n in range(2000, 5000):
+		var b := Meteo.bloc(n)
+		vus[b["ciel"]] = true
+		if int(b["ciel"]) == 0:
+			clairs += 1
+		vent_max = maxf(vent_max, (b["vent"] as Vector2).length())
+	verifier_egal(vus.size(), Meteo.CIELS.size(), "tous les temps arrivent")
+	verifier(clairs > 900 and clairs < 1700, "le beau temps domine (%d / 3000)" % clairs)
+	verifier(vent_max < 20.0, "vent raisonnable (%.1f m/s)" % vent_max)
+	var duree := Equilibrage.METEO_BLOC_S
+	for n in range(1000, 1300):
+		var avant := Meteo.a(n * duree - 1.0)
+		var apres := Meteo.a(n * duree + 1.0)
+		verifier(absf(float(avant["pluie"]) - float(apres["pluie"])) < 0.15, "pas de saut de pluie au changement de bloc")
+		verifier(((avant["vent"] as Vector2) - (apres["vent"] as Vector2)).length() < 1.5, "ni de vent")
 
 
-func test_voltige_plus_chere_et_entierement_libre() -> void:
-	verifier(Aviation.prix("helico_voltige") > Aviation.prix("helico") * 5.0, "bien plus chère")
-	var racine := _racine()
-	var a := _voltige(racine)
-	var sur_le_dos := false
-	Input.action_press("droite")
-	for i in 90:
-		a._vol_helico(PAS)
-		sur_le_dos = sur_le_dos or a.transform.basis.y.y < -0.8
-	Input.action_release("droite")
-	verifier(sur_le_dos, "le tonneau passe")
-	var a2 := _voltige(racine)
-	Input.action_press("reculer")
-	var boucle := false
-	for i in 150:
-		a2._vol_helico(PAS)
-		boucle = boucle or a2.transform.basis.y.y < -0.8
-	Input.action_release("reculer")
-	verifier(boucle, "la boucle aussi")
-	racine.free()
+func test_meteo_texte_et_ciel_impose() -> void:
+	var m := Meteo.bloc_ciel(2, 7)
+	verifier(float(m["pluie"]) > 0.3, "ciel de pluie")
+	verifier("Pluie" in Meteo.texte(m) and "m/s" in Meteo.texte(m), "phrase lisible : " + Meteo.texte(m))
+	verifier(float(Meteo.bloc_ciel(3, 7)["brouillard"]) > 0.5, "ciel de brouillard")
 
 
-func test_voltige_garde_son_assiette_puis_se_redresse() -> void:
-	var racine := _racine()
-	var a := _voltige(racine)
-	Input.action_press("droite")
-	_voler(a, 0.3)
-	Input.action_release("droite")
-	_voler(a, 0.4)
-	var penche := a.transform.basis.y.y
-	verifier(penche < 0.8, "il reste penché, manche lâché (%.2f)" % penche)
-	_voler(a, 1.0)
-	verifier_proche(a.transform.basis.y.y, penche, 0.05)
-	a._stationnaire = true
-	_voler(a, 6.0)
-	verifier(a.transform.basis.y.y > 0.93, "le stationnaire le redresse")
-	verifier(a._vel_h.length() < 1.5, "et l'arrête (%.1f m/s)" % a._vel_h.length())
-	racine.free()
+# ----- Course aérienne -----
+
+func test_course_traversee_d_une_porte() -> void:
+	var c := Vector3(0, 50, 0)
+	var n := Vector3(0, 0, 1)
+	verifier(CourseAerienne.traverse(c + Vector3(0, 0, -5), c + Vector3(0, 0, 5), c, n), "par le milieu")
+	verifier(CourseAerienne.traverse(c + Vector3(15, 0, 5), c + Vector3(15, 0, -5), c, n), "dans l'autre sens, près du bord")
+	verifier(not CourseAerienne.traverse(c + Vector3(25, 0, -5), c + Vector3(25, 0, 5), c, n), "à côté de la porte")
+	verifier(not CourseAerienne.traverse(c + Vector3(0, 0, 5), c + Vector3(0, 0, 9), c, n), "sans la traverser")
+	verifier(not CourseAerienne.traverse(c + Vector3(-5, 0, 1), c + Vector3(5, 0, 1), c, n), "parallèle au plan")
+	for i in CourseAerienne.PORTES.size():
+		verifier_proche(CourseAerienne.normale(i).length(), 1.0, 0.001, "normale unitaire")
 
 
-func test_voltige_decolle_avance_et_se_pose() -> void:
-	var racine := _racine()
-	var a := _voltige(racine, 0.0)
-	Input.action_press("vol_monter")
-	_voler(a, 3.0)
-	Input.action_release("vol_monter")
-	verifier(a.position.y > 20.0, "il grimpe bien plus vite (%.0f m)" % a.position.y)
-	_voler(a, 3.0)
-	var y := a.position.y
-	_voler(a, 2.0)
-	verifier_proche(a.position.y, y, 3.0, "à plat et manche lâché, il tient son altitude")
-	Input.action_press("vol_descendre")
-	for i in 1500:
-		a._vol_helico(PAS)
-		if a.au_sol:
-			break
-	verifier(a.au_sol and a.pilote, "posé sans casse")
+func test_course_un_tour_complet() -> void:
+	var course := CourseAerienne.new()
+	verifier_egal(course.avancer(1.0, false), -1, "rien avant la première porte")
+	verifier_egal(course.avancer(0.0, true), CourseAerienne.Etat.EN_COURS, "la première porte lance le chrono")
+	verifier_egal(course.suivante, 1)
+	for i in 6:
+		course.avancer(10.0, false)
+		verifier_egal(course.avancer(0.0, true), CourseAerienne.Etat.EN_COURS, "porte %d" % (i + 2))
+	verifier_egal(course.suivante, 0, "reste l'arrivée")
+	verifier_proche(course.temps, 60.0, 0.001)
+	verifier_egal(course.avancer(4.0, true), CourseAerienne.Etat.TERMINEE, "l'arrivée termine le tour")
+	verifier_proche(course.temps, 64.0, 0.001, "temps final")
+	verifier_egal(course.franchies, CourseAerienne.PORTES.size(), "toutes les portes")
+	verifier_egal(course.avancer(1.0, true), -1, "terminée : plus rien ne bouge")
+
+
+func test_course_abandon_par_le_temps_ou_a_la_main() -> void:
+	var course := CourseAerienne.new()
+	course.avancer(0.0, true)
+	verifier_egal(course.avancer(Equilibrage.COURSE_CIEL_TEMPS_MAX_S + 1.0, false), CourseAerienne.Etat.ABANDON, "trop long")
+	course.demarrer()
+	verifier_egal(course.etat, CourseAerienne.Etat.ATTENTE)
+	course.avancer(0.0, true)
+	course.abandonner()
+	verifier_egal(course.etat, CourseAerienne.Etat.ABANDON, "abandon à la main")
+
+
+func test_portes_dans_la_carte_et_hors_des_batiments() -> void:
+	for p in CourseAerienne.PORTES:
+		var monde := Vector2(DonneesAeroport.ORIGINE.x + p.x, DonneesAeroport.ORIGINE.y + p.z)
+		verifier(monde.length() < DonneesReseau.RAYON_MONDE - Equilibrage.VOL_MARGE_BORD - Equilibrage.COURSE_CIEL_RAYON_M, "dans la carte : " + str(monde))
+		verifier(p.y > Equilibrage.COURSE_CIEL_RAYON_M + 5.0 or p.y >= 25.0, "assez haut pour passer sans toucher le sol")
+		verifier(p.y < Equilibrage.VOL_PLAFOND - 30.0, "sous le plafond")
+
+
+func test_record_du_ciel_est_accepte_par_le_protocole() -> void:
+	verifier(not Protocole.lire_records({"circuit": "ciel", "liste": [{"nom": "A", "temps": 41.5}]}).is_empty(), "classement aérien lu")
+	verifier(Protocole.lire_records({"circuit": "inconnu", "liste": []}).is_empty(), "circuit inconnu refusé")
+	verifier_egal(Protocole.message_record("ciel", 41.504)["temps"], 41.5)
+
+
+# ----- Intérieurs des maisons ordinaires -----
+
+func test_chaque_maison_ordinaire_a_ses_pieces_cloisons_et_meubles() -> void:
+	for id: String in InterieurMaison.PLANS:
+		if InterieurNoble.est_noble(id):
+			continue
+		var racine := _hote()
+		var res := InterieurMaison.construire(racine, id, true)
+		var maison: Node3D = res["racine"]
+		var cloisons := maison.get_node("Cloisons") as Node3D
+		var meubles := maison.get_node("Meubles") as Node3D
+		var niveaux := InterieurMaison.etages(id)
+		verifier(cloisons.get_child_count() >= 3 * niveaux, "des cloisons à chaque niveau (%s)" % id)
+		verifier(meubles.get_child_count() >= 4 * niveaux, "des meubles à chaque niveau (%s)" % id)
+		racine.free()
+
+
+func test_pieces_du_fond_selon_la_largeur_et_l_etage() -> void:
+	verifier_egal(InterieurStandard._pieces("petite", 0, 1, 8.0), ["chambre", "bain"] as Array[String], "petite maison : une chambre et une salle de bain")
+	verifier_egal(InterieurStandard._pieces("longere", 0, 1, 17.0).size(), 3, "longère : trois pièces")
+	verifier_egal(InterieurStandard._pieces("piscine", 0, 2, 15.0)[2], "spa", "la maison à piscine a un spa en bas")
+	verifier_egal(InterieurStandard._pieces("moderne", 1, 2, 15.0)[0], "chambre", "chambres à l'étage")
+
+
+func test_le_chateau_a_un_heliport_dans_son_jardin() -> void:
+	var racine := _hote()
+	ModelesMaisons.construire(racine, "chateau", false)
+	var dans := 0
+	for n: Node in racine.get_tree().get_nodes_in_group("cible_largage"):
+		if racine.is_ancestor_of(n):
+			dans += 1
+	verifier_egal(dans, 1, "une aire d'atterrissage au sol")
 	racine.free()

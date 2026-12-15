@@ -8,23 +8,60 @@ extends RefCounted
 
 ## Construit tout le décor. Renvoie les lumières de chaque salle de classe (pour les éteindre si fermée).
 static func construire(racine: Node3D, ville: String = "nantes", avec_ciel: bool = true) -> Array:
-	_ville = ville
-	PlanNantes.configurer(DonneesEcoles.definition(ville)["salles"], bool(DonneesEcoles.definition(ville)["bureau"]))
-	# Le ciel et le soleil sont ceux de mon école : on ne les recrée pas pour une école visitée.
-	if avec_ciel:
-		_environnement(racine)
-	_exterieur(racine)
+	var sortie: Dictionary = {}
+	for phase: Callable in phases(racine, ville, avec_ciel, sortie):
+		while phase.call() == true:   # une phase qui renvoie vrai n'est pas finie : on la rappelle
+			pass
+	return sortie["lumieres"]
+
+
+## La même construction, découpée en phases à exécuter dans l'ordre (une par appel) : une école visitée les répartit sur
+## plusieurs images au lieu de figer le jeu. Chaque phase règle d'abord la ville et le plan ; la dernière met les
+## lumières de chaque salle dans sortie["lumieres"]. Une phase qui renvoie vrai n'est pas finie : il faut la rappeler.
+static func phases(racine: Node3D, ville: String, avec_ciel: bool, sortie: Dictionary) -> Array[Callable]:
+	var f: Array[Callable] = []
+	f.append(func() -> void:
+		_regler(ville)
+		# Le ciel et le soleil sont ceux de mon école : on ne les recrée pas pour une école visitée.
+		if avec_ciel:
+			_environnement(racine)
+		_exterieur(racine))
 	var facade := Node3D.new()
 	facade.name = "Facade"
-	racine.add_child(facade)
-	FacadeEcole.construire(facade, ville)
-	FusionDecor.fusionner(facade)
-	_abords(racine)
-	_sols_et_plafond(racine)
-	_murs(racine)
-	_mobilier(racine)
-	_enseignes(racine)
-	return _lumieres(racine)
+	for partie in 3:
+		f.append(func() -> void:
+			_regler(ville)
+			if facade.get_parent() == null:
+				racine.add_child(facade)
+			FacadeEcole.construire(facade, ville, partie))
+	var fusion: Array[FusionDecor.Chantier] = []
+	f.append(func() -> bool:
+		if fusion.is_empty():
+			fusion.append(FusionDecor.Chantier.new(facade))
+		return not fusion[0].avancer(Equilibrage.FUSION_PIECES_PAR_PAS))
+	f.append(func() -> void:
+		_regler(ville)
+		_abords(racine))
+	f.append(func() -> void:
+		_regler(ville)
+		_sols_et_plafond(racine))
+	for partie in 3:
+		f.append(func() -> void:
+			_regler(ville)
+			_murs(racine, partie))
+	f.append(func() -> void:
+		_regler(ville)
+		_mobilier(racine))
+	f.append(func() -> void:
+		_regler(ville)
+		_enseignes(racine)
+		sortie["lumieres"] = _lumieres(racine))
+	return f
+
+
+static func _regler(ville: String) -> void:
+	_ville = ville
+	PlanNantes.configurer(DonneesEcoles.definition(ville)["salles"], bool(DonneesEcoles.definition(ville)["bureau"]))
 
 
 const DALLAGE := Color(0.78, 0.76, 0.72)
@@ -74,12 +111,14 @@ static func _environnement(racine: Node3D) -> void:
 	soleil.directional_shadow_max_distance = 60.0 if Parametres.graphismes_eleves else 30.0
 	if not Parametres.graphismes_eleves:
 		soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	soleil.add_to_group("soleil")
 	racine.add_child(soleil)
 	var cycle := CycleJour.new()
 	cycle.env = env
 	cycle.ciel = ciel
 	cycle.soleil = soleil
 	racine.add_child(cycle)
+	racine.add_child(MeteoCiel.new())
 
 
 ## Parvis, cour, allée de livraison et ornements : plus la ville est loin, plus ils sont soignés.
@@ -198,7 +237,8 @@ static func _sols_et_plafond(racine: Node3D) -> void:
 	Construction.boite(racine, Vector3(7, 0.02, 8.0), Vector3(8.5, 0.02, h + 4.0), Color(0.62, 0.8, 0.78))  # pause
 
 
-static func _murs(racine: Node3D) -> void:
+## `partie` : -1 = tous les murs ; 0 = fond du bâtiment, 1 = accueil, 2 = ailes (pour répartir le travail sur plusieurs images).
+static func _murs(racine: Node3D, partie: int = -1) -> void:
 	var e := PlanNantes.EPAISSEUR
 	var h := PlanNantes.HZ
 	var f := PlanNantes.Z_FACADE
@@ -210,67 +250,70 @@ static func _murs(racine: Node3D) -> void:
 	var cour := PlanNantes.X_COUR
 	var couloir_aile := PlanNantes.X_COULOIR_AILE
 
-	# Salles d'angle et bouts du couloir du fond
-	var bf := PlanNantes.bord_fond(PlanNantes.SALLES.size())
-	var interieur := bf - PlanNantes.LARGEUR_SALLE
-	for s: int in 2:
-		var cote := -1.0 if s == 0 else 1.0
-		var x1 := minf(cote * interieur, cote * bf)
-		var x2 := maxf(cote * interieur, cote * bf)
-		_mur_x(racine, fond, x1, x2, [], true)
-		_mur_z(racine, cote * bf, fond, h, [], true)
+	if partie == -1 or partie == 0:
+		# Salles d'angle et bouts du couloir du fond
+		var bf := PlanNantes.bord_fond(PlanNantes.SALLES.size())
+		var interieur := bf - PlanNantes.LARGEUR_SALLE
+		for s: int in 2:
+			var cote := -1.0 if s == 0 else 1.0
+			var x1 := minf(cote * interieur, cote * bf)
+			var x2 := maxf(cote * interieur, cote * bf)
+			_mur_x(racine, fond, x1, x2, [], true)
+			_mur_z(racine, cote * bf, fond, h, [], true)
+			if interieur > 0.0:
+				_mur_z(racine, cote * interieur, fond, cloison, [], true)
+			_mur_x(racine, cloison, x1 + e * 0.5, x2 - e * 0.5, [[PlanNantes.devant_porte(s).x, 1.6]], false)
 		if interieur > 0.0:
-			_mur_z(racine, cote * interieur, fond, cloison, [], true)
-		_mur_x(racine, cloison, x1 + e * 0.5, x2 - e * 0.5, [[PlanNantes.devant_porte(s).x, 1.6]], false)
-	if interieur > 0.0:
-		_mur_x(racine, cloison, -interieur, interieur, [], true)
-	else:
-		_mur_z(racine, 0.0, fond + e, cloison, [], false)
+			_mur_x(racine, cloison, -interieur, interieur, [], true)
+		else:
+			_mur_z(racine, 0.0, fond + e, cloison, [], false)
 
-	# Côté sud du couloir du fond, hors accueil : passage vers les ailes
-	if PlanNantes.AILE_OUEST > 0:
-		_mur_x(racine, h, -b, -cour, [[-couloir_aile, 2.8]], false)
-		_mur_x(racine, h, -cour, o, [], true)
-	else:
-		_mur_x(racine, h, -bf, o, [], true)
-	if PlanNantes.AILE_EST > 0:
-		_mur_x(racine, h, a, cour, [], true)
-		_mur_x(racine, h, cour, b, [[couloir_aile, 2.8]], false)
-	else:
-		_mur_x(racine, h, a, maxf(bf, a), [], true)
+		# Côté sud du couloir du fond, hors accueil : passage vers les ailes
+		if PlanNantes.AILE_OUEST > 0:
+			_mur_x(racine, h, -b, -cour, [[-couloir_aile, 2.8]], false)
+			_mur_x(racine, h, -cour, o, [], true)
+		else:
+			_mur_x(racine, h, -bf, o, [], true)
+		if PlanNantes.AILE_EST > 0:
+			_mur_x(racine, h, a, cour, [], true)
+			_mur_x(racine, h, cour, b, [[couloir_aile, 2.8]], false)
+		else:
+			_mur_x(racine, h, a, maxf(bf, a), [], true)
 
-	# Accueil
-	_mur_x(racine, f, o, a, [[0.0, 2.4]], true)
-	_mur_z(racine, o, h, f, [], true)
-	_mur_z(racine, a, h, f, [], true)
-	if PlanNantes.AVEC_BUREAU:
-		_mur_x(racine, h, -a + e, -5.0, [[-8.0, 1.4]], false)
-		_mur_z(racine, -5.0, h, f - e, [], false)
-	_mur_x(racine, h, 5.0, a - e, [[8.0, 1.4]], false)
-	_mur_z(racine, 5.0, h, f - e, [], false)
+	if partie == -1 or partie == 1:
+		# Accueil
+		_mur_x(racine, f, o, a, [[0.0, 2.4]], true)
+		_mur_z(racine, o, h, f, [], true)
+		_mur_z(racine, a, h, f, [], true)
+		if PlanNantes.AVEC_BUREAU:
+			_mur_x(racine, h, -a + e, -5.0, [[-8.0, 1.4]], false)
+			_mur_z(racine, -5.0, h, f - e, [], false)
+		_mur_x(racine, h, 5.0, a - e, [[8.0, 1.4]], false)
+		_mur_z(racine, 5.0, h, f - e, [], false)
 
-	# Ailes
-	for cote: int in [-1, 1]:
-		var n := PlanNantes.AILE_OUEST if cote < 0 else PlanNantes.AILE_EST
-		if n == 0:
-			continue
-		var bout := PlanNantes.porte_aile(cote).z
-		var x_salles := minf(cote * PlanNantes.X_CLOISON, cote * b)
-		var portes: Array = []
-		for k in n:
-			var salle := 2 + 2 * k + (0 if cote < 0 else 1)
-			portes.append([PlanNantes.devant_porte(salle).z, 1.6])
-			if k > 0:
-				_mur_x(racine, h + PlanNantes.LARGEUR_SALLE * k, x_salles, x_salles + PlanNantes.PROFONDEUR_SALLE, [], false)
-		_mur_z(racine, cote * b, h, bout, [], true)
-		_mur_z(racine, cote * cour, h, bout, [], true)
-		_mur_z(racine, cote * PlanNantes.X_CLOISON, h, bout - e * 0.5, portes, false)
-		# Bout de l'aile, avec la porte sur la cour
-		_mur_x(racine, bout, minf(cote * cour, cote * b), maxf(cote * cour, cote * b),
-			[[cote * couloir_aile, PlanNantes.LARGEUR_PORTE_AILE]], true)
+	if partie == -1 or partie == 2:
+		# Ailes
+		for cote: int in [-1, 1]:
+			var n := PlanNantes.AILE_OUEST if cote < 0 else PlanNantes.AILE_EST
+			if n == 0:
+				continue
+			var bout := PlanNantes.porte_aile(cote).z
+			var x_salles := minf(cote * PlanNantes.X_CLOISON, cote * b)
+			var portes: Array = []
+			for k in n:
+				var salle := 2 + 2 * k + (0 if cote < 0 else 1)
+				portes.append([PlanNantes.devant_porte(salle).z, 1.6])
+				if k > 0:
+					_mur_x(racine, h + PlanNantes.LARGEUR_SALLE * k, x_salles, x_salles + PlanNantes.PROFONDEUR_SALLE, [], false)
+			_mur_z(racine, cote * b, h, bout, [], true)
+			_mur_z(racine, cote * cour, h, bout, [], true)
+			_mur_z(racine, cote * PlanNantes.X_CLOISON, h, bout - e * 0.5, portes, false)
+			# Bout de l'aile, avec la porte sur la cour
+			_mur_x(racine, bout, minf(cote * cour, cote * b), maxf(cote * cour, cote * b),
+				[[cote * couloir_aile, PlanNantes.LARGEUR_PORTE_AILE]], true)
 
 
-## Mur parallèle à l'axe X (à la profondeur z), de x1 à x2, avec ouvertures [centre_x, largeur].
+	## Mur parallèle à l'axe X (à la profondeur z), de x1 à x2, avec ouvertures [centre_x, largeur].
 static func _mur_x(racine: Node3D, z: float, x1: float, x2: float, ouvertures: Array, exterieur: bool) -> void:
 	var noeud := Node3D.new()
 	noeud.position = Vector3(0, 0, z)

@@ -26,6 +26,10 @@ const ALT_LARGAGE := 160.0
 static var actif: Aeronef = null
 ## Dernière vue choisie (gardée d'un vol à l'autre).
 static var vue_cockpit: bool = false
+## Mon aéronef en vol de largage (le joueur est passager dans la soute) : les autres joueurs le voient voler.
+static var en_largage: Aeronef = null
+## Indications de mission affichées en bas des instruments : source (« fret », « course »…) -> texte.
+static var indices: Dictionary = {}
 
 var id: String = "ulm"
 var donnees: Dictionary = {}
@@ -76,6 +80,9 @@ var _prev: Transform3D = Transform3D.IDENTITY
 var _hud_passager: CanvasLayer
 var _texte_passager: Label
 var _sol: float = SOL_Y   # hauteur de la surface sous l'appareil : le sol, ou un toit où il peut se poser
+var _av: Transform3D = Transform3D.IDENTITY   # position au début du pas : les contacts se cherchent entre elle et la nouvelle
+var _points_choc: Array[Vector3] = []          # nez, queue et bouts d'ailes (repère de l'appareil)
+var _corps_propres: Array[RID] = []            # les corps de l'appareil lui-même, que ses rayons ignorent
 var _aide: Label
 var _stationnaire: bool = false    # hélicoptère : stationnaire automatique
 var _demarrage: float = 0.0        # hélicoptère : secondes avant que le rotor porte
@@ -110,6 +117,10 @@ func _construire() -> void:
 		Soute.collisions(self)   # soute creuse : on y entre par la rampe
 	else:
 		Construction.collision_boite(self, Vector3(largeur, hauteur * 0.8, longueur), Vector3(0, hauteur * 0.4 + 0.1, zc))
+	_points_choc = [Vector3(0, hauteur * 0.5, zc - longueur * 0.5), Vector3(0, hauteur * 0.5, zc + longueur * 0.5),
+		Vector3(-_envergure * 0.5, hauteur * 0.4, zc), Vector3(_envergure * 0.5, hauteur * 0.4, zc)]
+	for c: Node in find_children("*", "CollisionObject3D", true, false):
+		_corps_propres.append((c as CollisionObject3D).get_rid())
 	zone = Construction.zone_interaction(self, Vector3(_envergure, hauteur, longueur), Vector3(0, hauteur * 0.5, zc),
 		Textes.t("aero.piloter", {"nom": Textes.t("aero." + id)}), 0.0, _visuel)
 	zone.verificateur = func() -> String: return "" if actif == null else "-"
@@ -137,6 +148,8 @@ func _construire() -> void:
 func _exit_tree() -> void:
 	if actif == self:
 		actif = null
+	if en_largage == self:
+		en_largage = null
 
 
 ## Pose l'appareil au sol, à l'arrêt, à cet endroit (repère de la scène) et à ce cap.
@@ -364,8 +377,11 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_sol = _chercher_sol()
+	_av = global_transform
 	if _auto:
 		_vol_auto(delta)
+		if _verifier_collisions(delta):
+			return
 		_limiter_a_la_carte()
 		_emporter_passager()
 		return
@@ -380,12 +396,58 @@ func _physics_process(delta: float) -> void:
 		_vol_avion(delta)
 	if not pilote:
 		return   # écrasé pendant ce pas
+	_pousser_par_le_vent(delta)
 	if _heurter_tour(avant, delta):
+		return
+	if _verifier_collisions(delta):
 		return
 	_limiter_a_la_carte()
 	if joueur != null:
 		joueur.global_position = global_position
 		joueur.rotation.y = rotation.y
+
+
+## Le vent pousse un appareil qui ne touche pas le sol, de plus en plus fort avec l'altitude (voir Meteo).
+func _pousser_par_le_vent(delta: float) -> void:
+	if au_sol:
+		return
+	var prise := Equilibrage.VENT_PRISE * clampf((position.y - _sol) / Equilibrage.VENT_PRISE_ALTITUDE_M, 0.0, 1.0)
+	position += MeteoCiel.vent_scene * prise * delta
+
+
+## Cherche un contact entre la position d'avant le pas et celle d'après, du nez, de la queue et des bouts d'ailes (un
+## rayon chacun). Un sol ou un toit n'est pas un obstacle (voir Aviation.choc). Vrai si l'appareil a été arrêté ou détruit.
+func _verifier_collisions(delta: float) -> bool:
+	if not is_inside_tree() or delta <= 0.0 or _points_choc.is_empty():
+		return false
+	var apres := global_transform
+	if _av.origin.distance_squared_to(apres.origin) < 0.0001 and _av.basis.is_equal_approx(apres.basis):
+		return false
+	var espace := get_world_3d().direct_space_state
+	for p in _points_choc:
+		var a := _av * p
+		var b := apres * p
+		if a.distance_squared_to(b) < 0.000001:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(a, b, Construction.COUCHE_MONDE)
+		q.exclude = _corps_propres
+		var r := espace.intersect_ray(q)
+		if r.is_empty():
+			continue
+		var normale: Vector3 = r["normal"]
+		var issue := Aviation.choc(normale, -((b - a) / delta).dot(normale))
+		if issue == "":
+			continue
+		if issue == "ecrasement":
+			_dire(Textes.t("aero.collision"))
+			ecraser()
+			return true
+		global_transform = _av   # arrêté contre l'obstacle
+		vitesse = 0.0
+		_vel_h = Vector3.ZERO
+		vitesse_verticale = maxf(vitesse_verticale, 0.0)
+		return true
+	return false
 
 
 ## Surface sous l'appareil : le sol, ou le dessus d'un toit posable (rayon vers le bas depuis un mètre au-dessus de ses roues).
@@ -892,6 +954,8 @@ func _actualiser_hud() -> void:
 		bas = Textes.t("aero.demarrage")
 	if bas == "" and not au_sol and not EtatJeu.aviation.parachute and _en_vol_depuis < 20.0:
 		bas = Textes.t("aero.sans_parachute")
+	if bas == "":
+		bas = "\n".join(PackedStringArray(indices.values())) if not indices.is_empty() else Meteo.texte(MeteoCiel.actuelle)
 	_instruments.message = bas
 	_instruments.queue_redraw()
 
@@ -925,6 +989,7 @@ func lancer_largage() -> void:
 		return
 	_arreter()
 	_auto = true
+	en_largage = self
 	_gaz_auto = 1.0
 	gaz = 1.0
 	zone.actif = false
@@ -997,6 +1062,8 @@ func _fin_largage() -> void:
 	if not _auto:
 		return
 	_auto = false
+	if en_largage == self:
+		en_largage = null
 	_manche_auto = Vector2.ZERO
 	if _hud_passager != null:
 		_hud_passager.queue_free()

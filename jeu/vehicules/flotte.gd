@@ -203,7 +203,7 @@ func garees() -> Array[Dictionary]:
 	var liste: Array[Dictionary] = []
 	for id: String in aeronefs:
 		var a: Aeronef = aeronefs[id]
-		if not a.pilote:
+		if not a.pilote and a != Aeronef.en_largage:   # celui du largage est envoyé comme un appareil en vol
 			liste.append({"v": "air_" + id, "pos": a.global_position, "cap": a.rotation.y})
 	var autos: Array = voitures.values()
 	if _voiture_ecole() != null:

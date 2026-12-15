@@ -21,7 +21,9 @@ const ETAGES_AILES: Array[int] = [0, 0, 1, 1, 1, 2, 2]
 const RANG_PAVILLONS := 3
 
 
-static func construire(r: Node3D, ville: String) -> void:
+## `partie` : -1 = tout ; 0 = salles d'angle et accueil, 1 = les ailes, 2 = atrium, auvent et enseigne (pour répartir le
+## travail sur plusieurs images, voir BatimentNantes.phases).
+static func construire(r: Node3D, ville: String, partie: int = -1) -> void:
 	var definition := DonneesEcoles.definition(ville)
 	var rang := maxi(DonneesEcoles.ORDRE.find(ville), 0)
 	var nb: int = (definition["salles"] as Array).size()
@@ -32,17 +34,18 @@ static func construire(r: Node3D, ville: String) -> void:
 	var fond_couloir := h - PlanNantes.LARGEUR_COULOIR
 	var largeur_angle := PlanNantes.LARGEUR_SALLE
 
-	# Salles d'angle
-	for cote: float in [-1.0, 1.0]:
-		var cx := cote * (PlanNantes.bord_fond(nb) - largeur_angle * 0.5)
-		_volume(r, Rect2(cx - largeur_angle * 0.5, fond_couloir - PlanNantes.PROFONDEUR_SALLE, largeur_angle,
-			PlanNantes.PROFONDEUR_SALLE), ETAGES_ANGLES[rang], BOIS, accent)
-	# De part et d'autre de l'atrium : au-dessus du bureau et de la salle de pause
-	if avec_bureau:
-		_volume(r, Rect2(-PlanNantes.X_AILE, h, 7.0, 7.8), ETAGES_ACCUEIL[rang], BLANC, accent)
-	_volume(r, Rect2(5.0, h, 7.0, 7.8), ETAGES_ACCUEIL[rang], BLANC, accent)
+	if partie == -1 or partie == 0:
+		# Salles d'angle
+		for cote: float in [-1.0, 1.0]:
+			var cx := cote * (PlanNantes.bord_fond(nb) - largeur_angle * 0.5)
+			_volume(r, Rect2(cx - largeur_angle * 0.5, fond_couloir - PlanNantes.PROFONDEUR_SALLE, largeur_angle,
+				PlanNantes.PROFONDEUR_SALLE), ETAGES_ANGLES[rang], BOIS, accent)
+		# De part et d'autre de l'atrium : au-dessus du bureau et de la salle de pause
+		if avec_bureau:
+			_volume(r, Rect2(-PlanNantes.X_AILE, h, 7.0, 7.8), ETAGES_ACCUEIL[rang], BLANC, accent)
+		_volume(r, Rect2(5.0, h, 7.0, 7.8), ETAGES_ACCUEIL[rang], BLANC, accent)
 	# Les ailes : un pavillon par salle, enduit blanc et bois en alternance
-	for cote: int in [-1, 1]:
+	for cote: int in ([] if partie == 0 or partie == 2 else [-1, 1]):
 		var n := PlanNantes.salles_aile(nb, cote)
 		var x := -PlanNantes.X_BORD if cote < 0 else PlanNantes.X_COUR
 		for k in n:
@@ -52,9 +55,10 @@ static func construire(r: Node3D, ville: String) -> void:
 		if n > 0:
 			_porte_aile(r, Vector3(cote * PlanNantes.X_COULOIR_AILE, 0, h + PlanNantes.LARGEUR_SALLE * n), accent)
 
-	_atrium(r, h, ETAGES_ATRIUM[rang], accent)
-	_auvent(r, facade)
-	_enseigne(r, facade, ville)
+	if partie == -1 or partie == 2:
+		_atrium(r, h, ETAGES_ATRIUM[rang], accent)
+		_auvent(r, facade)
+		_enseigne(r, facade, ville)
 
 
 ## Un volume d'étages : bandeaux vitrés sur les quatre faces, brise-soleil, acrotère et toit planté.

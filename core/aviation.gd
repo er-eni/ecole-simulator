@@ -39,6 +39,14 @@ func acheter(id: String) -> bool:
 	return true
 
 
+## Issue d'un contact avec un obstacle : "" (rien : sol ou toit), "arret" (l'appareil s'arrête contre lui) ou "ecrasement".
+## `normale` : celle de la surface touchée ; `rapprochement` : vitesse (m/s) à laquelle l'appareil allait vers elle.
+static func choc(normale: Vector3, rapprochement: float) -> String:
+	if normale.y >= Equilibrage.VOL_SOL_NORMALE_Y or rapprochement <= 0.0:
+		return ""
+	return "ecrasement" if rapprochement > Equilibrage.VOL_COLLISION_VITESSE else "arret"
+
+
 func refus_parachute() -> String:
 	if parachute:
 		return "deja"

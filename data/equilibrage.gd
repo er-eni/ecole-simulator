@@ -134,6 +134,12 @@ const VOL_PLAFOND: float = 320.0
 const VOL_MARGE_BORD: float = 25.0
 ## Un aéronef qui touche le sol plus vite que ça (m/s, vers le bas) s'écrase : le pilote est assommé.
 const VOL_ECRASEMENT_VITESSE: float = 16.0
+## Contre un mur, un arbre ou un autre appareil : en dessous de COLLISION_ARRET_M_S (vitesse de rapprochement) l'appareil
+## s'arrête simplement contre l'obstacle ; au-dessus, c'est un écrasement (pilote assommé, appareil détruit).
+const VOL_COLLISION_VITESSE: float = 9.0
+## Une surface dont la normale pointe vers le haut au moins à ce point (composante y) est un sol ou un toit, pas un mur :
+## on y roule ou on s'y pose (voir Aeronef._sol), on ne s'y écrase pas de côté.
+const VOL_SOL_NORMALE_Y: float = 0.6
 ## Pilotage façon simulateur : vitesses de tangage et de roulis du manche à fond (rad/s), force du virage incliné,
 ## ralentissement en montée, retour à plat des ailes (rad/s), vitesse de décrochage volets sortis ; hélicoptère :
 ## montée ou descente (m/s) et sa mise en route (m/s²).
@@ -370,6 +376,61 @@ const PNJ_LOD_INTERVALLE_S: float = 0.25
 const PNJ_ANIM_PAS_PROCHE_S: float = 0.04
 const PNJ_ANIM_PAS_MOYEN_S: float = 0.11
 
+# --- Qualité automatique et fluidité (v0.34) ---
+## Images par seconde mesurées sur QUALITE_ECHANTILLON_S secondes : en dessous de BAS on baisse d'un niveau de qualité,
+## au-dessus de HAUT, et après QUALITE_ATTENTE_REMONTEE_S secondes stables, on en remonte un. Un niveau qui ne tient pas
+## double l'attente suivante (jusqu'à QUALITE_ATTENTE_MAX_S).
+const QUALITE_IPS_BAS: float = 38.0
+const QUALITE_IPS_HAUT: float = 56.0
+const QUALITE_ECHANTILLON_S: float = 3.0
+const QUALITE_ATTENTE_REMONTEE_S: float = 25.0
+const QUALITE_ATTENTE_MAX_S: float = 200.0
+## Par niveau (0 pleine qualité … 3 minimale) : échelle du rendu 3D, portée des ombres (part de la portée normale, 0 = aucune
+## ombre) et part des distances de détail des personnages.
+const QUALITE_ECHELLE_3D: Array[float] = [1.0, 0.85, 0.72, 0.6]
+const QUALITE_PORTEE_OMBRES: Array[float] = [1.0, 0.7, 0.45, 0.0]
+const QUALITE_FACTEUR_LOD: Array[float] = [1.0, 0.8, 0.6, 0.45]
+## Météo : un temps pour tous les joueurs (tiré de l'heure UTC, sans serveur) change toutes les METEO_BLOC_S secondes, avec un
+## fondu sur les METEO_FONDU part dernières secondes du bloc. Le vent (m/s) pousse les aéronefs en l'air (VENT_PRISE : part
+## de la vitesse du vent subie à pleine altitude) et les parachutistes (PARACHUTE_VENT : part subie).
+const METEO_BLOC_S: float = 600.0
+const METEO_FONDU: float = 0.25
+const VENT_PRISE: float = 0.35
+const VENT_PRISE_ALTITUDE_M: float = 40.0
+const PARACHUTE_VENT: float = 0.55
+
+# --- Précision au parachute (v0.34) ---
+## Anneaux de la cible (rayons en m) et part de la prime maximale pour chacun ; au-delà du dernier : rien.
+const PRECISION_ANNEAUX: Array[float] = [2.5, 8.0, 20.0, 40.0]
+const PRECISION_PARTS: Array[float] = [1.0, 0.6, 0.3, 0.1]
+const PRECISION_PRIME_MAX: float = 20000.0
+## Entre deux primes, au moins ce temps (s) : on ne gagne pas en sautant dans le vide à répétition.
+const PRECISION_ATTENTE_S: float = 45.0
+
+# --- Fret aérien (v0.34) ---
+## Caisses emportées par appareil (0 = pas de soute) et prime par mètre et par caisse (avion lent, gros porteur : très rentable).
+const FRET_CAISSES: Dictionary = {"ulm": 1, "avion": 2, "helico": 3, "helico_voltige": 2, "avion_gros": 8, "jet_petit": 2, "jet_moyen": 4,
+	"jet_gros": 8, "chasseur": 0, "gros_porteur": 30}
+const FRET_TARIF_M: Dictionary = {"ulm": 14.0, "avion": 24.0, "helico": 40.0, "helico_voltige": 90.0, "avion_gros": 90.0, "jet_petit": 150.0,
+	"jet_moyen": 280.0, "jet_gros": 650.0, "chasseur": 0.0, "gros_porteur": 2400.0}
+## Rayon (m) du cercle d'une balise de livraison et vitesse (m/s) au-dessous de laquelle on est « posé ».
+const FRET_RAYON_M: float = 18.0
+const FRET_VITESSE_POSE: float = 4.0
+
+# --- Course aérienne (v0.34) ---
+## Rayon (m) des portes, temps maximal d'un tour (s) et temps en dessous duquel un tour n'est pas crédible (le serveur le vérifie aussi).
+const COURSE_CIEL_RAYON_M: float = 20.0
+const COURSE_CIEL_TEMPS_MAX_S: float = 300.0
+## Une école visitée se construit par morceaux de ce temps (ms) par image, au lieu d'un seul bloc qui fige le jeu.
+const VISITE_BUDGET_MS: float = 3.5
+## Pièces de décor fusionnées à chaque petit pas de la construction d'une école visitée.
+const FUSION_PIECES_PAR_PAS: int = 40
+## Au-delà de cette vitesse (m/s), on ne construit pas l'école d'un voisin : on ne ferait que la traverser.
+const VISITE_VITESSE_MAX: float = 14.0
+## Les petits décors (moins de DECOR_PETIT_M de côté) ne sont plus dessinés au-delà de DECOR_PORTEE_M.
+const DECOR_PETIT_M: float = 3.5
+const DECOR_PORTEE_M: float = 160.0
+
 # --- Combo « Rush » : actions du joueur enchaînées ---
 ## Temps pour enchaîner l'action suivante.
 const RUSH_FENETRE_S: float = 7.0
@@ -583,4 +644,3 @@ const PAPARAZZI_PRIME: float = 3000.0
 const DEPANNEUR_ARRIVEE_S: float = 14.0
 const DEPANNEUR_FOURRIERE_S: float = 40.0
 const DEPANNEUR_RACHAT: float = 600.0
-

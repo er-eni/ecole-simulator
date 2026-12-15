@@ -13,7 +13,7 @@ const LARGEUR_ESCALIER := 1.5
 const VUE_MEUBLES := 45.0
 
 ## Style de chaque modèle : couleurs, canapé et téléviseur, poutres apparentes, accent (rideaux, tableaux), et « niveau »
-## de détail (0 à 5) qui suit le prix : plus la maison est chère, plus elle est décorée (voir _decorer).
+## de détail (0 à 5) qui suit le prix : plus la maison est chère, plus elle est décorée (voir InterieurStandard et InterieurNoble).
 const STYLES: Dictionary = {
 	"petite": {"mur": Color(0.95, 0.91, 0.8), "plinthe": Color(0.55, 0.42, 0.3), "sol": Color(0.74, 0.58, 0.4), "plafond": Color(0.97, 0.97, 0.94),
 		"canape": "loungeSofa", "tele": "televisionVintage", "accent": Color(0.85, 0.5, 0.3), "niveau": 0, "poutres": false, "ext": Color(0.94, 0.87, 0.72), "toit": Color(0.52, 0.3, 0.22), "forme": "pente"},
@@ -36,7 +36,6 @@ const STYLES: Dictionary = {
 	"palace": {"mur": Color(0.97, 0.94, 0.86), "plinthe": Color(0.85, 0.68, 0.25), "sol": Color(0.9, 0.9, 0.88), "plafond": Color(1.0, 0.99, 0.95),
 		"canape": "loungeSofaLong", "tele": "televisionModern", "accent": Color(0.85, 0.68, 0.22), "niveau": 5, "poutres": false, "ext": Color(0.95, 0.92, 0.84), "toit": Color(0.3, 0.42, 0.56), "forme": "palais"},
 }
-const OR := Color(0.88, 0.7, 0.25)
 
 ## Style du modèle en cours de construction.
 static var _s: Dictionary = STYLES["petite"]
@@ -116,8 +115,7 @@ static func construire(parent: Node3D, id: String, complet: bool = true) -> Dict
 			if InterieurNoble.est_noble(id):
 				InterieurNoble.niveau(fixes, meubles, id, _s, w, d, y, k, n)
 			else:
-				_meubler(meubles, w, d, y, k, n, id)
-				_decorer(meubles, w, d, y, k, n)
+				InterieurStandard.niveau(fixes, meubles, id, _s, w, d, y, k, n)
 		if k < n - 1:
 			_escalier(racine, w, d, y, k, z_bas, z_haut)
 	# Plafond du dernier niveau (percé au-dessus d'une dernière volée quand on peut monter sur le toit)
@@ -228,135 +226,3 @@ static func _escalier(racine: Node3D, w: float, _d: float, y: float, k: int, z_b
 	Construction.boite(racine, Vector3(LARGEUR_ESCALIER, 0.2, palier + 0.1), Vector3(x, y + NIVEAU - 0.1, z_depart + sens * (l + palier * 0.5)), Palette.BOIS_CLAIR)
 	var cote_garde := LARGEUR_ESCALIER * 0.5 if gauche else -LARGEUR_ESCALIER * 0.5
 	Construction.boite(racine, Vector3(0.06, 1.0, l), Vector3(x + cote_garde, y + NIVEAU * 0.5 + 0.5, z_depart + sens * l * 0.5), Palette.METAL)
-
-
-## Meubles : salon et cuisine au rez-de-chaussée, chambres et salle de bain aux étages, bureau tout en haut.
-static func _meubler(racine: Node3D, w: float, d: float, y: float, k: int, n: int, id: String) -> void:
-	var xg := -w * 0.5 + LARGEUR_ESCALIER + 1.4    # bord gauche libre (hors escalier)
-	var xd := w * 0.5 - 0.7
-	if n > 1 and k % 2 == 1:
-		xg = -w * 0.5 + 0.7
-		xd = w * 0.5 - LARGEUR_ESCALIER - 1.4
-	var cx := (xg + xd) * 0.5
-	var fond := d * 0.5 - 0.6
-	if k == 0:
-		Modeles.meuble(racine, "rugRounded", Vector3(cx, y + 0.02, 0.5), 0.0, 3.4)
-		Modeles.meuble(racine, str(_s["canape"]), Vector3(cx, y, 0.2), 0.0, 2.4)
-		Construction.collision_boite(racine, Vector3(2.4, 0.9, 1.0), Vector3(cx, y + 0.45, 0.2))
-		Modeles.meuble(racine, "tableCoffee", Vector3(cx, y, 1.5), 0.0, 2.2)
-		Modeles.meuble(racine, "cabinetTelevision", Vector3(cx, y, fond), 180.0, 2.4)
-		Modeles.meuble(racine, str(_s["tele"]), Vector3(cx, y + 0.8, fond), 180.0, 2.4)
-		Construction.collision_boite(racine, Vector3(2.2, 1.0, 0.7), Vector3(cx, y + 0.5, fond))
-		Modeles.meuble(racine, "pottedPlant", Vector3(xd - 0.2, y, fond), 0.0, 2.4)
-		Modeles.meuble(racine, "bookcaseClosedDoors", Vector3(xd, y, 2.5), -90.0, 2.4)
-		Construction.collision_boite(racine, Vector3(0.6, 2.0, 1.4), Vector3(xd, y + 1.0, 2.5))
-		# Coin cuisine et repas, près de la porte
-		Modeles.meuble(racine, "kitchenFridgeSmall", Vector3(xd, y, -d * 0.5 + 1.0), -90.0, 2.4)
-		Modeles.meuble(racine, "kitchenStove", Vector3(xd, y, -d * 0.5 + 2.1), -90.0, 2.4)
-		Modeles.meuble(racine, "kitchenCabinet", Vector3(xd, y, -d * 0.5 + 3.2), -90.0, 2.4)
-		Construction.collision_boite(racine, Vector3(0.8, 1.0, 3.4), Vector3(xd, y + 0.5, -d * 0.5 + 2.1))
-		Modeles.meuble(racine, "tableRound", Vector3(xg + 1.6, y, -d * 0.5 + 3.2), 0.0, 2.4)
-		Construction.collision_boite(racine, Vector3(1.4, 0.8, 1.4), Vector3(xg + 1.6, y + 0.4, -d * 0.5 + 3.2))
-		for dx: float in [-0.9, 0.9]:
-			Modeles.meuble(racine, "chair", Vector3(xg + 1.6 + dx, y, -d * 0.5 + 3.2), 90.0 * signf(dx), 2.2)
-		if w > 16.0:   # grandes maisons : second salon
-			Modeles.meuble(racine, "loungeSofaCorner", Vector3(xg + 1.2, y, fond - 0.6), 180.0, 2.4)
-			Modeles.meuble(racine, "lampSquareFloor", Vector3(xg + 3.4, y, fond), 0.0, 2.4)
-	elif k == n - 1 and n >= 3:
-		# Bureau et bibliothèque
-		Modeles.meuble(racine, "deskCorner", Vector3(cx, y, fond - 0.4), 180.0, 2.4)
-		Construction.collision_boite(racine, Vector3(2.4, 0.9, 1.6), Vector3(cx, y + 0.45, fond - 0.4))
-		Modeles.meuble(racine, "computerScreen", Vector3(cx, y + 0.78, fond - 0.2), 180.0, 2.4)
-		Modeles.meuble(racine, "chairModernCushion", Vector3(cx, y, fond - 1.5), 0.0, 2.4)
-		Modeles.meuble(racine, "bookcaseOpen", Vector3(xd, y, 0.0), -90.0, 2.4)
-		Construction.collision_boite(racine, Vector3(0.6, 2.2, 2.0), Vector3(xd, y + 1.1, 0.0))
-		Modeles.meuble(racine, "loungeDesignChair", Vector3(xg + 1.0, y, 0.0), 90.0, 2.4)
-		Modeles.meuble(racine, "rugRectangle", Vector3(cx, y + 0.02, 0.0), 0.0, 3.0)
-	else:
-		# Chambre et salle de bain
-		Modeles.meuble(racine, "bedDouble", Vector3(cx, y, fond - 0.8), 180.0, 2.4)
-		Construction.collision_boite(racine, Vector3(2.4, 0.8, 2.6), Vector3(cx, y + 0.4, fond - 0.8))
-		Modeles.meuble(racine, "cabinetBedDrawerTable", Vector3(cx + 1.8, y, fond - 0.4), 180.0, 2.4)
-		Modeles.meuble(racine, "cabinetBedDrawerTable", Vector3(cx - 1.8, y, fond - 0.4), 180.0, 2.4)
-		Modeles.meuble(racine, "rugRectangle", Vector3(cx, y + 0.02, fond - 2.8), 0.0, 3.0)
-		Modeles.meuble(racine, "bathtub", Vector3(xd - 0.6, y, -d * 0.5 + 1.2), 90.0, 2.4)
-		Construction.collision_boite(racine, Vector3(1.8, 0.7, 1.0), Vector3(xd - 0.6, y + 0.35, -d * 0.5 + 1.2))
-		Modeles.meuble(racine, "toilet", Vector3(xd, y, -d * 0.5 + 3.0), -90.0, 2.4)
-		Modeles.meuble(racine, "bathroomSink", Vector3(xd, y, -d * 0.5 + 4.0), -90.0, 2.4)
-		Modeles.meuble(racine, "pottedPlant", Vector3(xg, y, fond), 0.0, 2.4)
-
-
-## Détails selon le niveau du modèle (donc son prix) : 1 tableaux et lampes, 2 rideaux et plafonniers, 3 moulures et cheminée,
-## 4 colonnes, lustre et sol en damier, 5 dorures, statues et tapis d'apparat. Les poutres dépendent du style.
-static func _decorer(racine: Node3D, w: float, d: float, y: float, k: int, n: int) -> void:
-	var niveau: int = _s["niveau"]
-	var accent: Color = _s["accent"]
-	var fond := d * 0.5 - 0.13
-	var xd := w * 0.5 - 0.13
-	if _s["poutres"]:
-		for z in range(int(-d * 0.5 + 1.5), int(d * 0.5), 3):
-			Construction.boite(racine, Vector3(w - 0.3, 0.22, 0.26), Vector3(0, y + HAUTEUR - 0.11, float(z)), Palette.BOIS)
-	if niveau >= 1:
-		var couleurs := [accent, accent.lightened(0.4), accent.darkened(0.3)]
-		Construction.boite(racine, Vector3(1.0, 0.7, 0.04), Vector3(0, y + 2.0, fond), Palette.BOIS)
-		Construction.boite(racine, Vector3(0.88, 0.58, 0.05), Vector3(0, y + 2.0, fond - 0.01), couleurs[0])
-		for i in [1, 2]:
-			var px := xd if i == 1 else -xd
-			Construction.boite(racine, Vector3(0.04, 0.7, 1.0), Vector3(px, y + 2.0, 0), Palette.BOIS)
-			Construction.boite(racine, Vector3(0.05, 0.58, 0.88), Vector3(px - signf(px) * 0.01, y + 2.0, 0), couleurs[i])
-		if k == 0:
-			Modeles.meuble(racine, "lampRoundFloor", Vector3(-w * 0.5 + 0.6, y, d * 0.5 - 0.7), 0.0, 2.4)
-	if niveau >= 2:
-		for x: float in [-w * 0.28, w * 0.28]:   # rideaux de part et d'autre des fenêtres du fond
-			for dx: float in [-1.15, 1.15]:
-				Construction.boite(racine, Vector3(0.45, 2.2, 0.08), Vector3(x + dx, y + 1.6, fond - 0.06), accent)
-		Modeles.meuble(racine, "lampSquareCeiling", Vector3(0, y + HAUTEUR - 0.05, 0), 0.0, 2.4)
-	if niveau >= 3:
-		Construction.boite(racine, Vector3(w - 0.3, 0.14, 0.08), Vector3(0, y + HAUTEUR - 0.07, fond - 0.04), _s["plinthe"])   # moulure haute
-		Construction.boite(racine, Vector3(w - 0.3, 0.12, 0.05), Vector3(0, y + 1.0, fond - 0.03), _s["plinthe"])              # lambris
-		if k == 0:   # cheminée sur le mur de droite
-			Construction.boite_solide(racine, Vector3(0.5, 1.2, 2.2), Vector3(xd - 0.25, y + 0.6, -d * 0.2), Color(0.45, 0.43, 0.42))
-			Construction.boite(racine, Vector3(0.1, 0.6, 1.2), Vector3(xd - 0.52, y + 0.45, -d * 0.2), Color(1.0, 0.55, 0.15), 1.5)
-			Construction.boite(racine, Vector3(0.6, 0.12, 2.5), Vector3(xd - 0.3, y + 1.26, -d * 0.2), Palette.BOIS)
-	if niveau >= 4:
-		if k == 0:
-			for cx: float in [-w * 0.3, w * 0.3]:   # colonnes
-				for cz: float in [-d * 0.2, d * 0.2]:
-					Construction.boite_solide(racine, Vector3(0.6, HAUTEUR, 0.6), Vector3(cx, y + HAUTEUR * 0.5, cz), Color(0.92, 0.9, 0.86))
-			var cases := mini(int(w / 1.5), 14)
-			var largeur := (w - 0.6) / cases
-			for i in cases:   # damier de marbre sur la moitié du rez-de-chaussée
-				for j in 4:
-					if (i + j) % 2 == 0:
-						Construction.boite(racine, Vector3(largeur, 0.02, 1.5), Vector3(-w * 0.5 + 0.3 + largeur * (i + 0.5), y + 0.01, -d * 0.5 + 0.9 + j * 1.5), Color(0.2, 0.2, 0.24))
-		_lustre(racine, Vector3(0, y + HAUTEUR - 0.7, 0), 0.5)
-	if niveau >= 5:
-		Construction.boite(racine, Vector3(w - 0.3, 0.2, 0.1), Vector3(0, y + HAUTEUR - 0.3, fond - 0.05), OR)   # frise dorée
-		if k == 0:
-			Construction.boite(racine, Vector3(3.0, 0.03, d - 3.0), Vector3(0, y + 0.03, 0), Color(0.6, 0.1, 0.15))   # tapis rouge
-			for sx: float in [-w * 0.5 + 1.5, w * 0.5 - 1.5]:   # statues
-				Construction.boite(racine, Vector3(0.7, 0.9, 0.7), Vector3(sx, y + 0.45, d * 0.5 - 1.2), Color(0.9, 0.9, 0.88))
-				var corps := MeshInstance3D.new()
-				var cap := CapsuleMesh.new()
-				cap.radius = 0.28
-				cap.height = 1.5
-				corps.mesh = cap
-				corps.position = Vector3(sx, y + 1.65, d * 0.5 - 1.2)
-				corps.material_override = _mat(Color(0.95, 0.95, 0.92))
-				racine.add_child(corps)
-			_lustre(racine, Vector3(0, y + HAUTEUR - 0.7, -d * 0.25), 0.4)
-			_lustre(racine, Vector3(0, y + HAUTEUR - 0.7, d * 0.25), 0.4)
-
-
-static func _mat(c: Color) -> Material:
-	return Construction.materiau(c, 0.85, 0.0)
-
-
-## Lustre : un anneau doré, des bougies lumineuses et une chaîne.
-static func _lustre(racine: Node3D, pos: Vector3, rayon: float) -> void:
-	Construction.boite(racine, Vector3(0.04, 0.6, 0.04), pos + Vector3(0, 0.45, 0), OR)
-	for i in 8:
-		var a := TAU * i / 8.0
-		Construction.boite(racine, Vector3(0.12, 0.12, 0.12), pos + Vector3(cos(a) * rayon, 0.1, sin(a) * rayon), Color(1.0, 0.9, 0.6), 1.5)
-	Construction.boite(racine, Vector3(rayon * 2.0, 0.05, 0.05), pos, OR)
-	Construction.boite(racine, Vector3(0.05, 0.05, rayon * 2.0), pos, OR)

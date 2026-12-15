@@ -18,6 +18,8 @@ var souris_distance: bool = false
 ## Faux = mode performance (par défaut) : ni occlusion ambiante ni halo, ombres et lampes réduites.
 var graphismes_eleves: bool = false
 var afficher_ips: bool = false
+## Baisse seule la qualité (résolution, ombres, détail des personnages) quand le jeu rame, et la remonte ensuite.
+var qualite_auto: bool = true
 ## Audio : aucun son n'est produit pour l'instant, volume coupé par défaut (cf. GDD §0).
 var volume: float = 0.0
 
@@ -160,6 +162,7 @@ func charger() -> void:
 	souris_distance = bool(cfg.get_value("controles", "souris_distance", souris_distance))
 	graphismes_eleves = bool(cfg.get_value("affichage", "graphismes_eleves", graphismes_eleves))
 	afficher_ips = bool(cfg.get_value("affichage", "afficher_ips", afficher_ips))
+	qualite_auto = bool(cfg.get_value("affichage", "qualite_auto", qualite_auto))
 	fov = clampf(float(cfg.get_value("affichage", "fov", fov)), 60.0, 110.0)
 	volume = clampf(float(cfg.get_value("audio", "volume", volume)), 0.0, 1.0)
 
@@ -171,6 +174,7 @@ func enregistrer() -> void:
 	cfg.set_value("controles", "souris_distance", souris_distance)
 	cfg.set_value("affichage", "graphismes_eleves", graphismes_eleves)
 	cfg.set_value("affichage", "afficher_ips", afficher_ips)
+	cfg.set_value("affichage", "qualite_auto", qualite_auto)
 	cfg.set_value("affichage", "fov", fov)
 	cfg.set_value("audio", "volume", volume)
 	cfg.save(CHEMIN)

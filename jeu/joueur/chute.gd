@@ -13,6 +13,7 @@ var _en_l_air: bool = false
 var _duree_air: float = 0.0
 var _voile: Node3D
 var _conseil: Label
+var _derniere_prime: float = -1000.0
 
 
 func _ready() -> void:
@@ -65,6 +66,8 @@ func _physics_process(delta: float) -> void:
 	_duree_air += delta
 	if _duree_air > 0.15:
 		_en_l_air = true
+	if ouvert:   # sous la voile, le vent pousse (voir Meteo)
+		joueur.global_position += MeteoCiel.vent_scene * Equilibrage.PARACHUTE_VENT * delta
 	_pire = minf(_pire, joueur.velocity.y)
 	var tombe_vite := joueur.velocity.y < -10.0
 	if ouvert:
@@ -79,6 +82,22 @@ func _physics_process(delta: float) -> void:
 	if not ouvert and joueur.controles_actifs and EtatJeu.aviation.parachute and joueur.velocity.y < -2.0 \
 			and Input.is_action_just_pressed("sauter") and _hauteur_sol() >= Equilibrage.PARACHUTE_HAUTEUR_MIN:
 		_ouvrir()
+
+
+## Atterri sous parachute : près d'une cible de largage, une prime selon la distance au centre (voir PrecisionParachute).
+func _viser_la_cible() -> void:
+	var d := PrecisionParachute.distance_a_la_cible(joueur.global_position, CibleLargage.centres(get_tree()))
+	if d < 0.0 or PrecisionParachute.anneau(d) < 0:
+		return
+	var maintenant := Time.get_ticks_msec() / 1000.0
+	if maintenant - _derniere_prime < Equilibrage.PRECISION_ATTENTE_S:
+		return
+	_derniere_prime = maintenant
+	var prime := PrecisionParachute.prime(d)
+	EtatJeu.portefeuille.ajouter(prime)
+	var texte := Textes.t("precision.centre" if PrecisionParachute.anneau(d) == 0 else "precision.resultat",
+		{"distance": "%.1f" % d, "prime": FormatNombres.argent(prime)})
+	Effets.nombre_flottant(joueur.get_parent(), joueur.global_position + Vector3(0, 2.5, 0), texte, Palette.ARGENT, 64)
 
 
 ## Hauteur des pieds au-dessus du sol, par un rayon vers le bas (sol ou toit).
@@ -109,6 +128,7 @@ func _atterrir() -> void:
 	var etait_ouvert := ouvert
 	if ouvert:
 		_fermer()
+		_viser_la_cible()
 	if not etait_ouvert and vitesse > Equilibrage.CHUTE_DEGATS_VITESSE:
 		var monde := get_tree().get_first_node_in_group("monde_partage")
 		if monde != null:

@@ -356,7 +356,7 @@ func _envoyer_position() -> void:
 	if joueur == null or Reseau.etat != Reseau.Etat.CONNECTE or Compte.etat != Compte.Etat.CONNECTE:
 		return
 	var voiture := _voiture()
-	var avion := Aeronef.actif
+	var avion := Aeronef.actif if Aeronef.actif != null else Aeronef.en_largage
 	var position_locale: Vector3 = avion.global_position if avion != null else (voiture.global_position if voiture != null else joueur.global_position)
 	var cap: float = avion.rotation.y if avion != null else (voiture.rotation.y if voiture != null else joueur.rotation.y)
 	var id_voiture: String = ("air_" + avion.id) if avion != null else (voiture.id if voiture != null else "")

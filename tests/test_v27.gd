@@ -112,6 +112,7 @@ func test_ecole_visitee_complete_sans_toucher_a_la_mienne() -> void:
 			"salles_debloquees": [true], "eleves": [{"id": 1, "poste": 0, "xp": 10.0}, {"id": 2, "poste": 99999, "xp": 1.0}],
 			"agent_niveau": 1, "employes": {"secretaire": {"niveau": 1}}, "confort": ["inconnu"], "sessions": [12.0]}})
 		hote.add_child(e)
+		e.tout_construire()
 		verifier_egal(e.modele.nb_eleves(), 1, "élève impossible ignoré (" + ville + ")")
 		var actives := 0
 		for z: Node in e.find_children("*", "Area3D", true, false):

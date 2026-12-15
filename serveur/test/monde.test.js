@@ -75,7 +75,10 @@ test("pvp : protection à l'arrivée, perdue en attaquant, pas renouvelable en r
 });
 
 test("circuits : identifiants et temps crédibles", () => {
-  assert.deepEqual(Object.keys(CIRCUITS), ["piste", "grand"]);
+  assert.deepEqual(Object.keys(CIRCUITS), ["piste", "grand", "ciel"]);
+  assert.equal(CIRCUITS.ciel.aerien, true, "la course aérienne n'est pas un circuit de voiture");
+  assert.equal(tempsCredible("ciel", 4), false, "trop rapide pour le tour des portes");
+  assert.equal(tempsCredible("ciel", 40), true);
   assert.equal(circuitValide("piste"), true);
   assert.equal(circuitValide("__proto__"), false);
   assert.equal(circuitValide("autre"), false);

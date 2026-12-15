@@ -43,6 +43,7 @@ func _ready() -> void:
 
 	_case(vb, "options.graphismes", Parametres.graphismes_eleves, func(v: bool) -> void: Parametres.graphismes_eleves = v)
 	_case(vb, "options.ips", Parametres.afficher_ips, func(v: bool) -> void: Parametres.afficher_ips = v)
+	_case(vb, "options.qualite_auto", Parametres.qualite_auto, func(v: bool) -> void: Parametres.qualite_auto = v)
 
 	var retour := Button.new()
 	retour.text = Textes.t("options.retour")

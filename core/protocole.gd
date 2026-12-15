@@ -318,7 +318,7 @@ static func message_record(circuit: String, temps: float) -> Dictionary:
 ## « records » : {circuit, liste: [{nom, temps}]} (au plus RECORDS_AFFICHES lignes), ou {} si invalide.
 static func lire_records(message: Dictionary) -> Dictionary:
 	var circuit: Variant = message.get("circuit")
-	if not (circuit is String) or not DonneesCircuits.existe(circuit):
+	if not (circuit is String) or not DonneesCircuits.classement_existe(circuit):
 		return {}
 	var liste: Array[Dictionary] = []
 	var brut: Variant = message.get("liste")
